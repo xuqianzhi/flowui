@@ -1,0 +1,5270 @@
+:root {
+  --bg: #f4f1fd;
+  --surface: #ffffff;
+  --surface-2: #eeeafb;
+  --border: #dbd4f0;
+  --text: #16151c;
+  --muted: #6b6588;
+  --accent: #6d4aff;
+  --accent-text: #ffffff;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --danger-text: #ffffff;
+  --dots: #c5bde3;
+  --media-bg: #16151c;
+  --minimap-mask: rgb(238 234 251 / 60%);
+  --minimap-node: #cbc3e6;
+  --shadow: 0 1px 2px rgb(22 21 28 / 6%), 0 4px 16px rgb(22 21 28 / 6%);
+  --ok: #1f7a4d;
+  --warn: #9a5b00;
+  color-scheme: light;
+  --canvas-bg: #ede9fb;
+  --canvas-dots: #b7aedb;
+  --card: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #110e1c;
+    --surface: #1b1729;
+    --surface-2: #262137;
+    --border: #383150;
+    --text: #f2f1f7;
+    --muted: #a09ab8;
+    --accent: #9b85ff;
+    --accent-text: #110e1c;
+    --danger: #ff8f84;
+    --danger-bg: #3a1714;
+    --danger-text: #2a0d0a;
+    --dots: #312a48;
+    --minimap-mask: rgb(12 9 22 / 55%);
+    --minimap-node: #4d4568;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 20px rgb(0 0 0 / 35%);
+    --ok: #5fd39a;
+    --warn: #f0b45a;
+    color-scheme: dark;
+    --canvas-bg: #151122;
+    --canvas-dots: #3d3558;
+    --card: #1b1729;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Under a project's header: room for the menu's rail (its panel opens over
+   the page), kept while loading too, so nothing shifts when it appears. */
+.app__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-left: 64px;
+}
+
+.app__main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.app__notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  text-align: center;
+  padding: 16px;
+}
+
+.app__notice--error strong {
+  color: var(--danger);
+}
+
+code {
+  background: var(--surface-2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+
+/* --- top bar ------------------------------------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar__spacer {
+  flex: 1;
+}
+
+.topbar__save {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.button--primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* --- canvas -------------------------------------------------------------- */
+
+.react-flow {
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--minimap-mask);
+  --xy-minimap-node-background-color: var(--minimap-node);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 2;
+  --xy-background-color: var(--canvas-bg);
+  --xy-background-pattern-color: var(--canvas-dots);
+}
+
+.canvas__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* --- generation node ------------------------------------------------------ */
+
+.gen-node--selected {
+  border-color: var(--accent);
+}
+
+.gen-node__header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.segmented {
+  display: inline-flex;
+  background: var(--surface-2);
+  border-radius: 7px;
+  padding: 2px;
+  cursor: default;
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  padding: 3px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.segmented button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+.gen-node__preview {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gen-node__preview img,
+.gen-node__preview video {
+  display: block;
+}
+
+.gen-node__text {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text);
+  align-self: stretch;
+  max-height: none;
+}
+
+.gen-node__progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--surface-2) 75%, transparent);
+  color: var(--text);
+  flex-direction: column;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gen-node__prompt {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 10px 12px;
+  outline: none;
+  min-height: 64px;
+  resize: none;
+}
+
+.gen-node__spacer {
+  flex: 1;
+}
+
+/* --- references ------------------------------------------------------------ */
+
+.react-flow__handle.gen-node__handle {
+  width: 14px;
+  height: 14px;
+  background: var(--surface);
+  border: 2px solid var(--muted);
+  top: 120px;
+}
+
+.react-flow__handle.gen-node__handle:hover,
+.react-flow__handle.connectingto {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.react-flow__handle.connectingfrom {
+  border-color: var(--accent);
+}
+
+.gen-node__refs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 8px 0;
+  flex-wrap: wrap;
+}
+
+.ref-chip {
+  position: relative;
+  height: 40px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.ref-chip img,
+.ref-chip__blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ref-chip--empty {
+  border-style: dashed;
+}
+
+.ref-chip__label {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+/* --- video ------------------------------------------------------------------ */
+
+.gen-node__progress {
+  gap: 4px;
+}
+
+.gen-node__progress .spinner {
+  margin-bottom: 2px;
+}
+
+.gen-node__progress small {
+  color: var(--muted);
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ref-chip {
+  width: auto;
+  min-width: 40px;
+}
+
+.ref-chip img,
+.ref-chip video,
+.ref-chip__blank,
+.ref-chip__text {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+}
+
+.ref-chip__text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* --- fixed-size nodes -------------------------------------------------------- */
+
+.gen-node__preview img,
+.gen-node__preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.gen-node__text {
+  width: 100%;
+  height: 100%;
+  background: var(--surface-2);
+}
+
+/* Inputs float over the top-left corner: keep text clear of them. */
+
+.gen-node__prompt {
+  height: 76px;
+}
+
+/* --- home page ---------------------------------------------------------------- */
+
+.home {
+  display: flex;
+  flex-direction: column;
+}
+
+.home__title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.home__help {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+.home__error {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.project-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.pj-item {
+  position: relative;
+  display: flex;
+  min-height: 248px;
+}
+
+.pj-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 10px 12px;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.pj-card:hover,
+.pj-card:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.pj-cover {
+  height: 150px;
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+
+.pj-cover img,
+.pj-cover video {
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  background: var(--media-bg);
+  display: block;
+}
+
+.pj-cover svg {
+  width: 48px;
+  height: 48px;
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.pj-name {
+  padding: 0 2px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pj-meta,
+.pj-when {
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pj-when {
+  opacity: 0.8;
+}
+
+.pj-delete {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.pj-item:hover .pj-delete,
+.pj-delete:focus-visible {
+  opacity: 1;
+}
+
+.pj-delete:hover,
+.pj-delete:focus-visible {
+  outline: none;
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.pj-new {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  transition: border-color 0.12s, color 0.12s;
+}
+
+.pj-new:hover,
+.pj-new:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pj-new__plus {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 400;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+
+.pj-new-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+}
+
+.pj-new-form input {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.pj-new-form__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pj-new-form__actions .button--primary {
+  flex: 1;
+}
+
+/* --- project bar ----------------------------------------------------------------- */
+
+.button--ghost {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: none;
+  color: var(--text);
+}
+
+a.button {
+  display: inline-block;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.topbar__name {
+  field-sizing: content;
+  min-width: 120px;
+  max-width: 560px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  outline: none;
+}
+
+.topbar__name:hover {
+  border-color: var(--border);
+}
+
+.topbar__name:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+
+/* --- drag-to-create menu -------------------------------------------------------- */
+
+.canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.create-menu {
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transform: translate(8px, 8px);
+}
+
+.create-menu__title {
+  padding: 6px 8px 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.create-menu button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.create-menu button:hover,
+.create-menu button:focus-visible {
+  outline: none;
+  background: var(--surface-2);
+}
+
+.create-menu small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* --- uniform node layout -------------------------------------------------------- */
+
+.button--small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  outline: none;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+/* Inputs: a row of thumbnails over the top of the preview. */
+
+/* Errors: a bar over the bottom of the preview. */
+
+.gen-node__hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- selection ------------------------------------------------------------------- */
+
+.selection-bar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.canvas__hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.react-flow__selection {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px dashed var(--accent);
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 3;
+}
+
+/* --- cursor and map ------------------------------------------------------------- */
+
+/* A plain arrow everywhere on the canvas; only the map, which is where the
+   view moves, shows a hand. */
+.react-flow__pane,
+.react-flow__pane.draggable,
+.react-flow__pane.selection,
+.react-flow__node,
+.react-flow__node.draggable,
+.react-flow__nodesselection-rect {
+  cursor: default;
+}
+
+.canvas__map {
+  cursor: grab;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.canvas__map:active {
+  cursor: grabbing;
+}
+
+/* --- undo/redo and notices ------------------------------------------------------- */
+
+.topbar__history {
+  display: flex;
+  gap: 2px;
+}
+
+.icon-button--plain:hover:not(:disabled),
+.icon-button--plain:focus-visible {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.toast--info {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* With several nodes selected, React Flow lays a rectangle over them for
+   group dragging. It would swallow clicks meant for the nodes (prompt boxes,
+   buttons); dragging any selected node already moves the whole group. */
+.react-flow__nodesselection-rect {
+  pointer-events: none;
+}
+
+/* --- left menu bar ----------------------------------------------------------------- */
+
+.sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  pointer-events: none;
+}
+
+.sidebar__rail,
+.sidebar__panel {
+  pointer-events: auto;
+}
+
+.sidebar__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 64px;
+  padding: 10px 6px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.rail-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.rail-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-button:hover,
+.rail-button:focus-visible {
+  outline: none;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.rail-button.is-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.sidebar__panel {
+  width: 280px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+
+/* The hand / select tool buttons: the one in use is lit. */
+.canvas .canvas__tool.is-active {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--accent);
+}
+
+.canvas .canvas__tool svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.panel {
+  position: relative;
+  min-height: 100%;
+  padding: 12px;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.panel__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.panel__count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.panel__help {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.panel__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.panel__empty {
+  width: 100%;
+  padding: 28px 12px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.panel__empty:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel__drop {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.material-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.material {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: grab;
+}
+
+.material:active {
+  cursor: grabbing;
+}
+
+.material__thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--media-bg);
+  border: 1px solid var(--border);
+}
+
+.material__thumb img,
+.material__thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.material__badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-size: 10px;
+}
+
+.material__name {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material__meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.material__delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.material:hover .material__delete,
+.material__delete:focus-visible {
+  opacity: 1;
+}
+
+.node-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.node-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.node-row:hover {
+  background: var(--surface-2);
+}
+
+.node-row.is-selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.node-row__kind {
+  flex: none;
+  width: 92px;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.node-row__name {
+  flex: 1;
+  min-width: 0;
+}
+
+.node-row .icon-button {
+  flex: none;
+}
+
+/* --- node names ------------------------------------------------------------------- */
+
+.node-name {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.node-name input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+.node-name input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.node-name input:hover {
+  border-color: var(--border);
+}
+
+.node-name input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.node-name input.is-invalid {
+  border-color: var(--danger);
+}
+
+.node-name__error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  margin-top: 3px;
+  padding: 4px 8px;
+  width: max-content;
+  max-width: 260px;
+  border-radius: 6px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: var(--shadow);
+}
+
+/* Above the card, outside it, so every node keeps the same size. */
+.node-edited {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.gen-node__name {
+  position: absolute;
+  bottom: 100%;
+  left: 2px;
+  right: 2px;
+  margin-bottom: 4px;
+}
+
+/* The placeholder only shows on hover or when selected, to keep the canvas quiet. */
+.gen-node:not(:hover):not(.gen-node--selected) .gen-node__name input:placeholder-shown:not(:focus) {
+  opacity: 0;
+}
+
+.gen-node__name .node-name__error {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 3px;
+}
+
+/* --- uploaded nodes ------------------------------------------------------------------ */
+
+.upload-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+/* Fills the space a generating node uses for its prompt and settings
+   (76px + 44px), so both kinds of node are the same size. */
+.gen-node__upload-info {
+  height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.gen-node__upload-info small {
+  color: var(--muted);
+}
+
+/* --- dropping files onto the canvas ----------------------------------------------------- */
+
+.canvas--drop::after {
+  content: "Drop to add to the canvas";
+  position: absolute;
+  inset: 8px 8px 8px 72px;
+  z-index: 14;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* --- landing page: projects (70%) over global assets (30%) ------------------------ */
+
+.home {
+  height: 100%;
+  min-height: 0;
+}
+
+.home__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.home__rail {
+  flex: none;
+  overflow-y: auto;
+  /* Wider than a project's rail: "Collections", "Instruction" fit. */
+  width: 76px;
+}
+
+a.rail-button {
+  text-decoration: none;
+}
+
+/* A small heading in the rail over the items that set new-project defaults. */
+.home__rail-label {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Each landing page fills the space right of the rail and scrolls itself. */
+.home__page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.home__inner {
+  max-width: 1236px;
+  margin: 0 auto;
+  padding: 26px 22px 40px;
+}
+
+/* The instruction page: the text box takes all the height there is. */
+.home__page--fill {
+  display: flex;
+  flex-direction: column;
+}
+
+.home__inner--fill {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 22px;
+}
+
+.globals__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.globals__head > div {
+  flex: 1;
+}
+
+.globals__head .home__help {
+  margin-bottom: 12px;
+}
+
+.globals__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.globals__empty-item {
+  grid-column: 1 / -1;
+}
+
+.globals__empty-item .globals__empty {
+  width: 100%;
+  padding: 60px 24px;
+}
+
+.global-card {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.global-card__thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--media-bg);
+  border: 1px solid var(--border);
+}
+
+.global-card__thumb img,
+.global-card__thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.global-card__name {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.global-card__name:hover {
+  border-color: var(--border);
+}
+
+.global-card__name:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+
+.global-card__name.is-invalid {
+  border-color: var(--danger);
+}
+
+.global-card__meta {
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.global-card__error {
+  padding: 0 4px;
+  font-size: 11.5px;
+  color: var(--danger);
+}
+
+.global-card__delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.global-card:hover .global-card__delete,
+.global-card__delete:focus-visible {
+  opacity: 1;
+}
+
+.globals__empty {
+  padding: 28px 24px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.globals__empty:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.globals__drop {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.global-card--uploading {
+  opacity: 0.7;
+}
+
+.global-card--uploading .global-card__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+/* --- IDs, locked outputs and the @ picker ------------------------------------------ */
+
+/* No ID: nothing can refer to this node. A grey, unconnectable circle. */
+.react-flow__handle.gen-node__handle--locked {
+  background: var(--border);
+  border-color: var(--border);
+  cursor: not-allowed;
+  /* React Flow ignores the pointer on unconnectable handles; take it back,
+     only so the hint shows on hover (it still can't start a link). */
+  pointer-events: all;
+}
+
+.react-flow__handle.gen-node__handle--locked:hover {
+  background: var(--border);
+  border-color: var(--muted);
+}
+
+.react-flow__handle.gen-node__handle--locked:hover::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 11.5px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.mention-prompt {
+  position: relative;
+}
+
+.mention-picker {
+  position: absolute;
+  left: 8px;
+  top: calc(100% - 6px);
+  z-index: 30;
+  min-width: 180px;
+  max-width: 280px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.mention-picker li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.mention-picker li.is-active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.mention-picker li small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.mention-picker .mention-picker__empty {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* --- highlighted IDs in prompts ---------------------------------------------------- */
+
+/* Same approach as seedance-ui: the backdrop draws the text (with
+   coloured IDs) and the textarea on top is transparent apart from the caret.
+   Marks get colour, a tint and an underline, nothing that changes glyph width. */
+.mention-prompt__backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--text);
+  pointer-events: none;
+  border-bottom-color: transparent;
+}
+
+/* Copied from seedance-ui's `mark.linked` (its --ok / --ok-soft colours). */
+.mention-prompt__backdrop mark {
+  color: #4fb286;
+  background: rgba(79, 178, 134, 0.14);
+  border-radius: 4px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.mention-prompt__backdrop mark.is-unlinked {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 50%, transparent);
+  text-decoration: line-through;
+}
+
+.mention-prompt__input {
+  position: relative;
+  background: transparent;
+  overflow-wrap: break-word;
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.mention-prompt__input::placeholder {
+  color: var(--muted);
+}
+
+.mention-prompt__input::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: transparent;
+}
+
+.create-menu__row {
+  position: relative;
+}
+
+/* --- the collection's instruction and the project's description -------- */
+
+.instruction__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.instruction__head > div {
+  flex: 1;
+}
+
+.instruction__head .home__help {
+  margin-bottom: 8px;
+}
+
+.instruction__status {
+  flex: none;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.instruction__status.is-error {
+  color: var(--danger);
+}
+
+.instruction-input {
+  display: block;
+  width: 100%;
+  resize: none;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  overflow-y: auto;
+}
+
+.instruction-input:focus {
+  border-color: var(--accent);
+}
+
+.instruction-input::placeholder {
+  color: var(--muted);
+}
+
+/* Fills what is left of its section and scrolls inside. */
+.home__instruction-input {
+  flex: 1;
+  min-height: 200px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.panel--fill {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel__instruction {
+  flex: 1;
+  min-height: 160px;
+}
+
+.panel__label {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The collection's instruction in a project: folded, opened by hovering
+   (or pinned open by clicking its head). */
+.shared-instruction {
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.shared-instruction__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shared-instruction__head span {
+  white-space: nowrap;
+}
+
+.shared-instruction__head small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shared-instruction__head svg {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  transition: transform 0.15s;
+}
+
+.shared-instruction__body {
+  display: none;
+  padding: 0 10px 10px;
+  font-size: 12.5px;
+}
+
+.shared-instruction__body p {
+  max-height: 220px;
+  margin: 0 0 8px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
+.shared-instruction__body a {
+  font-size: 12px;
+}
+
+.shared-instruction:hover .shared-instruction__body,
+.shared-instruction:focus-within .shared-instruction__body,
+.shared-instruction.is-open .shared-instruction__body {
+  display: block;
+}
+
+.shared-instruction:hover .shared-instruction__head svg,
+.shared-instruction.is-open .shared-instruction__head svg {
+  transform: rotate(180deg);
+}
+
+/* --- workflow -------------------------------------------------------------------- */
+
+/* The canvas and the step panel share the space under the workflow bar. */
+.app__main {
+  display: flex;
+}
+
+.app__main > .canvas {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.wf-bar__title {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.wf-bar__steps {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-bar__item {
+  display: flex;
+  align-items: center;
+}
+
+.wf-bar__line {
+  width: 22px;
+  height: 1px;
+  background: var(--border);
+}
+
+.wf-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wf-step:hover {
+  background: var(--surface-2);
+}
+
+.wf-step.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.wf-step__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.wf-step__label {
+  font-size: 13px;
+}
+
+.wf-step__count {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wf-step--done .wf-step__dot {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--surface);
+}
+
+.wf-step--in_progress .wf-step__dot {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.wf-step.is-current .wf-step__label {
+  font-weight: 650;
+}
+
+.wf-step.is-current:not(.wf-step--done) .wf-step__dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.state-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.state-pill--done {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.state-pill--in_progress {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* A workflow node's header: its step and number. */
+.wf-badge {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wf-badge:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.react-flow__edge.edge--workflow .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+
+/* The step panel, right of the canvas. */
+.step-panel {
+  flex: none;
+  width: 400px;
+  max-width: 45vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.step-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.step-panel__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.step-panel__heading small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.step-panel__heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.step-panel__head .icon-button {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.step-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* (shared muted text) */
+.step-panel__muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step-panel__error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.step-panel__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: -6px;
+}
+
+.step-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.run .step-panel__actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.step-panel__continue {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.step-panel__download-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* A step's node selector: its nodes by number. */
+.items__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.item-chip {
+  min-width: 34px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.item-chip--done {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
+.item-chip.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A node's versions. */
+
+.take__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.take__head .icon-button {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.take__head .icon-button:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.take__head .icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.take__spacer {
+  flex: 1;
+}
+
+/* --- settings page --------------------------------------------------------------- */
+
+.settings__row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  justify-content: space-between;
+  max-width: 640px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.settings__label {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.settings__row .home__help {
+  margin: 0;
+}
+
+/* Pushes the rail's last items (Settings) to the bottom. */
+.home__rail-spacer {
+  flex: 1;
+}
+
+/* --- language picker (settings page) ------------------------------------------- */
+
+.lang-picker {
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.lang-picker button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.lang-picker button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+}
+
+.pj-new-form select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+}
+
+/* --- workflow designer (landing page) -------------------------------------------- */
+
+.designer {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.designer__list {
+  flex: none;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: sticky;
+  top: 0;
+}
+
+.designer__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.designer__item.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.designer__editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.designer__head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.designer__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.designer__step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.designer__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.designer__field legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.designer__field--grow {
+  flex: 1;
+}
+
+.designer__field input,
+.designer__field select,
+.designer__field textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+}
+
+.designer__field textarea {
+  resize: vertical;
+}
+
+.designer__field input:focus,
+.designer__field select:focus,
+.designer__field textarea:focus {
+  border-color: var(--accent);
+}
+
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run__prompt {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  resize: vertical;
+  outline: none;
+}
+
+.run__prompt:focus {
+  border-color: var(--accent);
+}
+
+/* The step prompt with "@" mentions: the box draws the border; the text and
+   its highlighted copy behind it share the same size and padding. */
+.run__box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.run__box:focus-within {
+  border-color: var(--accent);
+}
+
+.run__box .run__prompt {
+  height: auto;
+  min-height: 72px;
+  max-height: 240px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  line-height: 1.45;
+}
+
+.run__box .mention-prompt__backdrop.run__prompt {
+  max-height: none;
+  color: var(--text);
+}
+
+.run__box .mention-prompt__input.run__prompt {
+  color: transparent;
+  resize: vertical;
+}
+
+.run__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.run__count input {
+  flex: none;
+  width: 64px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  color: var(--text);
+}
+
+.designer__step--row {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.designer__n {
+  flex: none;
+  width: 18px;
+  padding-bottom: 8px;
+  color: var(--muted);
+}
+
+.designer__step-tools {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 4px;
+}
+
+/* --- sign-in ------------------------------------------------------------------ */
+
+.signin {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.signin__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(380px, 100%);
+  padding: 32px 28px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+}
+
+/* The sign-in page: the header, then its card in what's left. */
+.signin-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.signin-page .signin {
+  flex: 1;
+  min-height: 0;
+}
+
+.signin__brand {
+  margin: 0;
+  font-size: 20px;
+}
+
+.signin__help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.signin__google {
+  width: 100%;
+  justify-content: center;
+}
+
+.signin__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.signin__form input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.signin__note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.signin__error {
+  margin: 0;
+  color: var(--danger, #d14b4b);
+  font-size: 13px;
+}
+
+/* --- landing page (signed-out visitors) ------------------------------------------- */
+
+.landing {
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* The landing page's, the sign-in page's and the dashboard's header
+   (pages/SiteHeader.tsx). */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 65px;
+  padding: 12px clamp(16px, 4vw, 40px);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 16px;
+}
+
+.site-header__brand {
+  color: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wordmark span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .has-wordmark:hover .wordmark span,
+  .has-wordmark:focus-visible .wordmark span {
+    animation: wordmark-hop 0.45s ease;
+  }
+}
+
+@keyframes wordmark-hop {
+  40% {
+    translate: 0 -6px;
+    color: var(--accent);
+  }
+}
+
+/* Without motion, the color alone answers the pointer. */
+.has-wordmark:hover,
+.has-wordmark:focus-visible {
+  color: var(--accent);
+}
+
+.site-header__nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-header__link {
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.site-header__link:hover {
+  color: var(--text);
+}
+
+.landing__button {
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.landing__button:hover {
+  border-color: var(--accent);
+}
+
+.landing__button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.landing__button--primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+.landing__hero,
+.landing__section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: clamp(48px, 8vw, 96px) clamp(16px, 4vw, 40px);
+  text-align: center;
+}
+
+.landing__section {
+  border-top: 1px solid var(--border);
+}
+
+.landing h1,
+.landing h2 {
+  text-wrap: balance;
+}
+
+.landing h1 {
+  margin: 0 0 20px;
+  font-size: clamp(32px, 5.5vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.landing h1 span {
+  display: block;
+  color: var(--accent);
+}
+
+.landing h2 {
+  margin: 0 0 16px;
+  font-size: clamp(26px, 3.6vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.landing__lead {
+  max-width: 640px;
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: clamp(17px, 2vw, 20px);
+}
+
+.landing__questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 8px 0 28px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.landing__questions li {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 17px;
+}
+
+.landing__closing {
+  margin: 0;
+  font-size: clamp(18px, 2.2vw, 22px);
+  font-weight: 600;
+}
+
+.landing__compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 16px;
+  width: 100%;
+  margin-bottom: 40px;
+}
+
+.landing__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 24px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.landing__panel--after {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.landing__panel figcaption {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.landing__mess {
+  position: relative;
+  width: 100%;
+  height: 250px;
+}
+
+.landing__mess .landing__chip {
+  position: absolute;
+  translate: -50% -50%;
+  rotate: -2deg;
+  transition: border-color 0.2s, scale 0.2s;
+}
+
+.landing__mess .landing__chip:nth-child(even) {
+  rotate: 2deg;
+}
+
+.landing__mess .landing__chip.is-busy {
+  border-color: var(--danger);
+  scale: 1.1;
+}
+
+.landing__cursor {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  margin: 6px 0 0 24px;
+  fill: var(--text);
+  stroke: var(--surface);
+  transition: left 0.5s ease-in-out, top 0.5s ease-in-out;
+}
+
+.landing__cursor small {
+  margin-top: 12px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--danger);
+  color: var(--danger-text);
+  stroke: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.landing__straight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 250px;
+}
+
+.landing__straight .landing__chip {
+  transition: background-color 0.3s, border-color 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.landing__straight .landing__chip:not(.is-lit) {
+  opacity: 0.45;
+}
+
+.landing__straight .landing__chip.is-lit {
+  border-color: var(--accent);
+}
+
+.landing__straight .landing__chip--output.is-lit {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.landing__chip {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.landing__again,
+.landing__once {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.landing__once {
+  color: var(--ok);
+}
+
+.landing__arrow {
+  color: var(--muted);
+}
+
+.landing__arrow.is-flowing {
+  color: var(--accent);
+  animation: landing-flow 0.75s ease-in-out infinite;
+}
+
+@keyframes landing-flow {
+  50% {
+    translate: 0 5px;
+  }
+}
+
+.landing__workflow {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+}
+
+.landing__chip--step {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
+.landing__chip--output {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.landing__walk {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 40px;
+  width: 100%;
+  text-align: left;
+}
+
+.landing__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing__steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 60vh;
+  opacity: 0.35;
+  transition: opacity 0.3s;
+}
+
+.landing__steps li.is-active {
+  opacity: 1;
+}
+
+/* Stays in the middle of the screen while the steps scroll past. */
+.landing__walk-aside {
+  position: sticky;
+  top: calc(50vh - 180px);
+  align-self: start;
+  margin-bottom: calc(30vh - 180px);
+  margin-top: calc(30vh - 180px);
+}
+
+.landing__walk-inline {
+  display: none;
+}
+
+.walk {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 18px;
+  width: 100%;
+  min-height: 360px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(var(--canvas-dots) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.walk__topic {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.walk__topic.is-filled {
+  border-style: solid;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.walk__node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+/* The link to the next node. */
+.walk__node:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 20px;
+  border-top: 2px solid var(--accent);
+}
+
+.walk__line {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+
+.walk__line i {
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.25;
+}
+
+.walk__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.walk__grid > span {
+  position: relative;
+  aspect-ratio: 3 / 1.4;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.walk__result {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 14px;
+}
+
+.walk__download {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.landing__steps h3 {
+  margin: 12px 0 6px;
+  font-size: 19px;
+}
+
+.landing__steps p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.landing__step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.landing__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  text-align: center;
+}
+
+.landing__wordmark {
+  color: var(--text);
+  font-size: 20px;
+}
+
+.landing__footer p {
+  margin: 0;
+}
+
+.landing__footer a {
+  color: inherit;
+  font-size: 14px;
+}
+
+.landing__video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 640 / 368;
+  border-radius: 10px;
+  background: var(--media-bg);
+  object-fit: cover;
+}
+
+/* --- landing: the hero's example --- */
+
+.landing__hero {
+  position: relative;
+  isolation: isolate;
+}
+
+/* A soft glow behind the headline. */
+.landing__hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(45% 35% at 30% 22%, color-mix(in srgb, var(--accent) 28%, transparent), transparent),
+    radial-gradient(40% 32% at 72% 30%, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
+  pointer-events: none;
+}
+
+.landing--motion .landing__hero::before {
+  animation: landing-glow 9s ease-in-out infinite alternate;
+}
+
+@keyframes landing-glow {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+    translate: 0 16px;
+  }
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3fr);
+  gap: 28px;
+  width: 100%;
+  margin: 48px 0 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--accent) 22%, transparent);
+  text-align: left;
+}
+
+.line__column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.line h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.line ol {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-around;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line__topics li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  transition: border-color 0.3s, background-color 0.3s, translate 0.3s, opacity 0.3s;
+}
+
+.line__topics small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.line__topics li.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  translate: 8px 0;
+}
+
+.line__topics li.is-done {
+  opacity: 0.5;
+}
+
+/* The arrow carrying the current topic into the workflow. */
+.line__topics li.is-active::after {
+  content: "→";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  translate: 3px -50%;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* The steps sit in the middle, under the heading. */
+.line__column--workflow h3 {
+  margin-bottom: auto;
+}
+
+.line__column--workflow .line__step:last-child {
+  margin-bottom: auto;
+}
+
+.line__column--workflow {
+  padding: 10px;
+  border: 1px dashed var(--accent);
+  border-radius: 14px;
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(var(--canvas-dots) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.line__step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.line__step.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.line__text {
+  display: block;
+  height: 22px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.landing--motion .line__text i,
+.landing--motion .line__pictures > span > * {
+  animation: landing-pop 0.4s ease;
+}
+
+.line__text i {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  font-style: normal;
+  text-overflow: ellipsis;
+}
+
+@keyframes landing-pop {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+.line__pictures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.line__pictures > span {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.line__pictures img,
+.walk__grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.line__pictures em,
+.walk__grid em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-style: normal;
+  text-shadow: 0 0 6px #000;
+}
+
+.line__shelf li {
+  aspect-ratio: 640 / 368;
+}
+
+.landing--motion .line__shelf li.is-in {
+  animation: landing-drop 0.6s ease;
+}
+
+@keyframes landing-drop {
+  from {
+    opacity: 0;
+    translate: -40px 0;
+    scale: 0.7;
+  }
+}
+
+.line__waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.line figcaption {
+  grid-column: 1 / -1;
+  color: var(--accent);
+  font-size: 18px;
+  text-align: center;
+}
+
+/* --- landing: polish --- */
+
+.landing--motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.6s ease, transform 0.6s ease, translate 0.2s;
+}
+
+.landing--motion [data-reveal][data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+.landing--motion .landing__questions li:hover {
+  translate: 0 -3px;
+}
+
+.landing--motion .landing__button {
+  transition: translate 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.landing--motion .landing__button:hover {
+  translate: 0 -2px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+@media (max-width: 760px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 12px;
+  }
+
+  /* Stacked: no sideways nudge or arrow. */
+  .line__topics li.is-active {
+    translate: none;
+  }
+
+  .line__topics li.is-active::after {
+    content: none;
+  }
+
+  .landing__walk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing__walk-aside {
+    display: none;
+  }
+
+  .landing__walk-inline {
+    display: block;
+    align-self: stretch;
+    margin-top: 16px;
+  }
+
+  .landing__steps li {
+    min-height: 0;
+    margin-bottom: 40px;
+    opacity: 1;
+  }
+
+  .walk {
+    gap: 12px;
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .walk__node {
+    padding: 6px;
+  }
+
+  .walk__node:not(:last-child)::after {
+    width: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header {
+    gap: 8px;
+  }
+
+  .site-header__brand {
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .site-header__nav {
+    gap: 2px;
+  }
+
+  .site-header__nav .landing__button {
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+}
+
+/* --- showcase: the guided demo -------------------------------------------------- */
+
+.showcase__bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.showcase__brand {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.showcase__label {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.showcase__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.showcase__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.showcase__dialog {
+  width: min(420px, 100%);
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.showcase__dialog h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.showcase__dialog p {
+  margin: 0 0 20px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.showcase__dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.guide {
+  /* Soft lime: stands apart from the violet buttons it points at, without
+     fighting them. */
+  --guide: #d6f28b;
+  --guide-text: #14160f;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.guide__ring {
+  position: absolute;
+  border: 3px solid var(--guide);
+  border-radius: 12px;
+  animation: guide-pulse 1.4s ease-out infinite;
+}
+
+.guide__ring.is-busy {
+  animation: none;
+  border-style: dashed;
+}
+
+@keyframes guide-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--guide) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+.guide__bubble {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 288px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--guide);
+  color: var(--guide-text);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Its buttons (Start, Got it) can be clicked through the guide layer. The
+   bubble is light lime in both themes, so they stay light too (the theme's
+   surface would be dark under the bubble's dark text). */
+.guide__bubble .button {
+  flex-shrink: 0;
+  pointer-events: auto;
+  border-color: transparent;
+  background: #ffffff;
+  color: var(--guide-text);
+}
+
+.guide__bubble .button:hover:not(:disabled) {
+  background: color-mix(in srgb, #ffffff 80%, var(--guide));
+}
+
+/* The opening message: in the middle, pointing at nothing. */
+.guide__bubble--intro {
+  top: 50%;
+  left: 50%;
+  gap: 14px;
+  max-width: none;
+  padding: 16px 18px 16px 22px;
+  font-size: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.guide-done {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  width: min(440px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.guide-done h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.guide-done p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.guide-done__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .showcase__label {
+    display: none;
+  }
+
+  .showcase__bar {
+    justify-content: space-between;
+  }
+}
+
+/* --- "keep this page open" while generating -------------------------------------- */
+
+.keep-open {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+  color: var(--text);
+  font-size: 12.5px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* --- settings: account and usage ---------------------------------------------- */
+
+.settings__usage {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 18px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings__usage dt {
+  color: var(--muted);
+}
+
+.settings__usage dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- collections and sharing ----------------------------------------------------- */
+
+/* The rail's heading over a collection's sections: its name. */
+.home__rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 10.5px;
+}
+
+.collection__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.button--danger-ghost {
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--danger);
+}
+
+.button--danger-ghost:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.collection-card__cover,
+.pj-cover {
+  position: relative;
+}
+
+.role-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.role-pill--editing {
+  color: var(--warn);
+}
+
+.role-pill--inline {
+  position: static;
+  display: inline-block;
+  vertical-align: 1px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.invitations {
+  max-width: 720px;
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.invitations ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.invitation + .invitation {
+  border-top: 1px solid var(--border);
+}
+
+.share__section {
+  max-width: 820px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.share__list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 0;
+}
+
+.share__row + .share__row {
+  border-top: 1px dashed var(--border);
+}
+
+.share__who {
+  display: flex;
+  flex: 1 1 260px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.share__who strong {
+  overflow-wrap: anywhere;
+}
+
+.share__who small,
+.share__note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.share__you {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.share__limits {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.limits-editor {
+  display: flex;
+  gap: 8px;
+}
+
+.limits-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.limits-editor__field input {
+  width: 84px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.limits-editor__field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.invite-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.invite-form .designer__field--grow {
+  min-width: 240px;
+}
+
+.invite-form__help {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.designer__copy {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.settings__row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.usage-table th:nth-child(-n + 2),
+.usage-table td:nth-child(-n + 2) {
+  text-align: left;
+}
+
+.usage-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* --- one editor per project ------------------------------------------------------ */
+
+/* Wraps what edits (the canvas and step panel, or the basic view's forms and
+   cards) so `disabled` turns every control off
+   while viewing; it takes no space of its own. */
+.readonly-fence {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.lock-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 7px 8px 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.lock-banner svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+
+.lock-banner > span {
+  padding-right: 6px;
+}
+
+/* --- a step's default count (workflow designer) and its run form --------------- */
+
+/* A step's fields share the row: the name takes what's left, the count
+   stays narrow, and the move/remove buttons never get pushed out. */
+.designer__step--row .designer__field {
+  flex: 0 1 140px;
+  min-width: 0;
+}
+
+.designer__step--row .designer__field--grow {
+  flex: 1 1 120px;
+}
+
+.designer__step--row .designer__field--kind {
+  flex: 0 1 92px;
+}
+
+/* The dropdowns whose options are short phrases. */
+.designer__step--row .designer__field--wide {
+  flex: 0 1 172px;
+}
+
+.designer__step--row .designer__field--count {
+  flex: 0 0 84px;
+}
+
+.designer__step--row .designer__field input,
+.designer__step--row .designer__field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.designer__step--row .designer__step-tools {
+  flex: none;
+}
+
+/* The step's description: its own line under the fields, lined up with them. */
+.designer__step--row {
+  flex-wrap: wrap;
+}
+
+.designer__step--row .designer__field--description {
+  flex: 1 1 100%;
+  padding-left: 42px;
+}
+
+.designer__step--row .designer__field--description textarea {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.run__count input.is-invalid {
+  border-color: var(--danger);
+}
+
+/* --- reordering workflow steps by drag and drop ----------------------------------- */
+
+.designer__grip {
+  flex: none;
+  touch-action: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.designer__grip:hover,
+.designer__grip:focus-visible {
+  outline: none;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.designer__grip:active {
+  cursor: grabbing;
+}
+
+.designer__grip svg {
+  width: 10px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.designer__step.is-dragging {
+  position: relative;
+  z-index: 2;
+  opacity: 0.85;
+  box-shadow: var(--shadow);
+}
+
+/* Where the dragged step would land: a line in the gap above (or below). */
+.designer__step.is-drop-before {
+  box-shadow: 0 -5px 0 -2px var(--accent);
+}
+
+.designer__step.is-drop-after {
+  box-shadow: 0 5px 0 -2px var(--accent);
+}
+
+/* --- a step: AI or by hand ---------------------------------------------------- */
+
+.mode-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.mode-switch button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.mode-switch button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.manual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.manual__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.manual__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual__number {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.manual__id {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.manual__tools {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.manual__text {
+  min-height: 64px;
+}
+
+.manual__media {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manual__media img,
+.manual__media video {
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.manual__placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  height: 72px;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  overflow: hidden;
+}
+
+.manual__drop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.manual__drop.is-dragging {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* --- an image or video step's two parts: fill in, then generate ------------------- */
+
+.run__part {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* --- zooming many nodes and links smoothly (see Canvas.tsx) ---------------------- */
+
+/* While the view moves, it's one layer the browser scales as a picture. */
+.canvas--moving .react-flow__viewport {
+  will-change: transform;
+}
+
+/* Zoomed far out, the small print isn't drawn (it keeps its space). */
+.canvas--far .gen-node__refs,
+.canvas--far .gen-node__bar,
+.canvas--far .gen-node .mention-prompt,
+.canvas--far .gen-node__upload-info > * {
+  visibility: hidden;
+}
+
+/* --- Canvas panel: what's shown -------------------------------------------------- */
+
+.panel__switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.panel__switch input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.panel__switch span:first-of-type {
+  flex: 1;
+}
+
+.panel__head--sub {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.panel__head--sub h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* --- nodes: an output square over a prompt card ------------------------------------ */
+
+/* The node itself draws nothing: a header, the output square and the card.
+   It's as wide as the card (480); the output square is centred above it. */
+.gen-node {
+  width: 480px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.gen-node--selected {
+  box-shadow: none;
+}
+
+.gen-node__header {
+  height: 30px;
+  margin-bottom: 6px;
+  padding: 0 2px;
+  gap: 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* The output's box, the same rule in every view: a fixed square, whatever is
+   in it, which keeps its own shape inside. A view only sets how wide it is
+   (and so how tall). Invisible on the canvas. */
+.gen-node__media {
+  position: relative;
+  width: 320px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.gen-node__preview {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  background: transparent;
+}
+
+/* Exactly the output's shape: the image or video's own size, the
+   placeholder's (set inline), or the whole square for text. */
+.gen-node__frame {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.gen-node__frame--fill {
+  width: 100%;
+  height: 100%;
+}
+
+.gen-node__preview .gen-node__output {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 320px;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.gen-node__placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 45%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gen-node__preview .gen-node__text {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  white-space: pre-wrap;
+}
+
+/* "Generating…": centred in the frame and never wider or taller than it
+   (it wraps, and is clipped if the frame is very short). */
+.gen-node__preview .gen-node__progress {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  padding: 8px 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  font-size: 12px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gen-node__preview .gen-node__progress small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+/* Selected: the output and the card get the accent ring. */
+.gen-node--selected .gen-node__card,
+.gen-node--selected .gen-node__output,
+.gen-node--selected .gen-node__placeholder,
+.gen-node--selected .gen-node__text {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The prompt card. */
+.gen-node__card {
+  position: relative;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.gen-node__card .gen-node__refs {
+  position: static;
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.gen-node__card .gen-node__prompt {
+  height: 72px;
+  padding: 10px 12px 4px;
+  border-bottom: 0;
+}
+
+.gen-node__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 8px 0 10px;
+}
+
+.gen-node__bar select {
+  max-width: 88px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.round-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--card);
+  cursor: pointer;
+}
+
+.round-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.round-button--stop svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+.round-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* An uploaded file's card: what it is, in place of a prompt. */
+.gen-node__card.gen-node__upload-info {
+  height: auto;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* Links come into the prompt card's left edge and go out of its right
+   edge, both 402 down (header 30 + gap 6 + square 320 + gap 10, then 36).
+   Canvas.tsx's LINK_TOP matches these. */
+.react-flow__handle-left.gen-node__handle,
+.react-flow__handle-right.gen-node__handle {
+  top: 402px;
+}
+
+/* What's invisible lets clicks through to the canvas (and nodes behind):
+   only the header, the output itself, errors and the card catch them. */
+.react-flow__node-gen {
+  pointer-events: none !important;
+}
+
+.react-flow__node-gen .gen-node > :not(.gen-node__media),
+.react-flow__node-gen .gen-node__media > :not(.gen-node__preview),
+.react-flow__node-gen .gen-node__preview > * {
+  pointer-events: auto;
+}
+
+/* --- the menu after dropping a connection: an icon per kind ------------------------ */
+
+.create-menu {
+  min-width: 230px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.create-menu button {
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+
+.create-menu__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.create-menu__icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.create-menu__label {
+  flex: 1;
+}
+
+/* --- a node's error or warning: a badge on the prompt card, detail on hover ---- */
+
+.node-alert {
+  position: absolute;
+  top: -11px;
+  right: 12px;
+  z-index: 4;
+  outline: none;
+}
+
+.node-alert__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: 11px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: default;
+}
+
+.node-alert__mark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--danger-bg);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.node-alert__detail {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: none;
+  width: max-content;
+  max-width: 340px;
+  max-height: 220px;
+  padding: 8px 11px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.node-alert:hover .node-alert__detail,
+.node-alert:focus-within .node-alert__detail,
+.node-alert:focus .node-alert__detail {
+  display: block;
+}
+
+.node-alert--warn .node-alert__badge {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, var(--card));
+  color: var(--warn);
+}
+
+.node-alert--warn .node-alert__mark {
+  background: var(--warn);
+  color: var(--card);
+}
+
+.node-alert--warn .node-alert__detail {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+/* --- Clean up (project bar) ------------------------------------------------------ */
+
+.topbar__clean {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+}
+
+.topbar__clean svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+/* --- the node's header row: ID, step (or kind), delete; and where it drags --------- */
+
+/* The ID sits in the header row, beside the step badge. */
+.gen-node__header .gen-node__name {
+  position: static;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+/* As wide as what's typed, so the rest of the row still drags the node. */
+.gen-node__header .node-name input {
+  field-sizing: content;
+  width: auto;
+  min-width: 48px;
+  max-width: 220px;
+}
+
+.gen-node__header .node-name__error {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 3px;
+}
+
+/* Wherever a press drags the node, say so. */
+.gen-node__header,
+.gen-node__preview > *,
+.gen-node__card {
+  cursor: grab;
+}
+
+.react-flow__node.dragging .gen-node,
+.react-flow__node.dragging .gen-node * {
+  cursor: grabbing;
+}
+
+.gen-node input,
+.gen-node textarea {
+  cursor: text;
+}
+
+.gen-node select,
+.gen-node button,
+.gen-node label,
+.gen-node video {
+  cursor: pointer;
+}
+
+.gen-node .wf-badge {
+  cursor: grab;
+}
+
+/* --- links: the hovered (or selected) node's stand out ---------------------------- */
+
+.canvas--focus .react-flow__edge {
+  opacity: 0.22;
+  transition: opacity 0.12s;
+}
+
+.canvas--focus .react-flow__edge.edge--active {
+  opacity: 1;
+}
+
+.react-flow__edge.edge--active .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+/* The selection bar says what's selected (Backspace or Delete removes it). */
+.selection-bar {
+  padding: 6px 14px;
+}
+
+/* --- "Edit prompt with AI" on a node: a box under its card -------------------------------- */
+
+.round-button--ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+.round-button--ghost:hover,
+.round-button--ghost.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.round-button--ghost svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.ai-edit {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.ai-edit__input {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+}
+
+.ai-edit__label,
+.ai-edit__note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ai-edit__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.ai-edit__result {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.ai-edit__result mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: inherit;
+}
+
+.ai-edit__actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+
+/* --- basic view ------------------------------------------------------------------ */
+
+.topbar__views {
+  margin-right: 8px;
+}
+
+/* One step per page, scrolling under the workflow bar. */
+.basic {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--canvas-bg);
+}
+
+.basic__page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.basic__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.basic__head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.basic__head h1 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+
+.basic__head .state-pill {
+  margin-top: 4px;
+}
+
+.step-desc {
+  margin: 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.basic__page .step-desc {
+  margin-top: -8px;
+}
+
+.step-panel__body .step-desc {
+  flex: none;
+  font-size: 12.5px;
+}
+
+/* The video's description and the step's run form, as cards. */
+.basic__card {
+  max-width: 640px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.basic__description {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.basic__results h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+/* A layout for each kind of step: images as a gallery, videos larger (a
+   storyboard), text as a column to read. */
+.basic__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: 18px;
+}
+
+.basic__grid--video {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+}
+
+.basic__grid--text {
+  grid-template-columns: minmax(0, 760px);
+}
+
+.basic__nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.basic__spacer {
+  flex: 1;
+}
+
+/* A node's card: its name and versions, its output, and its prompt card, as
+   one. The output and prompt card are the canvas's own parts (src/node),
+   restyled here. */
+.basic-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.basic-card.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.basic-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+
+.basic-card__number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* The ID's box (canvas/NodeName.tsx), sitting in the card's header. */
+.basic-card__name {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+
+/* The card's width, with the box shaded so its bounds show. */
+.basic-card__media.gen-node__media {
+  width: 100%;
+  border-block: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.basic-card .gen-node__frame {
+  width: 100%;
+  height: 100%;
+}
+
+.basic-card .gen-node__preview .gen-node__output {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.basic-card .gen-node__placeholder {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Text is as long as it is: no box to scroll inside. */
+.basic-card__media--text.gen-node__media {
+  aspect-ratio: auto;
+  background: transparent;
+}
+
+.basic-card__media--text .gen-node__preview {
+  position: static;
+}
+
+.basic-card__media--text .gen-node__frame {
+  height: auto;
+  max-height: none;
+}
+
+.basic-card__media--text .gen-node__preview .gen-node__text,
+.basic-card__media--text .gen-node__placeholder {
+  height: auto;
+  min-height: 72px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.basic-card__media--text .gen-node__preview .gen-node__editor {
+  min-height: 160px;
+  field-sizing: content;
+}
+
+.basic-card .gen-node__card {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The prompt is folded to two lines until you click into it. It folds back a
+   moment after you leave, so a click on a button below still lands. */
+.basic-card .gen-node__card .gen-node__prompt {
+  height: 52px;
+  cursor: text;
+  transition: height 0s linear 0.3s;
+}
+
+.basic-card .mention-prompt:focus-within .gen-node__prompt {
+  height: 160px;
+  transition-delay: 0s;
+}
+
+/* Settings show while you're on the card; the actions always do. */
+.basic-card .gen-node__bar > :is(select, label, .gen-node__hint) {
+  visibility: hidden;
+}
+
+.basic-card:is(:hover, :focus-within) .gen-node__bar > :is(select, label, .gen-node__hint) {
+  visibility: visible;
+}
+
+.basic-card .gen-node__upload-info {
+  height: auto;
+}
+
+/* The node selector, under the step's run form. */
+.basic__card .items__list,
+.step-panel__body .items__list {
+  margin-top: 12px;
+}
+
+/* In the basic view an editor sits in the page, under its card. */
+.basic-card .ai-edit {
+  position: static;
+  margin: 0 10px 10px;
+  box-shadow: none;
+}
+
+/* A tooltip that shows as soon as the pointer is over the button (the
+   browser's own `title` waits about a second). */
+.tip {
+  position: relative;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--card);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.tip:hover::after,
+.tip:focus-visible::after {
+  visibility: visible;
+}
+
+/* A text result is typed straight into (node/TextResult.tsx). */
+.gen-node__preview .is-editable {
+  cursor: text;
+}
+
+.gen-node__preview .gen-node__text.gen-node__editor {
+  display: block;
+  resize: none;
+  font: inherit;
+  color: var(--text);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  cursor: text;
+}
+
+.gen-node__editor-error {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+/* An ⓘ beside a field's label, with its explanation on hover. */
+.designer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  color: var(--muted);
+  cursor: help;
+}
+
+.info-tip svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.info-tip__text {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: 240px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  visibility: hidden;
+}
+
+/* Shows after resting on it for half a second; goes at once. */
+.info-tip:hover .info-tip__text,
+.info-tip:focus-visible .info-tip__text {
+  visibility: visible;
+  transition: visibility 0s linear 0.5s;
+}
+
+/* The collection's assets in a project: below its own, to look at only. */
+.panel__section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.material.material--view {
+  cursor: default;
+}
+
+.material__add {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.node-row--elsewhere {
+  cursor: default;
+}
+
+.node-row--elsewhere > :not(.icon-button) {
+  opacity: 0.55;
+}
+
+/* --- each step's results under the workflow bar, basic view only
+   (basic/StepResults.tsx) -------------------------------------------------------- */
+
+/* Each step is a column: the step, then its results, as wide as each other. */
+.wf-bar__column {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wf-bar--basic {
+  align-items: flex-start;
+}
+
+.wf-bar--basic .wf-bar__steps,
+.wf-bar--basic .wf-bar__item {
+  align-items: flex-start;
+}
+
+/* Wide enough for an ID, or the step's name if that's longer. */
+.wf-bar--basic .wf-bar__column {
+  min-width: 150px;
+}
+
+.wf-bar--basic .wf-step {
+  justify-content: center;
+}
+
+/* Level with the middle of the steps. */
+.wf-bar--basic .wf-bar__line {
+  margin-top: 16px;
+}
+
+.wf-bar--basic .wf-bar__title {
+  margin-top: 8px;
+}
+
+.wf-bar__fold {
+  flex: none;
+  margin-left: auto;
+}
+
+.wf-bar__fold svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.wf-results {
+  /* Takes the column's width without ever widening it. */
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.wf-result,
+.wf-results__more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: copy;
+}
+
+.wf-result:hover,
+.wf-results__more:hover {
+  background: var(--surface);
+}
+
+.wf-results__more {
+  padding-left: 32px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.wf-result__thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+.wf-result__thumb img,
+.wf-result__thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wf-result__text {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wf-result__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The larger look at a hovered result. Fixed, so the bar can't clip it. */
+.wf-peek {
+  position: fixed;
+  z-index: 40;
+  width: 260px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+
+.wf-peek img,
+.wf-peek video {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+}
+
+.wf-peek p {
+  max-height: 220px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* "+n more": all of a step's results. */
+.wf-results__all {
+  position: fixed;
+  inset: auto;
+  width: 340px;
+  max-height: 60vh;
+  margin: 0;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 12px;
+}
+
+.wf-results__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.wf-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: copy;
+}
+
+.wf-tile .wf-result__thumb {
+  width: 100%;
+  height: 90px;
+}
+
+.wf-tile .wf-result__thumb img,
+.wf-tile .wf-result__thumb video {
+  object-fit: contain;
+}

@@ -1,0 +1,126 @@
+// The landing page: what signed-out visitors see, and where the app's name
+// leads someone signed in. English only for now (as is the demo). Until sign-up exists, "Start free trial", "See
+// how it works" and "Explore the example" all open the showcase; "Sign in"
+// opens the sign-in page for people with access. Signed in, "Go to
+// dashboard" takes the place of "Sign in" and "Start free trial".
+import { useEffect } from "react";
+import { Compare } from "../landing/Compare";
+import { HeroDemo } from "../landing/HeroDemo";
+import { useReducedMotion, useReveal } from "../landing/motion";
+import { Steps } from "../landing/Steps";
+import { homeHref, landingHref } from "../router";
+import { SiteHeader } from "./SiteHeader";
+
+const PAGE_TITLE = "FlowUI: workflow-based AI video generator";
+
+const QUESTIONS = [
+  "Running a channel that posts the same video format every day?",
+  "Repeating the same steps by hand for every single video?",
+  "Copying and pasting between your script tool, image tool, video tool and editor?",
+  "Making the same kind of video for dozens of products or clients?",
+];
+
+export function Landing({
+  signedIn = false,
+  onEnter,
+  onShowcase,
+}: {
+  signedIn?: boolean;
+  /** To the dashboard when signed in, else to the sign-in page. */
+  onEnter: () => void;
+  onShowcase: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const page = useReveal<HTMLDivElement>();
+
+  useEffect(() => {
+    const before = document.title;
+    document.title = PAGE_TITLE;
+    return () => {
+      document.title = before;
+    };
+  }, []);
+
+  return (
+    <div ref={page} className={`landing${reduced ? "" : " landing--motion"}`}>
+      <SiteHeader home={signedIn ? landingHref : homeHref}>
+        {!signedIn && (
+          <button type="button" className="site-header__link" onClick={onEnter}>
+            Sign in
+          </button>
+        )}
+        <button
+          type="button"
+          className="landing__button landing__button--primary"
+          onClick={signedIn ? onEnter : onShowcase}
+        >
+          {signedIn ? "Go to dashboard" : "Start free trial"}
+        </button>
+      </SiteHeader>
+
+      <main>
+        <section className="landing__hero">
+          <h1>
+            Making the same AI video every day?
+            <span>Build it once, we handle every one after.</span>
+          </h1>
+          <p className="landing__lead">
+            Turn your video format into a reusable workflow. No more repetitive copy-pasting
+            prompts or clicking through the same steps.
+          </p>
+          <button type="button" className="landing__button" onClick={onShowcase}>
+            See how it works
+          </button>
+          <HeroDemo />
+        </section>
+
+        <section className="landing__section">
+          <h2 data-reveal>Does this sound like you?</h2>
+          <ul className="landing__questions">
+            {QUESTIONS.map((q, i) => (
+              <li key={q} data-reveal style={{ transitionDelay: `${i * 150}ms` }}>
+                {q}
+              </li>
+            ))}
+          </ul>
+          <p className="landing__closing" data-reveal>
+            Every video starts from zero, even though the format never changes.
+          </p>
+        </section>
+
+        <section className="landing__section">
+          <h2 data-reveal>Build the format once. Reuse it every time.</h2>
+          <p className="landing__lead">
+            Design your workflow once. After that, a new video is a new topic and a click.
+          </p>
+          <Compare />
+          <Steps />
+        </section>
+
+        <section className="landing__section">
+          <h2 data-reveal>See it in action</h2>
+          <p className="landing__lead">
+            Explore a real example. Click through every step to see how one format turns into a
+            finished video.
+          </p>
+          <button
+            type="button"
+            className="landing__button landing__button--primary"
+            onClick={onShowcase}
+          >
+            Explore the example
+          </button>
+        </section>
+      </main>
+
+      <footer className="landing__footer">
+        <strong className="landing__wordmark">FlowUI</strong>
+        <p>Make the same video format again and again, without the copy-paste.</p>
+        <small>© {new Date().getFullYear()} FlowUI</small>
+        {/* With ".html", so the dev server finds it too (hosting redirects
+            it to /privacy). */}
+        <a href="/privacy.html">Privacy policy</a>
+      </footer>
+    </div>
+  );
+}

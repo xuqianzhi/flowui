@@ -1,0 +1,6891 @@
+{
+  "components": {
+    "schemas": {
+      "AiEdit": {
+        "additionalProperties": false,
+        "description": "A suggested edit, not saved: ``text`` is the whole new prompt (or text\nresult, see ``target``), changed only as asked. Apply it by saving the\nprompt (``updateNode``) or adding the text as a take (``addTake``).",
+        "properties": {
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "target": {
+            "$ref": "#/components/schemas/EditTarget"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "text",
+          "seconds"
+        ],
+        "title": "AiEdit",
+        "type": "object"
+      },
+      "AiEditRequest": {
+        "additionalProperties": false,
+        "description": "What to change, in the user's words (\"a dog, not a cat\").",
+        "properties": {
+          "instruction": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Instruction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instruction"
+        ],
+        "title": "AiEditRequest",
+        "type": "object"
+      },
+      "AppSettings": {
+        "additionalProperties": false,
+        "description": "App-wide settings, chosen on the landing page.",
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "en"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "AppSettings",
+        "type": "object"
+      },
+      "AppSettingsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "AppSettingsUpdate",
+        "type": "object"
+      },
+      "Asset": {
+        "additionalProperties": false,
+        "description": "A stored media file. Fetch the bytes from ``url``.",
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "examples": [
+              "ast_k4z9"
+            ],
+            "pattern": "^ast_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mime",
+          "url",
+          "bytes",
+          "width",
+          "height",
+          "duration_s",
+          "created_at"
+        ],
+        "title": "Asset",
+        "type": "object"
+      },
+      "Body_uploadCollectionAsset": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "name"
+        ],
+        "title": "Body_uploadCollectionAsset",
+        "type": "object"
+      },
+      "Body_uploadMaterial": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_uploadMaterial",
+        "type": "object"
+      },
+      "Carry": {
+        "description": "Which of a step's results go to later steps by themselves, as context\n(the decisions made so far); anything can still be used by mentioning\nit.",
+        "enum": [
+          "all",
+          "none"
+        ],
+        "title": "Carry",
+        "type": "string"
+      },
+      "Collection": {
+        "additionalProperties": false,
+        "properties": {
+          "active_workflow_id": {
+            "examples": [
+              "wfl_a7x2"
+            ],
+            "pattern": "^wfl_[A-Za-z0-9]+$",
+            "title": "Active Workflow Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_video_ratio": {
+            "default": "9:16",
+            "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "title": "Default Video Ratio",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "col_k2m9"
+            ],
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "instruction": {
+            "title": "Instruction",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "no_daily_limit": {
+            "default": false,
+            "title": "No Daily Limit",
+            "type": "boolean"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Email"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "your_role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "instruction",
+          "active_workflow_id",
+          "version",
+          "your_role",
+          "owner_email",
+          "updated_by_email",
+          "no_daily_limit",
+          "default_video_ratio",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Collection",
+        "type": "object"
+      },
+      "CollectionAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "collection_id": {
+            "examples": [
+              "col_k2m9"
+            ],
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "examples": [
+              "cas_k2m9"
+            ],
+            "pattern": "^cas_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "kind",
+          "mime",
+          "url",
+          "bytes",
+          "width",
+          "height",
+          "duration_s",
+          "created_at"
+        ],
+        "title": "CollectionAsset",
+        "type": "object"
+      },
+      "CollectionAssetUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CollectionAssetUpdate",
+        "type": "object"
+      },
+      "CollectionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "instruction": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Instruction",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowDefinition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CollectionCreate",
+        "type": "object"
+      },
+      "CollectionSummary": {
+        "additionalProperties": false,
+        "description": "A collection as listed on the landing page.",
+        "properties": {
+          "active_workflow_id": {
+            "examples": [
+              "wfl_a7x2"
+            ],
+            "pattern": "^wfl_[A-Za-z0-9]+$",
+            "title": "Active Workflow Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_video_ratio": {
+            "default": "9:16",
+            "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "title": "Default Video Ratio",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "col_k2m9"
+            ],
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "instruction": {
+            "title": "Instruction",
+            "type": "string"
+          },
+          "member_count": {
+            "default": 0,
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "no_daily_limit": {
+            "default": false,
+            "title": "No Daily Limit",
+            "type": "boolean"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "project_count": {
+            "default": 0,
+            "title": "Project Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Email"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "your_role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "instruction",
+          "active_workflow_id",
+          "version",
+          "your_role",
+          "owner_email",
+          "updated_by_email",
+          "no_daily_limit",
+          "default_video_ratio",
+          "created_at",
+          "updated_at",
+          "project_count",
+          "member_count"
+        ],
+        "title": "CollectionSummary",
+        "type": "object"
+      },
+      "CollectionUpdate": {
+        "additionalProperties": false,
+        "description": "Partial update; ``version`` is the one you last read.",
+        "properties": {
+          "default_video_ratio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "21:9",
+                  "16:9",
+                  "4:3",
+                  "1:1",
+                  "3:4",
+                  "9:16"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Video Ratio"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "no_daily_limit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Daily Limit"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "CollectionUpdate",
+        "type": "object"
+      },
+      "CollectionWorkflow": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "collection_id": {
+            "examples": [
+              "col_k2m9"
+            ],
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/WorkflowDefinition"
+          },
+          "id": {
+            "examples": [
+              "wfl_a7x2"
+            ],
+            "pattern": "^wfl_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Email"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "definition",
+          "active",
+          "updated_by_email",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CollectionWorkflow",
+        "type": "object"
+      },
+      "Edge": {
+        "additionalProperties": false,
+        "description": "``target_node_id`` references ``source_node_id``: the source's selected\noutput is one of the target's inputs.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "edg_3m7q"
+            ],
+            "pattern": "^edg_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "source_node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Source Node Id",
+            "type": "string"
+          },
+          "target_node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Target Node Id",
+            "type": "string"
+          },
+          "workflow": {
+            "default": false,
+            "title": "Workflow",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "source_node_id",
+          "target_node_id",
+          "workflow",
+          "created_at"
+        ],
+        "title": "Edge",
+        "type": "object"
+      },
+      "EdgeCreate": {
+        "additionalProperties": false,
+        "description": "Fails with ``self_reference``, ``duplicate_edge``, ``cycle``, or\n``no_id`` when the source has no ID.\n\nLinks follow prompts: creating one appends the source's ID to the\ntarget's prompt (and deleting one removes the mentions).",
+        "properties": {
+          "source_node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Source Node Id",
+            "type": "string"
+          },
+          "target_node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Target Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_node_id",
+          "target_node_id"
+        ],
+        "title": "EdgeCreate",
+        "type": "object"
+      },
+      "EditTarget": {
+        "enum": [
+          "prompt",
+          "text"
+        ],
+        "title": "EditTarget",
+        "type": "string"
+      },
+      "EditorLimits": {
+        "additionalProperties": false,
+        "description": "What an editor may generate per day (UTC) in one collection, paid by\nthe owner. Null: no limit of its own (the owner's daily limits still\napply to everything together); 0: none of that kind.",
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video"
+          }
+        },
+        "required": [
+          "text",
+          "image",
+          "video"
+        ],
+        "title": "EditorLimits",
+        "type": "object"
+      },
+      "ErrorCode": {
+        "enum": [
+          "not_found",
+          "validation_error",
+          "cycle",
+          "duplicate_edge",
+          "self_reference",
+          "missing_ref_output",
+          "unsupported_ref",
+          "too_many_refs",
+          "job_in_progress",
+          "job_finished",
+          "provider_error",
+          "duplicate_name",
+          "no_id",
+          "not_generatable",
+          "unsupported_media",
+          "too_large",
+          "workflow_locked",
+          "workflow_blocked",
+          "unauthenticated",
+          "forbidden",
+          "quota_exceeded",
+          "generation_off",
+          "project_locked",
+          "edit_conflict"
+        ],
+        "title": "ErrorCode",
+        "type": "string"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "context": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Context",
+            "type": "object"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "context"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "additionalProperties": false,
+        "description": "Body of every non-2xx response.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "GenerateRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/nodes/{id}/generate``. Empty for now: the node's\nsaved prompt and params are used, so save before generating.",
+        "properties": {},
+        "title": "GenerateRequest",
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "const": "flowui",
+            "default": "flowui",
+            "title": "App",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "status",
+          "version"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "ImageParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "image",
+            "default": "image",
+            "title": "Kind",
+            "type": "string"
+          },
+          "quality": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Quality",
+            "type": "string"
+          },
+          "size": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "size",
+          "quality"
+        ],
+        "title": "ImageParams",
+        "type": "object"
+      },
+      "Invitation": {
+        "additionalProperties": false,
+        "description": "An invite to you, as you see it.",
+        "properties": {
+          "collection_id": {
+            "examples": [
+              "col_k2m9"
+            ],
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "collection_name": {
+            "title": "Collection Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "inv_q8w1"
+            ],
+            "pattern": "^inv_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_by_email": {
+            "title": "Invited By Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "collection_name",
+          "invited_by_email",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "Invitation",
+        "type": "object"
+      },
+      "Invite": {
+        "additionalProperties": false,
+        "description": "An invite waiting for its person to accept it.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "inv_q8w1"
+            ],
+            "pattern": "^inv_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_by_email": {
+            "title": "Invited By Email",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EditorLimits"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "limits",
+          "invited_by_email",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "Invite",
+        "type": "object"
+      },
+      "InviteCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "pattern": "^\\s*[^@\\s]+@[^@\\s]+\\s*$",
+            "title": "Email",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EditorLimits"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "InviteCreate",
+        "type": "object"
+      },
+      "Job": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "examples": [
+              "job_77ab"
+            ],
+            "pattern": "^job_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "$ref": "#/components/schemas/JobInput"
+          },
+          "node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/Operation"
+          },
+          "output_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "out_x0p2"
+                ],
+                "pattern": "^out_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Id"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "project_id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "provider_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Seed"
+          },
+          "provider_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Task Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "node_id",
+          "status",
+          "provider",
+          "operation",
+          "input",
+          "progress",
+          "error",
+          "output_id",
+          "provider_task_id",
+          "provider_seed",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "Job",
+        "type": "object"
+      },
+      "JobInput": {
+        "additionalProperties": false,
+        "description": "Exactly what a job was run with, so any take can be reproduced.",
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "default": "en"
+          },
+          "params": {
+            "discriminator": {
+              "mapping": {
+                "image": "#/components/schemas/ImageParams",
+                "text": "#/components/schemas/TextParams",
+                "video": "#/components/schemas/VideoParams"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextParams"
+              },
+              {
+                "$ref": "#/components/schemas/ImageParams"
+              },
+              {
+                "$ref": "#/components/schemas/VideoParams"
+              }
+            ],
+            "title": "Params"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedRef"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "system": {
+            "default": "",
+            "title": "System",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "params",
+          "refs",
+          "system",
+          "language"
+        ],
+        "title": "JobInput",
+        "type": "object"
+      },
+      "JobStatus": {
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "canceled"
+        ],
+        "title": "JobStatus",
+        "type": "string"
+      },
+      "Language": {
+        "description": "The app's language: the UI's only. What the models are told doesn't\nfollow it: they write in the language of the user's own words.",
+        "enum": [
+          "en",
+          "zh"
+        ],
+        "title": "Language",
+        "type": "string"
+      },
+      "LockRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "take_over": {
+            "default": false,
+            "title": "Take Over",
+            "type": "boolean"
+          }
+        },
+        "title": "LockRequest",
+        "type": "object"
+      },
+      "Material": {
+        "additionalProperties": false,
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "mat_q2w8"
+            ],
+            "pattern": "^mat_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "asset",
+          "created_at"
+        ],
+        "title": "Material",
+        "type": "object"
+      },
+      "MaterialPlace": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/materials/{id}/place``.",
+        "properties": {
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "title": "MaterialPlace",
+        "type": "object"
+      },
+      "Me": {
+        "additionalProperties": false,
+        "description": "Who you're signed in as, and what you pay for today (UTC): everything\ngenerated in your collections, by you or your editors, against your\ndaily limits (0 means no limit).",
+        "properties": {
+          "admin": {
+            "default": false,
+            "title": "Admin",
+            "type": "boolean"
+          },
+          "breakdown": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UsageLine"
+            },
+            "title": "Breakdown",
+            "type": "array"
+          },
+          "daily_limits": {
+            "$ref": "#/components/schemas/UsageCounts"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "used_today": {
+            "$ref": "#/components/schemas/UsageCounts"
+          }
+        },
+        "required": [
+          "email",
+          "admin",
+          "used_today",
+          "daily_limits",
+          "breakdown"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
+      "MediaKind": {
+        "description": "What a node produces, and what kind of thing an output is.",
+        "enum": [
+          "text",
+          "image",
+          "video"
+        ],
+        "title": "MediaKind",
+        "type": "string"
+      },
+      "Member": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EditorLimits"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "used_today": {
+            "$ref": "#/components/schemas/UsageCounts"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "role",
+          "limits",
+          "used_today",
+          "joined_at"
+        ],
+        "title": "Member",
+        "type": "object"
+      },
+      "MemberUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "$ref": "#/components/schemas/EditorLimits"
+          }
+        },
+        "required": [
+          "limits"
+        ],
+        "title": "MemberUpdate",
+        "type": "object"
+      },
+      "Node": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "edited": {
+            "default": false,
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "discriminator": {
+              "mapping": {
+                "image": "#/components/schemas/ImageParams",
+                "text": "#/components/schemas/TextParams",
+                "video": "#/components/schemas/VideoParams"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextParams"
+              },
+              {
+                "$ref": "#/components/schemas/ImageParams"
+              },
+              {
+                "$ref": "#/components/schemas/VideoParams"
+              }
+            ],
+            "title": "Params"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "project_id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "prompt": {
+            "default": "",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "selected_output_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "out_x0p2"
+                ],
+                "pattern": "^out_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Output Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/NodeSource",
+            "default": "generate"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workflow_item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Item"
+          },
+          "workflow_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Step"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "kind",
+          "name",
+          "source",
+          "position",
+          "size",
+          "prompt",
+          "params",
+          "selected_output_id",
+          "workflow_step",
+          "workflow_item",
+          "edited",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Node",
+        "type": "object"
+      },
+      "NodeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageParams",
+                    "text": "#/components/schemas/TextParams",
+                    "video": "#/components/schemas/VideoParams"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TextParams"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageParams"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoParams"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "position"
+        ],
+        "title": "NodeCreate",
+        "type": "object"
+      },
+      "NodeMove": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          }
+        },
+        "required": [
+          "node_id",
+          "position"
+        ],
+        "title": "NodeMove",
+        "type": "object"
+      },
+      "NodeMoves": {
+        "additionalProperties": false,
+        "description": "Several nodes moved at once (say, tidied onto a grid): saved together,\nor not at all.",
+        "properties": {
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/NodeMove"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Moves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "title": "NodeMoves",
+        "type": "object"
+      },
+      "NodeSource": {
+        "description": "Where a node's outputs come from.",
+        "enum": [
+          "generate",
+          "upload"
+        ],
+        "title": "NodeSource",
+        "type": "string"
+      },
+      "NodeUpdate": {
+        "additionalProperties": false,
+        "description": "Partial update: omitted fields are left as they are.\n\n``kind`` can change; when it does and ``params`` is omitted, params reset\nto the new kind's defaults. Existing outputs stay attached to the node,\nbut ``selected_output_id`` is cleared if it no longer matches the kind.\nUploaded nodes cannot change kind or params.",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageParams",
+                    "text": "#/components/schemas/TextParams",
+                    "video": "#/components/schemas/VideoParams"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TextParams"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageParams"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoParams"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "selected_output_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "out_x0p2"
+                ],
+                "pattern": "^out_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Output Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "NodeUpdate",
+        "type": "object"
+      },
+      "Operation": {
+        "description": "Which provider call a job makes. Chosen by the backend from the node's\nkind and the kinds of its references; the client never picks it.",
+        "enum": [
+          "text_generate",
+          "image_generate",
+          "image_edit",
+          "video_generate"
+        ],
+        "title": "Operation",
+        "type": "string"
+      },
+      "Output": {
+        "additionalProperties": false,
+        "description": "One take produced by a node. Text outputs carry ``text``; image and\nvideo outputs carry ``asset``. Uploaded nodes' takes have no job.",
+        "properties": {
+          "asset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Asset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "out_x0p2"
+            ],
+            "pattern": "^out_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "job_77ab"
+                ],
+                "pattern": "^job_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "job_id",
+          "kind",
+          "text",
+          "asset",
+          "created_at"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "Position": {
+        "additionalProperties": false,
+        "description": "Top-left corner of a node, in canvas (world) coordinates.",
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Position",
+        "type": "object"
+      },
+      "Project": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "collection_instruction": {
+            "default": "",
+            "title": "Collection Instruction",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport"
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/WorkflowDefinition"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "viewport",
+          "description",
+          "collection_instruction",
+          "workflow",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Project",
+        "type": "object"
+      },
+      "ProjectCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "default": "Untitled",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "ProjectCreate",
+        "type": "object"
+      },
+      "ProjectGraph": {
+        "additionalProperties": false,
+        "description": "Everything the canvas needs to open a project, in one response.",
+        "properties": {
+          "active_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "title": "Active Jobs",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/Output"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/StepRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "nodes",
+          "edges",
+          "outputs",
+          "active_jobs",
+          "runs"
+        ],
+        "title": "ProjectGraph",
+        "type": "object"
+      },
+      "ProjectLock": {
+        "additionalProperties": false,
+        "description": "Who may change a project right now, as seen by the asking tab.",
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "holder_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder Email"
+          },
+          "holder_is_you": {
+            "default": false,
+            "title": "Holder Is You",
+            "type": "boolean"
+          },
+          "project_id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "held",
+          "holder_email",
+          "holder_is_you",
+          "expires_at"
+        ],
+        "title": "ProjectLock",
+        "type": "object"
+      },
+      "ProjectSummary": {
+        "additionalProperties": false,
+        "description": "A project as listed on the landing page.",
+        "properties": {
+          "collection_id": {
+            "pattern": "^col_[A-Za-z0-9]+$",
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "collection_instruction": {
+            "default": "",
+            "title": "Collection Instruction",
+            "type": "string"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Asset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "editing_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Editing By"
+          },
+          "id": {
+            "examples": [
+              "prj_8f2k1"
+            ],
+            "pattern": "^prj_[A-Za-z0-9]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "image_count": {
+            "default": 0,
+            "title": "Image Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "node_count": {
+            "default": 0,
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "running_count": {
+            "default": 0,
+            "title": "Running Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "video_count": {
+            "default": 0,
+            "title": "Video Count",
+            "type": "integer"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport"
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/WorkflowDefinition"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "viewport",
+          "description",
+          "collection_instruction",
+          "workflow",
+          "created_at",
+          "updated_at",
+          "node_count",
+          "image_count",
+          "video_count",
+          "running_count",
+          "cover",
+          "editing_by"
+        ],
+        "title": "ProjectSummary",
+        "type": "object"
+      },
+      "ProjectUpdate": {
+        "additionalProperties": false,
+        "description": "Partial update: omitted fields are left as they are.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Viewport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProjectUpdate",
+        "type": "object"
+      },
+      "Provider": {
+        "enum": [
+          "openai",
+          "seedance"
+        ],
+        "title": "Provider",
+        "type": "string"
+      },
+      "ResolvedRef": {
+        "additionalProperties": false,
+        "description": "A reference as it was used by a job.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "node_id": {
+            "examples": [
+              "nod_a91x"
+            ],
+            "pattern": "^nod_[A-Za-z0-9]+$",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "output_id": {
+            "examples": [
+              "out_x0p2"
+            ],
+            "pattern": "^out_[A-Za-z0-9]+$",
+            "title": "Output Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "output_id",
+          "kind"
+        ],
+        "title": "ResolvedRef",
+        "type": "object"
+      },
+      "RestoreRequest": {
+        "additionalProperties": false,
+        "description": "Bring back soft-deleted nodes and edges (undo of a delete).",
+        "properties": {
+          "edge_ids": {
+            "items": {
+              "examples": [
+                "edg_3m7q"
+              ],
+              "pattern": "^edg_[A-Za-z0-9]+$",
+              "type": "string"
+            },
+            "title": "Edge Ids",
+            "type": "array"
+          },
+          "node_ids": {
+            "items": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "type": "string"
+            },
+            "title": "Node Ids",
+            "type": "array"
+          }
+        },
+        "title": "RestoreRequest",
+        "type": "object"
+      },
+      "RestoreResult": {
+        "additionalProperties": false,
+        "description": "What came back: nodes (with their outputs) and edges.\n\nAn edge is left deleted if one of its nodes is still deleted, an identical\nconnection exists again, or it would now make a loop.",
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/Output"
+            },
+            "title": "Outputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges",
+          "outputs"
+        ],
+        "title": "RestoreResult",
+        "type": "object"
+      },
+      "Role": {
+        "enum": [
+          "owner",
+          "editor"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
+      "RunStatus": {
+        "enum": [
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "RunStatus",
+        "type": "string"
+      },
+      "Size": {
+        "additionalProperties": false,
+        "description": "Node size in canvas coordinates. Null on a node means \"auto\".",
+        "properties": {
+          "height": {
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "Size",
+        "type": "object"
+      },
+      "StepCompleteRequest": {
+        "additionalProperties": false,
+        "description": "A step's results, in order.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/StepEntry"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "StepCompleteRequest",
+        "type": "object"
+      },
+      "StepEntry": {
+        "additionalProperties": false,
+        "description": "One result given by hand: ``text`` for a text step, or an uploaded\nfile (``material_id``, from ``uploadMaterial``) for an image or video\nstep. ``id`` names its node (cleaned and made unique, like a run's);\nblank: ``<step>_<n>``.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "mat_q2w8"
+                ],
+                "pattern": "^mat_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "StepEntry",
+        "type": "object"
+      },
+      "StepRun": {
+        "additionalProperties": false,
+        "description": "The last run of a step in a project: what it was asked for, and how\nit went. A run happens in the background: ``runStep`` answers with the\nrun ``running``; poll the graph until it is ``done`` or ``failed``.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "prompt",
+          "count",
+          "status",
+          "error",
+          "updated_at",
+          "manual"
+        ],
+        "title": "StepRun",
+        "type": "object"
+      },
+      "StepRunRequest": {
+        "additionalProperties": false,
+        "description": "``prompt`` is optional (the instructions, the step's description and\nearlier steps may be enough). ``count`` is required.",
+        "properties": {
+          "count": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "StepRunRequest",
+        "type": "object"
+      },
+      "TakeCreate": {
+        "additionalProperties": false,
+        "description": "A text take written by hand (or applied from elsewhere).",
+        "properties": {
+          "text": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TakeCreate",
+        "type": "object"
+      },
+      "TextParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "text",
+            "default": "text",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "TextParams",
+        "type": "object"
+      },
+      "UsageCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "title": "Image",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "integer"
+          },
+          "video": {
+            "title": "Video",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "image",
+          "video"
+        ],
+        "title": "UsageCounts",
+        "type": "object"
+      },
+      "UsageLine": {
+        "additionalProperties": false,
+        "description": "Part of today's bill: what one person generated in one collection.",
+        "properties": {
+          "collection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "collection_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "used": {
+            "$ref": "#/components/schemas/UsageCounts"
+          }
+        },
+        "required": [
+          "collection_id",
+          "collection_name",
+          "email",
+          "used"
+        ],
+        "title": "UsageLine",
+        "type": "object"
+      },
+      "VideoParams": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "default": 4,
+            "maximum": 15.0,
+            "minimum": 4.0,
+            "title": "Duration S",
+            "type": "integer"
+          },
+          "generate_audio": {
+            "default": true,
+            "title": "Generate Audio",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "video",
+            "default": "video",
+            "title": "Kind",
+            "type": "string"
+          },
+          "ratio": {
+            "default": "9:16",
+            "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "title": "Ratio",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "480p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 4294967295.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "required": [
+          "kind",
+          "resolution",
+          "ratio",
+          "duration_s",
+          "generate_audio",
+          "seed"
+        ],
+        "title": "VideoParams",
+        "type": "object"
+      },
+      "Viewport": {
+        "additionalProperties": false,
+        "description": "Saved pan and zoom of a project's canvas.",
+        "properties": {
+          "x": {
+            "default": 0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "title": "Y",
+            "type": "number"
+          },
+          "zoom": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "title": "Zoom",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "zoom"
+        ],
+        "title": "Viewport",
+        "type": "object"
+      },
+      "WorkflowDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStep"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name",
+          "steps"
+        ],
+        "title": "WorkflowDefinition",
+        "type": "object"
+      },
+      "WorkflowSave": {
+        "additionalProperties": false,
+        "description": "Create or replace a workflow (``definition.id`` and ``version`` are\nset by the server).",
+        "properties": {
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/WorkflowDefinition"
+          }
+        },
+        "required": [
+          "definition"
+        ],
+        "title": "WorkflowSave",
+        "type": "object"
+      },
+      "WorkflowStep": {
+        "additionalProperties": false,
+        "properties": {
+          "carry": {
+            "$ref": "#/components/schemas/Carry",
+            "default": "none"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "kind",
+          "count",
+          "carry"
+        ],
+        "title": "WorkflowStep",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Canvas of generation nodes. A node turns a prompt (plus the outputs of the nodes it references) into text, an image or a video.\n\nEvery route except /health, the demos and the media links needs `Authorization: Bearer <Firebase ID token>`. Projects live in collections, shared by an owner with editors; a change to a project needs its lock (`X-Edit-Session`, see lockProject).",
+    "title": "FlowUI API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/assets/{asset_id}/content": {
+      "get": {
+        "operationId": "getAssetContent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "ast_k4z9"
+              ],
+              "pattern": "^ast_[A-Za-z0-9]+$",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "e",
+            "required": true,
+            "schema": {
+              "title": "E",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "s",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "S",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {},
+              "video/*": {}
+            },
+            "description": "The media bytes. Supports HTTP Range for video seeking."
+          },
+          "307": {
+            "description": "Redirect to the file in Cloud Storage."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Asset Content",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/collection-assets/{asset_id}": {
+      "delete": {
+        "description": "New projects stop getting it; projects made earlier keep their nodes.",
+        "operationId": "deleteCollectionAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "cas_k2m9"
+              ],
+              "pattern": "^cas_[A-Za-z0-9]+$",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Collection Asset",
+        "tags": [
+          "collection assets"
+        ]
+      },
+      "patch": {
+        "description": "Rename it. Projects created earlier keep their node names.",
+        "operationId": "renameCollectionAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "cas_k2m9"
+              ],
+              "pattern": "^cas_[A-Za-z0-9]+$",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionAssetUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionAsset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Rename Collection Asset",
+        "tags": [
+          "collection assets"
+        ]
+      }
+    },
+    "/api/collection-assets/{asset_id}/content": {
+      "get": {
+        "operationId": "getCollectionAssetContent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "cas_k2m9"
+              ],
+              "pattern": "^cas_[A-Za-z0-9]+$",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "e",
+            "required": true,
+            "schema": {
+              "title": "E",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "s",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "S",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {},
+              "video/*": {}
+            },
+            "description": "The media bytes. Supports HTTP Range for video seeking."
+          },
+          "307": {
+            "description": "Redirect to the file in Cloud Storage."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Collection Asset Content",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/collections": {
+      "get": {
+        "description": "The collections you own or edit, most recently changed first.",
+        "operationId": "listCollections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionSummary"
+                  },
+                  "title": "Response Listcollections",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Collections",
+        "tags": [
+          "collections"
+        ]
+      },
+      "post": {
+        "description": "A new collection, yours (its owner), with one workflow: ``workflow``\nif given (copy one from another collection), else the built-in one.",
+        "operationId": "createCollection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Collection",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}": {
+      "delete": {
+        "description": "Owner only. Deletes it for everyone, with every project in it, its\nworkflows, assets, members and invites, and their files. Usage records\nstay (they still count today).",
+        "operationId": "deleteCollection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Collection",
+        "tags": [
+          "collections"
+        ]
+      },
+      "get": {
+        "operationId": "getCollection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Collection",
+        "tags": [
+          "collections"
+        ]
+      },
+      "patch": {
+        "description": "Rename it or change its instruction. 409 ``edit_conflict`` if\nsomeone saved since ``version``. Only admins may change\n``no_daily_limit`` (403 ``forbidden``).",
+        "operationId": "updateCollection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Collection",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/assets": {
+      "get": {
+        "description": "The collection's assets, oldest first (the order new projects lay\nthem out).",
+        "operationId": "listCollectionAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionAsset"
+                  },
+                  "title": "Response Listcollectionassets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Collection Assets",
+        "tags": [
+          "collection assets"
+        ]
+      },
+      "post": {
+        "description": "Upload one image (PNG, JPEG, WebP) or video (MP4, MOV) with a name.\n\nMultipart fields ``file`` and ``name``. The name is required and unique\nin the collection (409 ``duplicate_name``). Every project created in the\ncollection from now on starts with it as a node.",
+        "operationId": "uploadCollectionAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_uploadCollectionAsset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionAsset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Upload Collection Asset",
+        "tags": [
+          "collection assets"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/invites": {
+      "get": {
+        "description": "Invites waiting to be accepted, newest first.",
+        "operationId": "listInvites",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Invite"
+                  },
+                  "title": "Response Listinvites",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Invites",
+        "tags": [
+          "collections"
+        ]
+      },
+      "post": {
+        "description": "Owner only: invite an email as an editor, with their daily limits\nhere. They see it after signing in (no email is sent) and accept it to\nget in; it expires after 30 days. Inviting the same email again renews\nit. 409 if they're already a member. They also need to be on the app's\nallowlist to sign in at all.",
+        "operationId": "createInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Invite",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/invites/{invite_id}": {
+      "delete": {
+        "operationId": "cancelInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "inv_q8w1"
+              ],
+              "pattern": "^inv_[A-Za-z0-9]+$",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Cancel Invite",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/members": {
+      "get": {
+        "description": "The owner first, then editors, each with their limits and what they\ngenerated here today.",
+        "operationId": "listMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  },
+                  "title": "Response Listmembers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/members/{user_id}": {
+      "delete": {
+        "description": "The owner removes an editor, or an editor leaves (their own user ID).\nWhat they made stays. The owner can't leave (409).",
+        "operationId": "removeMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": [
+          "collections"
+        ]
+      },
+      "patch": {
+        "description": "Owner only: set an editor's daily limits here.",
+        "operationId": "updateMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Member",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/projects": {
+      "get": {
+        "description": "The collection's projects, most recently updated first, with counts,\na cover, and who else is editing each right now.",
+        "operationId": "listProjects",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummary"
+                  },
+                  "title": "Response Listprojects",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Projects",
+        "tags": [
+          "collections"
+        ]
+      },
+      "post": {
+        "description": "Create a project. It runs on the collection's active workflow and\nstarts with one uploaded node per collection asset, down the left side\nof its canvas.",
+        "operationId": "createProject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Project",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/collections/{collection_id}/workflows": {
+      "get": {
+        "description": "The collection's workflows, oldest first; one is active.",
+        "operationId": "listWorkflows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionWorkflow"
+                  },
+                  "title": "Response Listworkflows",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Workflows",
+        "tags": [
+          "collections"
+        ]
+      },
+      "post": {
+        "description": "A new workflow, not active yet (422 if two steps share a key). To\ncopy one from another collection, send its definition.",
+        "operationId": "createWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionWorkflow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Workflow",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/demo-assets/{asset_id}/content": {
+      "get": {
+        "operationId": "getDemoAssetContent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "ast_k4z9"
+              ],
+              "pattern": "^ast_[A-Za-z0-9]+$",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "e",
+            "required": true,
+            "schema": {
+              "title": "E",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "s",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "S",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {},
+              "video/*": {}
+            },
+            "description": "The media bytes. Supports HTTP Range for video seeking."
+          },
+          "307": {
+            "description": "Redirect to the file in Cloud Storage."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Demo Asset Content",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/demos/{slug}": {
+      "get": {
+        "description": "A demo: a finished project's workflow, nodes, links and the take each\nnode ends with. Media links work for a day or two.",
+        "operationId": "getDemo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "product-ad"
+              ],
+              "pattern": "^[a-z0-9-]{1,40}$",
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Demo",
+        "tags": [
+          "demos"
+        ]
+      }
+    },
+    "/api/edges/{edge_id}": {
+      "delete": {
+        "description": "Soft delete: ``restoreDeleted`` can bring it back (undo). Workflow\nedges can't be deleted (409 ``workflow_locked``).",
+        "operationId": "deleteEdge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "edge_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "edg_3m7q"
+              ],
+              "pattern": "^edg_[A-Za-z0-9]+$",
+              "title": "Edge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Edge",
+        "tags": [
+          "edges"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/invitations": {
+      "get": {
+        "description": "Invites to you (by your sign-in email), newest first.",
+        "operationId": "listInvitations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Invitation"
+                  },
+                  "title": "Response Listinvitations",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Invitations",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/invitations/{invite_id}/accept": {
+      "post": {
+        "description": "Join the collection as an editor.",
+        "operationId": "acceptInvitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "inv_q8w1"
+              ],
+              "pattern": "^inv_[A-Za-z0-9]+$",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Accept Invitation",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/invitations/{invite_id}/decline": {
+      "post": {
+        "operationId": "declineInvitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "inv_q8w1"
+              ],
+              "pattern": "^inv_[A-Za-z0-9]+$",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Decline Invitation",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "getJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "job_77ab"
+              ],
+              "pattern": "^job_[A-Za-z0-9]+$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel a queued or running job. Fails (409) with ``job_finished``.",
+        "operationId": "cancelJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "job_77ab"
+              ],
+              "pattern": "^job_[A-Za-z0-9]+$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Cancel Job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/materials/{material_id}": {
+      "delete": {
+        "description": "Remove it from the library. Nodes placed from it are unaffected.",
+        "operationId": "deleteMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "mat_q2w8"
+              ],
+              "pattern": "^mat_[A-Za-z0-9]+$",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/{material_id}/place": {
+      "post": {
+        "description": "Put a material on the canvas as an uploaded node.\n\nThe node is named after the file (made unique), and its single take is the\nfile, already selected, so it can be used as another node's input at once.\nPrompts that already mention that name are linked to it (reload the graph\nfor the new edges).",
+        "operationId": "placeMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "mat_q2w8"
+              ],
+              "pattern": "^mat_[A-Za-z0-9]+$",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Node"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Place Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "description": "Who you're signed in as (401 if not, 403 if not on the allowlist),\nand what you pay for today (everything generated in your collections,\nby anyone) against your limits.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Me",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}": {
+      "delete": {
+        "description": "Deletes the node and every edge touching it; cancels its running jobs.\n\nThe delete is soft: ``restoreDeleted`` brings the node back with its\ntakes (undo) until it is purged a day later. Downstream nodes keep their\nown outputs; prompts that mention its ID keep the text (unlinked).",
+        "operationId": "deleteNode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Node",
+        "tags": [
+          "nodes"
+        ]
+      },
+      "patch": {
+        "description": "Move, resize, rename, edit the prompt or params, or pick a take.\n\n``selected_output_id`` must be one of this node's outputs. A name must be\nunique in the project (409 ``duplicate_name``); null or blank removes it.",
+        "operationId": "updateNode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Node"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Node",
+        "tags": [
+          "nodes"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}/ai-edit": {
+      "post": {
+        "description": "Suggest an edit of one node's prompt, changed only as ``instruction``\nasks (\"a dog, not a cat\": \"a cat surfing\" becomes \"a dog surfing\").\nNothing is saved or generated: the answer is applied by the client.\n\nFor a workflow text node (its prompt only made its result) it's the\nresult that is edited, applied as a new take; so too for a text node\nwith a result and no prompt. A video's length comes\nback too (kept unless asked to change). The model sees what a step run\nwould: the instructions, the step, what earlier steps settled on and\nthe nodes the text mentions. 409 ``not_generatable`` for an uploaded\nnode; 502 if the model fails.",
+        "operationId": "editWithAi",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEdit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Edit With Ai",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}/generate": {
+      "post": {
+        "description": "Queue a generation from the node's saved prompt, params and references.\n\nEach reference resolves to the source node's ``selected_output_id``.\nFails (409) with ``missing_ref_output``, ``unsupported_ref``,\n``too_many_refs``, ``job_in_progress`` or\n``not_generatable`` (an uploaded node); 429 ``quota_exceeded`` past a\nlimit; 503 ``generation_off``. Poll ``getJob`` (or the graph) for\nprogress.",
+        "operationId": "generateNode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Generate Node",
+        "tags": [
+          "nodes"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}/outputs": {
+      "get": {
+        "description": "Every take of the node, newest first.",
+        "operationId": "listNodeOutputs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Output"
+                  },
+                  "title": "Response Listnodeoutputs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Node Outputs",
+        "tags": [
+          "nodes"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}/takes": {
+      "post": {
+        "description": "A text take written by hand; it becomes the selected take.",
+        "operationId": "createTextTake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Text Take",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/projects/{project_id}": {
+      "delete": {
+        "description": "Owner only; even while someone is editing it (their next request\ngets 404). Deletes the project with its nodes, edges, jobs, outputs,\nassets and their files.",
+        "operationId": "deleteProject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Project",
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "description": "The whole canvas: project, nodes, edges, outputs and active jobs.",
+        "operationId": "getProjectGraph",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Project Graph",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "operationId": "updateProject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/edges": {
+      "post": {
+        "description": "Make the target node reference the source node (it needs an ID).\n\nThis appends the source's ID to the target's prompt, since links exist\nexactly when the prompt mentions the source.\n\nFails (409) with ``self_reference``, ``duplicate_edge`` or ``cycle``.\nBoth nodes must be in the project (else 404). Kind compatibility is\nchecked at generate time, not here, since a node's kind can change.",
+        "operationId": "createEdge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Edge",
+        "tags": [
+          "edges"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/lock": {
+      "delete": {
+        "description": "Release the lock, if this tab holds it.",
+        "operationId": "unlockProject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "This browser tab's own random ID, the same for all its requests.",
+            "in": "header",
+            "name": "X-Edit-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This browser tab's own random ID, the same for all its requests.",
+              "title": "X-Edit-Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Unlock Project",
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "description": "Who holds the project's lock right now, as seen by this tab.",
+        "operationId": "getProjectLock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "This browser tab's own random ID, the same for all its requests.",
+            "in": "header",
+            "name": "X-Edit-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This browser tab's own random ID, the same for all its requests.",
+              "title": "X-Edit-Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectLock"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Project Lock",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "Take or renew the lock for this tab: only the tab holding it may\nchange the project. It lasts 60 s; renew it (call again) every 20 s\nwhile the project is open, and release it on leaving.\n\n409 ``project_locked`` while someone else holds it (``context``:\n``holder_email``, ``holder_is_you``). With ``take_over``, you take it\nfrom your own other tab (never from someone else). Any change to the\nproject also takes the lock if it's free.",
+        "operationId": "lockProject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "This browser tab's own random ID, the same for all its requests.",
+            "in": "header",
+            "name": "X-Edit-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This browser tab's own random ID, the same for all its requests.",
+              "title": "X-Edit-Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LockRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectLock"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Lock Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/materials": {
+      "get": {
+        "description": "The project's uploaded images and videos, newest first.",
+        "operationId": "listMaterials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Material"
+                  },
+                  "title": "Response Listmaterials",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Materials",
+        "tags": [
+          "materials"
+        ]
+      },
+      "post": {
+        "description": "Upload one image (PNG, JPEG, WebP) or video (MP4, MOV), multipart field ``file``.\n\nThe type comes from the file's content, not its name. Fails with\n``unsupported_media`` (415) or ``too_large`` (413).",
+        "operationId": "uploadMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_uploadMaterial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Material"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Upload Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/nodes": {
+      "post": {
+        "operationId": "createNode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Node"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Node",
+        "tags": [
+          "nodes"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/positions": {
+      "patch": {
+        "description": "Move several nodes at once, in one transaction (all of them, or 404\nif any isn't in this project): for tidying the canvas onto a grid\nwithout a request per node. Returns the moved nodes.",
+        "operationId": "moveNodes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeMoves"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Node"
+                  },
+                  "title": "Response Movenodes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Move Nodes",
+        "tags": [
+          "nodes"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/restore": {
+      "post": {
+        "description": "Undo deletes: bring back soft-deleted nodes (with their takes) and edges.\n\nDeleted items are kept for a day, then purged when the API starts.",
+        "operationId": "restoreDeleted",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Restore Deleted",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/workflow/steps/{step_key}/complete": {
+      "post": {
+        "description": "Complete a step by hand: its nodes are replaced by the given results,\nin order -- texts for a text step, uploaded files (``uploadMaterial``)\nfor an image or video step, each copied in as its node's take. Nothing\nis generated or charged. 409 while the step is running.",
+        "operationId": "completeStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_key",
+            "required": true,
+            "schema": {
+              "title": "Step Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Complete Step",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/workflow/steps/{step_key}/download": {
+      "get": {
+        "description": "A zip of every result of a step: each node's chosen take, named by\nthe node's number (``<step>_01.png``, ``<step>_02.png``, ...; text as\n``.txt``). Nodes with no take yet are left out; 404 if none has one.\nThe zip is streamed as it's made (a step of videos can be large).",
+        "operationId": "downloadStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_key",
+            "required": true,
+            "schema": {
+              "title": "Step Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "A zip of the step's results"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Download Step",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/workflow/steps/{step_key}/generate": {
+      "post": {
+        "description": "Generate an image or video step's nodes from their filled-in prompts\nand settings (``runStep`` fills them in), skipping any already\ngenerating. 409 while the step is running, before it has nodes, or\nwhile a node's prompt is empty.",
+        "operationId": "generateStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_key",
+            "required": true,
+            "schema": {
+              "title": "Step Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Generate Step",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/workflow/steps/{step_key}/run": {
+      "post": {
+        "description": "Start running a step; returns the graph with the run ``running``.\n\nIt finishes in the background: poll ``getProjectGraph`` until the step's\nrun is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;\nthe old nodes are untouched). 409 if the step is already running.\n\nThe prompt, the instructions, what earlier steps settled on and the\nnodes the prompt mentions (by ID) go to a text model, which writes\n``count`` results (a text step: its nodes' text) or prompts (an image or\nvideo step: one node each, referring to the mentioned nodes it uses,\nand for a video its length in seconds). Image and video nodes are only\nfilled in: ``generateStep`` then generates them.",
+        "operationId": "runStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_key",
+            "required": true,
+            "schema": {
+              "title": "Step Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Run Step",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "description": "Your settings: the language of the UI.",
+        "operationId": "getSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "workflow",
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "setSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Set Settings",
+        "tags": [
+          "workflow",
+          "settings"
+        ]
+      }
+    },
+    "/api/workflows/{workflow_id}": {
+      "delete": {
+        "description": "Not the active one (409).",
+        "operationId": "deleteWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "wfl_a7x2"
+              ],
+              "pattern": "^wfl_[A-Za-z0-9]+$",
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete Workflow",
+        "tags": [
+          "collections"
+        ]
+      },
+      "put": {
+        "description": "Replace a workflow (its version goes up). Editing the active one\nchanges it for every project in the collection, so it's refused (409)\nwhile a step runs there; 409 ``edit_conflict`` if someone saved since\n``base_version``.",
+        "operationId": "updateWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "wfl_a7x2"
+              ],
+              "pattern": "^wfl_[A-Za-z0-9]+$",
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionWorkflow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Workflow",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/api/workflows/{workflow_id}/activate": {
+      "post": {
+        "description": "Every project in the collection runs on this workflow from now on;\ntheir steps keep their results by step key (steps it doesn't have are\nhidden until a workflow with them is active again). 409 while a step\nruns in the collection.",
+        "operationId": "activateWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "wfl_a7x2"
+              ],
+              "pattern": "^wfl_[A-Za-z0-9]+$",
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionWorkflow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Activate Workflow",
+        "tags": [
+          "collections"
+        ]
+      }
+    }
+  }
+}
