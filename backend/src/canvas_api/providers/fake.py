@@ -141,10 +141,16 @@ class FakeTextModel:
         self._delay_s = delay_s
         self.calls: list[dict] = []
 
-    async def complete(self, system, messages, spec=None, images=None) -> str:
+    async def complete(self, system, messages, spec=None, images=None, model="") -> str:
         await asyncio.sleep(self._delay_s)
         self.calls.append(
-            {"system": system, "messages": messages, "spec": spec, "images": images or []}
+            {
+                "system": system,
+                "messages": messages,
+                "spec": spec,
+                "images": images or [],
+                "model": model,
+            }
         )
         last = messages[-1]["content"]
         name = spec.name if spec is not None else "text"

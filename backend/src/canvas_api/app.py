@@ -2,25 +2,32 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 
-from . import __version__, errors
+from . import __version__, errors, logs
 from .auth import Authenticator
+from .billing.stripe import Stripe
+from .catalog import Catalog
 from .config import Settings
-from .contract import Operation
+from .contract import Operation, Provider
 from .deps import authorize
 from .files import UrlSigner, delete_all, make_files
 from .jobs.worker import Worker
 from .providers.base import Generator
 from .providers.fake import FakeImageGenerator, FakeTextModel, FakeVideoGenerator
+from .providers.fal import FalGenerator
 from .providers.openai_image import OpenAIImageGenerator
 from .providers.openai_text import OpenAITextModel, TextGenerator, TextModel
+from .providers.routed import ByProvider
 from .providers.seedance_video import SeedanceVideoGenerator
 from .routes import (
     assets,
+    billing,
+    client_errors,
     collection_assets,
     collections,
     demos,
@@ -29,6 +36,7 @@ from .routes import (
     jobs,
     materials,
     me,
+    models,
     nodes,
     projects,
     workflow,
@@ -37,6 +45,9 @@ from .spending import Spending
 from .store import Store
 
 API_PREFIX = "/api"
+
+
+log = logging.getLogger(__name__)
 
 
 def default_text_model(settings: Settings) -> TextModel:
@@ -48,6 +59,14 @@ def default_text_model(settings: Settings) -> TextModel:
         model=settings.openai_text_model,
         timeout_s=settings.openai_timeout_s,
     )
+
+
+def default_catalog(settings: Settings, offline: bool) -> Catalog:
+    """What can be picked: everything offline (tests, fake generators), else
+    what there are keys for."""
+    if offline or settings.fake_generators:
+        return Catalog(ark=True)
+    return Catalog(openai=True, fal=bool(settings.fal_api_key), ark=bool(settings.ark_api_key))
 
 
 def default_generators(settings: Settings, text_model: TextModel) -> dict[Operation, Generator]:
@@ -73,11 +92,27 @@ def default_generators(settings: Settings, text_model: TextModel) -> dict[Operat
         poll_timeout_s=settings.seedance_poll_timeout_s,
         http_timeout_s=settings.seedance_http_timeout_s,
     )
+    image = ByProvider(
+        {
+            Provider.openai: openai_image,
+            Provider.fal: FalGenerator(settings.fal_api_key),
+        }
+    )
+    video = ByProvider(
+        {
+            Provider.seedance: seedance,
+            Provider.fal: FalGenerator(
+                settings.fal_api_key,
+                poll_interval_s=settings.seedance_poll_interval_s,
+                poll_timeout_s=settings.seedance_poll_timeout_s,
+            ),
+        }
+    )
     return {
         Operation.text_generate: TextGenerator(text_model),
-        Operation.image_generate: openai_image,
-        Operation.image_edit: openai_image,
-        Operation.video_generate: seedance,
+        Operation.image_generate: image,
+        Operation.image_edit: image,
+        Operation.video_generate: video,
     }
 
 
@@ -91,26 +126,46 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        logs.setup()
         resolved = settings or Settings.from_env()
         resolved.check()
         files = make_files(resolved.storage, resolved.bucket, resolved.data_dir)
-        store = Store(resolved.database_url, files, UrlSigner(resolved.url_secret))
+        store = Store(
+            resolved.database_url,
+            files,
+            UrlSigner(resolved.url_secret),
+            admin_emails=resolved.allowed_emails,
+        )
         model = text_model if text_model is not None else default_text_model(resolved)
         if generators is not None:
             ops = {Operation.text_generate: TextGenerator(model), **generators}
         else:
             ops = default_generators(resolved, model)
-        worker = Worker(store, ops, concurrency=resolved.worker_concurrency)
+        catalog = default_catalog(resolved, offline=generators is not None)
+        worker = Worker(store, ops, resolved.worker_concurrency, catalog, resolved.send_delay_s)
         app.state.settings = resolved
         app.state.store, app.state.worker, app.state.text_model = store, worker, model
+        app.state.catalog = catalog
         app.state.auth = Authenticator(resolved)
-        app.state.spending = Spending(store, resolved.limits, resolved.generation_off)
+        app.state.spending = Spending(
+            store, resolved.limits, resolved.generation_off, resolved.billing
+        )
         app.state.seen_users = {}
+        app.state.stripe = (
+            Stripe(resolved.stripe_secret_key)
+            if resolved.billing and resolved.stripe_secret_key
+            else None
+        )
         # Workflow runs finishing in the background (see routes/workflow.py).
         app.state.tasks = set()
+        # Nodes an AI edit is running for: one at a time each.
+        app.state.editing = set()
         # Deletes are soft (for undo); erase what has been deleted a while.
         delete_all(files, store.purge_deleted())
         store.fail_interrupted_runs()
+        # Before the worker resumes anything: its jobs aren't refunded by this.
+        if refunded := store.refund_unfinished():
+            log.warning("refunded %d charges left unfinished", refunded)
         await worker.start()
         try:
             yield
@@ -127,7 +182,8 @@ def create_app(
         description=(
             "Canvas of generation nodes. A node turns a prompt (plus the outputs of "
             "the nodes it references) into text, an image or a video.\n\n"
-            "Every route except /health, the demos and the media links needs "
+            "Every route except /health, the demos, the price list, Stripe's webhook, "
+            "browser error reports and the media links needs "
             "`Authorization: Bearer <Firebase ID token>`. Projects live in "
             "collections, shared by an owner with editors; a change to a project "
             "needs its lock (`X-Edit-Session`, see lockProject)."
@@ -137,10 +193,11 @@ def create_app(
         separate_input_output_schemas=False,
     )
     errors.install(app)
-    # Open: the health check, media (signed links instead of sign-in) and the
-    # published demos.
-    for module in (health, assets, demos):
+    # Open: the health check, media (signed links instead of sign-in), the
+    # published demos, browser error reports, prices and Stripe's webhook.
+    for module in (health, assets, demos, client_errors):
         app.include_router(module.router, prefix=API_PREFIX)
+    app.include_router(billing.public, prefix=API_PREFIX)
     # Signed in, and only things in your collections (see deps.authorize).
     signed_in = [Depends(authorize)]
     for module in (
@@ -153,6 +210,8 @@ def create_app(
         collection_assets,
         workflow,
         me,
+        models,
+        billing,
     ):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=signed_in)
     return app

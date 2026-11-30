@@ -14,6 +14,7 @@ import {
 import { ApiError, authedFetch } from "../api/client";
 import { MentionBox } from "../canvas/MentionPrompt";
 import { errorText, useT, type Key } from "../i18n";
+import { TextModelSelect } from "../node/ModelSelect";
 import { useCanvas } from "../store/canvas";
 import { confirmReplace, confirmVideos } from "./confirm";
 import { ManualForm } from "./ManualForm";
@@ -240,6 +241,7 @@ function RunForm({ view }: { view: StepView }) {
         <p className="step-panel__muted">{t("run_mention_unused", { ids: unused.join(", ") })}</p>
       )}
       <div className="step-panel__actions">
+        <TextModelSelect />
         <label className="run__count" data-guide="count">
           <CountLabel text={t("run_count", { step: MARK })} step={view.step.name} />
           <input
@@ -312,6 +314,15 @@ function GenerateStep({
   // One selector returning a number, so a poll of an unrelated job doesn't
   // re-render this.
   const generating = useCanvas((s) => nodes.filter((n) => isActive(s.jobs[n.id])).length);
+  // Not sent yet, so they can still be canceled (a few seconds after Generate).
+  const waiting = useCanvas(
+    (s) => nodes.filter((n) => s.jobs[n.id]?.status === "queued").length,
+  );
+  const cancel = useCanvas((s) => s.cancel);
+  const cancelWaiting = () => {
+    const { jobs } = useCanvas.getState();
+    for (const n of nodes) if (jobs[n.id]?.status === "queued") void cancel(n.id);
+  };
   const todo = nodes.length - generating;
   const blank = nodes.filter((n) => !n.prompt.trim()).length;
   const ready = nodes.length > 0 && !filling && blank === 0 && todo > 0 && !busy;
@@ -343,6 +354,11 @@ function GenerateStep({
           <span className="step-panel__muted">
             <span className="spinner" /> {t("gen_running", { n: generating })}
           </span>
+        )}
+        {waiting > 0 && (
+          <button className="button" onClick={cancelWaiting}>
+            {t("gen_cancel", { n: waiting })}
+          </button>
         )}
       </div>
       {!filling && (

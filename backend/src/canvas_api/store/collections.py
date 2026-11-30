@@ -4,7 +4,7 @@ one-tab-at-a-time lock on each project (see contract/collections.py)."""
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from ..contract import (
     INVITE_DAYS,
@@ -20,6 +20,7 @@ from ..contract import (
     Invite,
     InviteCreate,
     Member,
+    NodeDefaults,
     ProjectLock,
     Role,
     RunStatus,
@@ -28,7 +29,7 @@ from ..contract import (
 from ..domain.workflow import builtin_workflow
 from ..errors import ApiError
 from ..ids import new_id
-from .base import ACTIVE, Db, Row, _dt, _not_found, _ts, now
+from .base import ACTIVE, Db, Row, _dt, _not_found, _ts, day_start, now
 from .media import asset_key, collection_key
 from .users import _counts
 
@@ -44,10 +45,6 @@ _WORKFLOW_SQL = (
     "FROM collection_workflows w JOIN collections c ON c.id = w.collection_id "
     "LEFT JOIN users u ON u.id = w.updated_by "
 )
-
-
-def _today() -> datetime:
-    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def _limits(r: Row) -> EditorLimits:
@@ -72,8 +69,8 @@ class CollectionsMixin:
             your_role=r["role"],
             owner_email=r["owner_email"],
             updated_by_email=r["updated_by_email"],
-            no_daily_limit=bool(r["no_daily_limit"]),
             default_video_ratio=r["default_video_ratio"],
+            node_defaults=NodeDefaults.model_validate_json(r["node_defaults"]),
             created_at=_dt(r["created_at"]),
             updated_at=_dt(r["updated_at"]),
         )
@@ -154,16 +151,16 @@ class CollectionsMixin:
                     {"version": str(row["version"]), "by": who},
                 )
             db.execute(
-                "UPDATE collections SET name = ?, instruction = ?, no_daily_limit = ?, "
-                "default_video_ratio = ?, version = version + 1, updated_by = ?, "
-                "updated_at = ? WHERE id = ?",
+                "UPDATE collections SET name = ?, instruction = ?, "
+                "default_video_ratio = ?, node_defaults = ?, version = version + 1, "
+                "updated_by = ?, updated_at = ? WHERE id = ?",
                 (
                     body.name if body.name is not None else row["name"],
                     body.instruction if body.instruction is not None else row["instruction"],
-                    body.no_daily_limit
-                    if body.no_daily_limit is not None
-                    else row["no_daily_limit"],
                     body.default_video_ratio or row["default_video_ratio"],
+                    body.node_defaults.model_dump_json()
+                    if body.node_defaults
+                    else row["node_defaults"],
                     user_id,
                     _ts(now()),
                     collection_id,
@@ -203,7 +200,15 @@ class CollectionsMixin:
                     (collection_id,),
                 )
             ]
+            unsent = self._release_unsent(
+                db,
+                "SELECT j.id FROM jobs j JOIN projects p ON p.id = j.project_id "
+                "WHERE p.collection_id = ?",
+                (collection_id,),
+            )
             db.execute("DELETE FROM collections WHERE id = ?", (collection_id,))
+        for charge in unsent:
+            self.refund_charge(charge)
         return files, active
 
     # --- members ---------------------------------------------------------------------
@@ -215,7 +220,7 @@ class CollectionsMixin:
             "WHERE m.collection_id = ? ORDER BY m.role = 'owner' DESC, m.created_at, u.email",
             collection_id,
         )
-        today = _today()
+        today = day_start()
         return [
             Member(
                 user_id=r["user_id"],

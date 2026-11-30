@@ -1,143 +1,224 @@
-"""Not paying twice for a Seedance video.
+"""Not paying twice: the rules for every paid model call.
 
-Every Seedance task Ark creates is billed, whether or not we ever see its
-answer. These are the rules for talking to Ark that keep one click from
-becoming two paid tasks, in one place; seedance_video.py calls them.
+Providers bill what they run, whether or not we ever see the answer. These
+rules keep one click from becoming two paid requests. The shared code is
+here; each adapter applies it, and says in a comment where it can't.
 
-The rest of the app's guards, for reference (each is small and lives where
-the thing it guards is):
+The rules:
+
+1. A create request is never blindly resent. Retried only when it can't have
+   created anything: it never connected, or the provider said 429. A timeout,
+   a dropped connection or a 5xx after sending raises ``MaybeCreated``.
+2. Every request can be told apart, to find it again or ask about it.
+3. A request whose answer was lost, or that was being sent when the server
+   stopped, is looked up at the provider and picked up, not sent again.
+4. An accepted request's id is saved at once, so a restarted server polls it.
+5. Reads (status, listing, downloading the result) are retried freely: they
+   cost nothing, and giving up on one can waste a paid result.
+6. A request we give up on (too slow, unreadable, or its node deleted) is
+   canceled at the provider if that can still stop it being billed. Not one
+   the server leaves behind when it stops: the next start resumes it. A user
+   can't cancel one that has been sent (jobs/worker.py).
+7. The provider must not retry on its own.
+
+========================  ==========  ==========  ==========  ===========
+rule                      Ark         fal         OpenAI      OpenAI
+                          (Seedance)  (all)       images      text
+========================  ==========  ==========  ==========  ===========
+1 never resent            yes         yes         yes         yes [a]
+2 told apart              seed        contents    request id  request id
+3 looked up               yes         yes [b]     no [c]      no [c][d]
+4 resumed                 yes         yes         no [c]      no [c]
+5 reads retried           yes         yes         no reads    no reads
+6 canceled                if queued   yes         no [e]      no [e]
+7 no provider retries     none        turned off  none        none
+========================  ==========  ==========  ==========  ===========
+
+a. A step run or AI edit asks once more when an answer arrives but can't be
+   read (routes/workflow.py): a second paid call, on purpose.
+b. fal has no id of ours to search by: its history is matched by what was
+   sent. Not finding it proves nothing, so the job says it may be billed.
+c. OpenAI answers on the same connection and hands out no id before that:
+   there is nothing to save, resume or fetch once it is lost. Its API
+   documents no idempotency key either. ``X-Client-Request-Id`` is sent so
+   support can be asked about a lost request.
+d. Chat completions can be listed only if stored (``store: true``), which
+   keeps users' prompts at OpenAI, so it is left off.
+e. OpenAI documents no way to cancel these calls.
+
+The rest of the app's guards (each small, where the thing it guards is):
 
 - One generation per node at a time: ``Store.create_job`` refuses a second
-  active job for a node inside the same transaction (two quick clicks can't
-  both queue), and ``POST /nodes/{id}/generate`` answers 409
-  ``job_in_progress`` (routes/nodes.py).
-- A step's Generate skips nodes already generating (``generateStep`` in
-  routes/workflow.py), and asks before paying for videos (StepPanel.tsx).
-- A node's Generate button turns into Stop while its job runs (GenNode.tsx).
-- Jobs live in the database. Ark's task id is saved the moment Ark answers
-  (``on_submitted`` -> ``jobs.provider_task_id``), so a restarted backend
-  keeps polling that task instead of creating another (jobs/worker.py).
-- The seed and send time are saved *before* the create request goes out
-  (``on_sending`` -> ``jobs.provider_seed`` / ``jobs.sent_at``). If the
-  backend stops mid-send, the restarted worker looks the task up by that
-  seed (below) rather than failing the job and inviting a second click.
-- Spending limits cap how many paid jobs can run or be made per day
-  (spending.py); they bound the cost of any mistake.
+  active job inside one transaction; ``POST /nodes/{id}/generate`` answers
+  409 ``job_in_progress``. One run per step, and one AI edit per node, too
+  (routes/workflow.py).
+- A step's Generate skips nodes already generating, and asks before paying
+  for videos (workflow/confirm.ts). A node's Generate turns into Cancel, usable
+  only while the job waits to be sent.
+- Jobs live in the database: ``on_submitted`` saves the provider's id, and
+  ``on_sending`` the seed and time before a create goes out (jobs/worker.py).
+- Spending limits cap what can be run per day (spending.py).
 
-The rules here:
+Ark's own details (ark_safety.py):
 
-1. Every task gets a seed (random unless the node sets one): Ark lists it
-   with the task, which identifies a task whose create answer was lost.
-2. A create request is never blindly resent. Retried only when it can't
-   have created anything: it never connected, or Ark said 429. A timeout,
-   a dropped connection or a 5xx after sending raises ``MaybeCreated``.
-3. After ``MaybeCreated`` (or a restart mid-send) the task is looked up in
-   Ark's recent tasks by seed and settings. Found: it's picked up and
-   polled. Not found: the job fails, saying generating again is safe.
-   The lookup itself failing: the job fails, saying to check the Ark
-   console first.
-4. Reads (status, listing) are retried freely: they cost nothing.
-5. Cancelling only ever sends DELETE for a task that is still queued: on a
-   finished task, DELETE removes its record and video link instead.
+- Every task gets a seed (random unless the node sets one), which Ark lists
+  with it. After ``MaybeCreated`` or a restart mid-send, recent tasks are
+  searched for that seed and the same settings. Found: picked up. Not found:
+  the job fails, saying generating again is safe. The search itself failing:
+  it says to check the Ark console first.
+- Cancel sends DELETE only for a task still queued: on a finished one DELETE
+  removes its record and video link instead.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import secrets
+import uuid
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
-from ..contract import VideoParams
-from .base import ProviderError
+import httpx
+
+from .base import ProviderError, reason
 
 log = logging.getLogger(__name__)
 
-TASKS_PATH = "/contents/generations/tasks"
-MAX_SEED = 2**32 - 1
+SEND_ATTEMPTS = 4
 # Statuses worth retrying for a read. A create is retried only on 429.
 RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
-# How far back (seconds) to look for a task a lost create request may have
-# made, allowing for clock skew between this machine and Ark.
-RECOVERY_SLACK_S = 300
-RECOVERY_PAGES = 3
-RECOVERY_PAGE_SIZE = 50
 
 # How long cancelling may take before it is given up on (seconds).
 CANCEL_TIMEOUT_S = 15
 
-# The settings that, with the seed, identify a task in Ark's listing.
-MATCHED = ("seed", "duration", "ratio", "resolution")
-
-Request = Callable[[str, str], Awaitable[Any]]
-
 
 class MaybeCreated(ProviderError):
-    """A create request went out but its answer was lost: the task may exist."""
+    """A create request went out but its answer was lost: it may be billed."""
 
 
-def pick_seed(params: VideoParams) -> int:
-    """Rule 1: the node's seed, else a random one (always sent)."""
-    return params.seed if params.seed is not None else secrets.randbelow(MAX_SEED)
+class GaveUp(ProviderError):
+    """We stopped following an accepted request (rule 6: cancel it)."""
 
 
-def retryable(method: str, status: int) -> bool:
-    """Rules 2 and 4: may this answer be retried? A create only on 429
-    (definitely not created); a 5xx may come after Ark made the task."""
-    if method == "POST":
-        return status == 429
-    return status in RETRY_STATUSES
+class TimedOut(GaveUp):
+    """It took too long."""
 
 
-def identity(params: VideoParams, seed: int) -> dict[str, Any]:
-    """What a task this request made looks like in Ark's listing."""
-    return {
-        "seed": seed,
-        "duration": params.duration_s,
-        "ratio": params.ratio,
-        "resolution": params.resolution,
-    }
+async def send_once(
+    send: Callable[[], Awaitable[httpx.Response]],
+    who: str,
+    error: Callable[[httpx.Response], str],
+    backoff_s: float = 2,
+) -> httpx.Response:
+    """Rule 1: make a paid request, resending only when it can't have
+    arrived. Raises ``MaybeCreated`` if it may have, ``ProviderError`` if
+    the provider refused it; ``error`` says why from its answer."""
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        last = attempt == SEND_ATTEMPTS
+        try:
+            response = await send()
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            if last:
+                raise ProviderError(f"could not connect to {who}: {reason(exc)}") from exc
+        except httpx.TimeoutException as exc:
+            raise MaybeCreated(f"{who} did not answer in time") from exc
+        except httpx.HTTPError as exc:
+            raise MaybeCreated(f"the connection to {who} dropped: {reason(exc)}") from exc
+        else:
+            if response.status_code < 400:
+                return response
+            if response.status_code >= 500:
+                raise MaybeCreated(error(response))
+            if response.status_code != 429 or last:
+                raise ProviderError(error(response))
+        await asyncio.sleep(backoff_s * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
 
 
-async def find_created(
-    get: Request, model: str, want: dict[str, Any], since: float
-) -> str | None:
-    """Rule 3: the id of the task with this seed and these settings, created
-    at or after `since` (Unix seconds, less RECOVERY_SLACK_S); None if Ark
-    has none. Raises ProviderError when the listing can't be read: then
-    nobody can say whether the task exists."""
+def openai_error(response: httpx.Response) -> str:
+    """Why OpenAI refused, from its answer."""
     try:
-        for page in range(1, RECOVERY_PAGES + 1):
-            listing = await get(
-                "GET",
-                f"{TASKS_PATH}?page_num={page}&page_size={RECOVERY_PAGE_SIZE}"
-                f"&filter.model={model}",
-            )
-            items = listing.get("items") or []
-            for task in items:  # newest first
-                if (task.get("created_at") or 0) < since - RECOVERY_SLACK_S:
-                    return None
-                if all(task.get(k) == v for k, v in want.items()) and task.get("id"):
-                    return str(task["id"])
-            if len(items) < RECOVERY_PAGE_SIZE:
-                return None
-    except ProviderError as exc:
-        raise ProviderError(
-            "The request to Seedance was lost and checking whether Ark created the "
-            f"task failed too ({exc}). Check the Ark console before generating again, "
-            "so you don't pay twice."
-        ) from exc
-    return None
+        message = response.json()["error"]["message"]
+        if message:
+            return str(message)
+    except (ValueError, KeyError, TypeError):
+        pass
+    return response.text[:300] or response.reason_phrase
 
 
-async def cancel_if_queued(request: Request, task_id: str) -> None:
-    """Rule 5: cancel a task only while it is queued (best effort: slow or
-    failed answers are logged, never raised)."""
+async def openai_post(
+    client: httpx.AsyncClient,
+    url: str,
+    api_key: str,
+    backoff_s: float = 2,
+    **kwargs: Any,
+) -> httpx.Response:
+    """A paid OpenAI call (rules 1 and 2). Its request id is logged if the
+    answer is lost, to ask OpenAI whether it was billed."""
+    request_id = str(uuid.uuid4())
+    headers = {"Authorization": f"Bearer {api_key}", "X-Client-Request-Id": request_id}
     try:
-        async with asyncio.timeout(CANCEL_TIMEOUT_S):
-            task = await request("GET", f"{TASKS_PATH}/{task_id}")
-            if str(task.get("status")).lower() == "queued":
-                await request("DELETE", f"{TASKS_PATH}/{task_id}")
-    except Exception:  # best effort; the job is cancelled either way
-        log.warning("could not cancel Seedance task %s", task_id, exc_info=True)
+        return await send_once(
+            partial(client.post, url, headers=headers, **kwargs),
+            "OpenAI",
+            lambda r: f"OpenAI {r.status_code}: {openai_error(r)}",
+            backoff_s,
+        )
+    except MaybeCreated:
+        log.warning("OpenAI may bill a request whose answer was lost: %s", request_id)
+        raise
+
+
+async def read(
+    send: Callable[[], Awaitable[httpx.Response]],
+    who: str,
+    error: Callable[[httpx.Response], str],
+    backoff_s: float = 2,
+) -> httpx.Response:
+    """Rule 5: a free request, retried."""
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        last = attempt == SEND_ATTEMPTS
+        try:
+            response = await send()
+        except httpx.HTTPError as exc:
+            if last:
+                raise ProviderError(f"could not reach {who}: {reason(exc)}") from exc
+        else:
+            if response.status_code < 400:
+                return response
+            if response.status_code not in RETRY_STATUSES or last:
+                raise ProviderError(error(response))
+        await asyncio.sleep(backoff_s * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
+
+
+async def download(
+    client: httpx.AsyncClient,
+    url: str,
+    max_bytes: int,
+    backoff_s: float = 2,
+    **options: Any,
+) -> bytes:
+    """Rule 5: fetch a finished result, trying again if it breaks off. `url`
+    is a public or pre-signed one: no credentials go with it."""
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        last = attempt == SEND_ATTEMPTS
+        try:
+            async with client.stream("GET", url, follow_redirects=True, **options) as r:
+                if r.status_code >= 400:
+                    if r.status_code not in RETRY_STATUSES or last:
+                        raise ProviderError(f"downloading failed: HTTP {r.status_code}")
+                else:
+                    chunks, size = [], 0
+                    async for chunk in r.aiter_bytes():
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise ProviderError("the generated file is unexpectedly large")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+        except httpx.HTTPError as exc:
+            if last:
+                raise ProviderError(f"downloading failed: {reason(exc)}") from exc
+        await asyncio.sleep(backoff_s * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")

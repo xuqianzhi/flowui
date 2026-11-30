@@ -1,0 +1,26 @@
+"""The models a node can use, and their prices in credits."""
+
+from __future__ import annotations
+
+from .common import CompleteModel, MediaKind
+
+
+class ModelInfo(CompleteModel):
+    id: str
+    kind: MediaKind
+    label: str
+    # Used by a node that names no model.
+    default: bool
+    # Free (no credits) within a plan's daily allowance.
+    free: bool
+    # Credits a call or image; 0 where one of the tables below applies.
+    credits: int
+    # Image quality -> credits.
+    credits_by_quality: dict[str, int]
+    # Video resolution -> credits a second.
+    credits_by_second: dict[str, int]
+    max_images: int
+    max_videos: int
+    # Video only; null: any.
+    ratios: list[str] | None = None
+    durations: list[int] | None = None

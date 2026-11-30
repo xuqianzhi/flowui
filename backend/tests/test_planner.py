@@ -51,7 +51,7 @@ def ref(node_id: str, kind: str, text: str | None = None) -> Reference:
     ],
 )
 def test_routing(kind, images, videos, operation):
-    assert _route(MediaKind(kind), images, videos)[1] == operation
+    assert _route(MediaKind(kind), images, videos) == operation
 
 
 @pytest.mark.parametrize(

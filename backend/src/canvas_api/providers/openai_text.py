@@ -8,11 +8,11 @@ over ``POST /chat/completions``. Reference images go along as data URLs
 
 from __future__ import annotations
 
-import base64
 from typing import Any, Protocol
 
 import httpx
 
+from ..billing import costs
 from ..contract import MediaKind
 from ..domain.workflow import OutputSpec, W, image_label
 from .base import (
@@ -21,8 +21,8 @@ from .base import (
     ProviderError,
     RefPayload,
     label_mentions,
-    reason,
 )
+from .billing_safety import openai_post
 
 
 class TextModel(Protocol):
@@ -32,10 +32,12 @@ class TextModel(Protocol):
         messages: list[dict[str, str]],
         spec: OutputSpec | None = None,
         images: list[RefPayload] | None = None,
+        model: str = "",
     ) -> str:
         """The model's answer. `messages` alternate {"role": "user" |
         "assistant", "content": text}, ending with the user's; images go
-        with the first user message. With a schema, the answer is its JSON."""
+        with the first user message. With a schema, the answer is its JSON.
+        `model` is a catalog ID ("": the default)."""
         ...
 
 
@@ -47,12 +49,14 @@ class OpenAITextModel:
         model: str,
         timeout_s: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        backoff_s: float = 2,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url
         self._model = model
         self._timeout = httpx.Timeout(timeout_s, connect=15)
         self._transport = transport
+        self._backoff_s = backoff_s
 
     async def complete(
         self,
@@ -60,6 +64,7 @@ class OpenAITextModel:
         messages: list[dict[str, str]],
         spec: OutputSpec | None = None,
         images: list[RefPayload] | None = None,
+        model: str = "",
     ) -> str:
         if not self._api_key:
             raise ProviderError("OPENAI_API_KEY is not set on the backend")
@@ -71,37 +76,35 @@ class OpenAITextModel:
                 content = [{"type": "text", "text": content}] + [
                     {
                         "type": "image_url",
-                        "image_url": {
-                            "url": f"data:{p.mime};base64,{base64.b64encode(p.data).decode()}"
-                        },
+                        "image_url": {"url": p.data_url()},
                     }
                     for p in images
                 ]
                 attached = True
             chat.append({"role": message["role"], "content": content})
-        body: dict[str, Any] = {"model": self._model, "messages": chat}
+        body: dict[str, Any] = {"model": model or self._model, "messages": chat}
         if spec is not None and spec.schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": spec.name, "strict": True, "schema": spec.schema},
             }
+        # Not paying twice (billing_safety.py): never resent once it may have
+        # arrived. No resume or cancel (OpenAI documents neither for chat
+        # completions); no lookup, which would need ``store: true``.
+        async with httpx.AsyncClient(
+            timeout=self._timeout, transport=self._transport
+        ) as client:
+            response = await openai_post(
+                client,
+                f"{self._base_url}/chat/completions",
+                self._api_key,
+                self._backoff_s,
+                json=body,
+            )
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, transport=self._transport
-            ) as client:
-                response = await client.post(
-                    f"{self._base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                    json=body,
-                )
-        except httpx.TimeoutException as exc:
-            raise ProviderError("OpenAI did not answer in time") from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"could not reach OpenAI: {reason(exc)}") from exc
-        if response.status_code >= 400:
-            raise ProviderError(f"OpenAI {response.status_code}: {_error_message(response)}")
-        try:
-            message = response.json()["choices"][0]["message"]
+            answer = response.json()
+            costs.report_tokens(body["model"], answer.get("usage"))
+            message = answer["choices"][0]["message"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("OpenAI returned no answer") from exc
         if message.get("refusal"):
@@ -127,15 +130,6 @@ class TextGenerator:
             [{"role": "user", "content": prompt}],
             None,
             images,
+            request.params.model,
         )
         return GenerationResult(kind=MediaKind.text, text=answer.strip())
-
-
-def _error_message(response: httpx.Response) -> str:
-    try:
-        message = response.json()["error"]["message"]
-        if message:
-            return str(message)
-    except (ValueError, KeyError, TypeError):
-        pass
-    return response.text[:300] or response.reason_phrase

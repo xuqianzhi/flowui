@@ -199,7 +199,7 @@ export function Guide({
             Look around
           </button>
           <button type="button" className="button button--primary" onClick={onSignUp}>
-            {signedIn ? "Go to dashboard" : "Sign up free"}
+            {signedIn ? "Dashboard" : "Sign up free"}
           </button>
         </div>
       </div>

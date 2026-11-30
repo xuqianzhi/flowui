@@ -1,14 +1,16 @@
 // The landing page: what signed-out visitors see, and where the app's name
-// leads someone signed in. English only for now (as is the demo). Until sign-up exists, "Start free trial", "See
-// how it works" and "Explore the example" all open the showcase; "Sign in"
-// opens the sign-in page for people with access. Signed in, "Go to
-// dashboard" takes the place of "Sign in" and "Start free trial".
+// leads someone signed in. English only for now (as is the demo). "See how it
+// works" and "Explore the example" open the showcase; "Start free trial" opens
+// sign-up; "Sign in" opens the sign-in page. Signed in, "Dashboard" takes the
+// place of "Sign in" and "Start free trial".
 import { useEffect } from "react";
 import { Compare } from "../landing/Compare";
 import { HeroDemo } from "../landing/HeroDemo";
+import { Pricing } from "../landing/Pricing";
 import { useReducedMotion, useReveal } from "../landing/motion";
 import { Steps } from "../landing/Steps";
 import { homeHref, landingHref } from "../router";
+import { usePrices } from "./Plans";
 import { SiteHeader } from "./SiteHeader";
 
 const PAGE_TITLE = "FlowUI: workflow-based AI video generator";
@@ -24,14 +26,18 @@ export function Landing({
   signedIn = false,
   onEnter,
   onShowcase,
+  onSignUp,
 }: {
   signedIn?: boolean;
+  /** Signed out: "Start free trial". */
+  onSignUp?: () => void;
   /** To the dashboard when signed in, else to the sign-in page. */
   onEnter: () => void;
   onShowcase: () => void;
 }) {
   const reduced = useReducedMotion();
   const page = useReveal<HTMLDivElement>();
+  const prices = usePrices();
 
   useEffect(() => {
     const before = document.title;
@@ -52,9 +58,9 @@ export function Landing({
         <button
           type="button"
           className="landing__button landing__button--primary"
-          onClick={signedIn ? onEnter : onShowcase}
+          onClick={signedIn ? onEnter : onSignUp}
         >
-          {signedIn ? "Go to dashboard" : "Start free trial"}
+          {signedIn ? "Dashboard" : "Start free trial"}
         </button>
       </SiteHeader>
 
@@ -113,13 +119,32 @@ export function Landing({
         </section>
       </main>
 
+      {prices && (
+        <section className="landing__section">
+          <h2>Pricing</h2>
+          <p className="landing__lead">
+            Try it free with {prices.trial_credits} credits, no card needed. Plans renew monthly;
+            cancel any time. Subscribing gives you a discounted top-up price.
+          </p>
+          <Pricing
+                prices={prices}
+                startLabel={signedIn ? "Dashboard" : "Start free trial"}
+                onStart={(signedIn ? onEnter : onSignUp) ?? onShowcase}
+              />
+        </section>
+      )}
+
       <footer className="landing__footer">
         <strong className="landing__wordmark">FlowUI</strong>
         <p>Make the same video format again and again, without the copy-paste.</p>
         <small>© {new Date().getFullYear()} FlowUI</small>
-        {/* With ".html", so the dev server finds it too (hosting redirects
-            it to /privacy). */}
-        <a href="/privacy.html">Privacy policy</a>
+        {/* With ".html", so the dev server finds them too (hosting redirects
+            /privacy.html to /privacy). */}
+        <nav className="landing__legal">
+          <a href="/terms.html">Terms of service</a>
+          <a href="/refunds.html">Refund policy</a>
+          <a href="/privacy.html">Privacy policy</a>
+        </nav>
       </footer>
     </div>
   );

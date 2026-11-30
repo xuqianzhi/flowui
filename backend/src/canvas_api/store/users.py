@@ -39,23 +39,45 @@ def _counts(by_kind: dict[str, int]) -> UsageCounts:
 
 
 class UsersMixin:
-    def ensure_user(self, user_id: str, email: str) -> bool:
+    def user_by_email(self, email: str) -> str | None:
+        row = self._one(
+            "SELECT id FROM users WHERE lower(email) = ? ORDER BY last_seen_at DESC LIMIT 1",
+            email.strip().lower(),
+        )
+        return row["id"] if row else None
+
+    def ensure_user(self, user_id: str, email: str, phone: str = "") -> bool:
         """Record a sign-in. Returns whether the user is new."""
         ts = _ts(now())
         with self._tx() as db:
             row = db.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()
             if row is None:
                 db.execute(
-                    "INSERT INTO users (id, email, created_at, last_seen_at) "
-                    "VALUES (?, ?, ?, ?)",
-                    (user_id, email, ts, ts),
+                    "INSERT INTO users (id, email, phone, created_at, last_seen_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user_id, email, phone, ts, ts),
                 )
             else:
                 db.execute(
-                    "UPDATE users SET email = ?, last_seen_at = ? WHERE id = ?",
-                    (email, ts, user_id),
+                    "UPDATE users SET email = ?, phone = ?, last_seen_at = ? WHERE id = ?",
+                    (email, phone, ts, user_id),
                 )
         return row is None
+
+    def owned_collections(self, user_id: str) -> list[str]:
+        rows = self._all("SELECT id FROM collections WHERE owner_id = ?", user_id)
+        return [r["id"] for r in rows]
+
+    def delete_user(self, user_id: str, email: str) -> None:
+        """Remove the account and everything recorded about it (after its
+        collections, whose files `delete_collection` lists). Their free
+        trial stays claimed (trial_claims)."""
+        with self._tx() as db:
+            if email:
+                db.execute(
+                    "DELETE FROM collection_invites WHERE lower(email) = ?", (email.lower(),)
+                )
+            db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
     def locate(self, kind: str, id_: str) -> tuple[str, str | None]:
         """(collection id, project id or None) of a thing (404 if it doesn't
@@ -77,18 +99,15 @@ class UsersMixin:
     def collection_of(self, project_id: str) -> str:
         return self.locate("project", project_id)[0]
 
-    def owner_of_collection(self, collection_id: str) -> str:
-        return self.payer_of_collection(collection_id)[0]
+    def owner_of_project(self, project_id: str) -> str:
+        return self.owner_of_collection(self.collection_of(project_id))
 
-    def payer_of_collection(self, collection_id: str) -> tuple[str, bool]:
-        """(the owner, who pays, and whether the collection skips the owner's
-        daily limits), in one query."""
-        row = self._one(
-            "SELECT owner_id, no_daily_limit FROM collections WHERE id = ?", collection_id
-        )
+    def owner_of_collection(self, collection_id: str) -> str:
+        """Who pays for what's generated in it."""
+        row = self._one("SELECT owner_id FROM collections WHERE id = ?", collection_id)
         if row is None:
             raise _not_found("collection", collection_id)
-        return row["owner_id"], bool(row["no_daily_limit"])
+        return row["owner_id"]
 
     @staticmethod
     def _setting(db: Db, owner: str, key: str) -> str | None:
@@ -108,14 +127,17 @@ class UsersMixin:
     # --- spending -------------------------------------------------------------------
 
     def record_usage(
-        self, payer: str, actor: str, collection_id: str, kind: str, amount: int = 1
+        self, payer: str, actor: str, collection_id: str, kind: str, charges: list[str]
     ) -> None:
+        """Count one use per charge ("": nothing was charged) against the
+        daily limits; refunding a charge uncounts it."""
         with self._tx() as db:
-            db.execute(
-                "INSERT INTO usage (payer_id, actor_id, collection_id, kind, amount, "
-                "created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (payer, actor, collection_id, kind, amount, _ts(now())),
-            )
+            for charge in charges:
+                db.execute(
+                    "INSERT INTO usage (payer_id, actor_id, collection_id, kind, amount, "
+                    "created_at, charge_id) VALUES (?, ?, ?, ?, 1, ?, ?)",
+                    (payer, actor, collection_id, kind, _ts(now()), charge or None),
+                )
 
     def usage_since(self, payer: str, since: datetime) -> dict[str, int]:
         """What `payer` pays for since `since` (everyone's use), by kind."""

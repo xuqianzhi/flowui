@@ -1,3 +1,4 @@
+import { BalanceChip } from "../pages/OutOfCredits";
 import { useEffect, useState } from "react";
 import { collectionHref, homeHref } from "../router";
 import { UNDO_KEY, useCanvas } from "../store/canvas";
@@ -91,6 +92,7 @@ export function ProjectBar() {
           {t("clean_up")}
         </button>
       )}
+      <BalanceChip />
       <div className="topbar__history">
         <button
           className="icon-button icon-button--plain"

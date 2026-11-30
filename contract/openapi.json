@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AccountDelete": {
+        "additionalProperties": false,
+        "description": "Confirms deleting the account: ``confirm`` must be \"DELETE\".",
+        "properties": {
+          "confirm": {
+            "const": "DELETE",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "AccountDelete",
+        "type": "object"
+      },
       "AiEdit": {
         "additionalProperties": false,
         "description": "A suggested edit, not saved: ``text`` is the whole new prompt (or text\nresult, see ``target``), changed only as asked. Apply it by saving the\nprompt (``updateNode``) or adding the text as a take (``addTake``).",
@@ -40,6 +56,12 @@
             "maxLength": 4000,
             "minLength": 1,
             "title": "Instruction",
+            "type": "string"
+          },
+          "text_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Text Model",
             "type": "string"
           }
         },
@@ -158,6 +180,106 @@
         "title": "Asset",
         "type": "object"
       },
+      "BillingStatus": {
+        "additionalProperties": false,
+        "description": "The signed-in person's own account: they pay for everything generated\nin their collections.",
+        "properties": {
+          "admin_refill": {
+            "default": 0,
+            "title": "Admin Refill",
+            "type": "integer"
+          },
+          "balance": {
+            "title": "Balance",
+            "type": "integer"
+          },
+          "cancel_at_period_end": {
+            "default": false,
+            "title": "Cancel At Period End",
+            "type": "boolean"
+          },
+          "free_images_limit": {
+            "title": "Free Images Limit",
+            "type": "integer"
+          },
+          "free_images_used": {
+            "title": "Free Images Used",
+            "type": "integer"
+          },
+          "free_text_limit": {
+            "title": "Free Text Limit",
+            "type": "integer"
+          },
+          "free_text_used": {
+            "title": "Free Text Used",
+            "type": "integer"
+          },
+          "has_customer": {
+            "default": false,
+            "title": "Has Customer",
+            "type": "boolean"
+          },
+          "payments": {
+            "title": "Payments",
+            "type": "boolean"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "trial_balance": {
+            "title": "Trial Balance",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payments",
+          "balance",
+          "trial_balance",
+          "plan",
+          "status",
+          "period_end",
+          "cancel_at_period_end",
+          "free_text_used",
+          "free_text_limit",
+          "free_images_used",
+          "free_images_limit",
+          "has_customer",
+          "admin_refill"
+        ],
+        "title": "BillingStatus",
+        "type": "object"
+      },
       "Body_uploadCollectionAsset": {
         "properties": {
           "file": {
@@ -200,6 +322,27 @@
         ],
         "title": "Carry",
         "type": "string"
+      },
+      "CheckoutRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "description": "A plan to subscribe to, or a credit top-up.",
+            "enum": [
+              "starter",
+              "creator",
+              "studio",
+              "topup"
+            ],
+            "title": "Item",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "title": "CheckoutRequest",
+        "type": "object"
       },
       "Collection": {
         "additionalProperties": false,
@@ -246,10 +389,8 @@
             "title": "Name",
             "type": "string"
           },
-          "no_daily_limit": {
-            "default": false,
-            "title": "No Daily Limit",
-            "type": "boolean"
+          "node_defaults": {
+            "$ref": "#/components/schemas/NodeDefaults"
           },
           "owner_email": {
             "title": "Owner Email",
@@ -288,8 +429,8 @@
           "your_role",
           "owner_email",
           "updated_by_email",
-          "no_daily_limit",
           "default_video_ratio",
+          "node_defaults",
           "created_at",
           "updated_at"
         ],
@@ -489,10 +630,8 @@
             "title": "Name",
             "type": "string"
           },
-          "no_daily_limit": {
-            "default": false,
-            "title": "No Daily Limit",
-            "type": "boolean"
+          "node_defaults": {
+            "$ref": "#/components/schemas/NodeDefaults"
           },
           "owner_email": {
             "title": "Owner Email",
@@ -536,8 +675,8 @@
           "your_role",
           "owner_email",
           "updated_by_email",
-          "no_daily_limit",
           "default_video_ratio",
+          "node_defaults",
           "created_at",
           "updated_at",
           "project_count",
@@ -594,16 +733,15 @@
             ],
             "title": "Name"
           },
-          "no_daily_limit": {
+          "node_defaults": {
             "anyOf": [
               {
-                "type": "boolean"
+                "$ref": "#/components/schemas/NodeDefaults"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "No Daily Limit"
+            ]
           },
           "version": {
             "title": "Version",
@@ -674,6 +812,44 @@
           "updated_at"
         ],
         "title": "CollectionWorkflow",
+        "type": "object"
+      },
+      "CreditLine": {
+        "additionalProperties": false,
+        "description": "One change to the balance, newest first.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delta": {
+            "title": "Delta",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delta",
+          "reason",
+          "created_at",
+          "model"
+        ],
+        "title": "CreditLine",
         "type": "object"
       },
       "Edge": {
@@ -831,6 +1007,7 @@
           "too_many_refs",
           "job_in_progress",
           "job_finished",
+          "job_sent",
           "provider_error",
           "duplicate_name",
           "no_id",
@@ -842,6 +1019,7 @@
           "unauthenticated",
           "forbidden",
           "quota_exceeded",
+          "insufficient_credits",
           "generation_off",
           "project_locked",
           "edit_conflict"
@@ -924,6 +1102,46 @@
         "title": "Health",
         "type": "object"
       },
+      "ImageDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
+            "type": "string"
+          },
+          "quality": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Quality",
+            "type": "string"
+          },
+          "size": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "size",
+          "quality"
+        ],
+        "title": "ImageDefaults",
+        "type": "object"
+      },
       "ImageParams": {
         "additionalProperties": false,
         "properties": {
@@ -931,6 +1149,12 @@
             "const": "image",
             "default": "image",
             "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
             "type": "string"
           },
           "quality": {
@@ -958,6 +1182,7 @@
         },
         "required": [
           "kind",
+          "model",
           "size",
           "quality"
         ],
@@ -1306,6 +1531,20 @@
         "title": "Language",
         "type": "string"
       },
+      "Link": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "Link",
+        "type": "object"
+      },
       "LockRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1398,12 +1637,18 @@
             "title": "Email",
             "type": "string"
           },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
           "used_today": {
             "$ref": "#/components/schemas/UsageCounts"
           }
         },
         "required": [
           "email",
+          "phone",
           "admin",
           "used_today",
           "daily_limits",
@@ -1470,6 +1715,100 @@
           "limits"
         ],
         "title": "MemberUpdate",
+        "type": "object"
+      },
+      "ModelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "credits_by_quality": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Credits By Quality",
+            "type": "object"
+          },
+          "credits_by_second": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Credits By Second",
+            "type": "object"
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "durations": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durations"
+          },
+          "free": {
+            "title": "Free",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_images": {
+            "title": "Max Images",
+            "type": "integer"
+          },
+          "max_videos": {
+            "title": "Max Videos",
+            "type": "integer"
+          },
+          "ratios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratios"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "default",
+          "free",
+          "credits",
+          "credits_by_quality",
+          "credits_by_second",
+          "max_images",
+          "max_videos",
+          "ratios",
+          "durations"
+        ],
+        "title": "ModelInfo",
         "type": "object"
       },
       "Node": {
@@ -1694,6 +2033,27 @@
           "position"
         ],
         "title": "NodeCreate",
+        "type": "object"
+      },
+      "NodeDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "$ref": "#/components/schemas/ImageDefaults"
+          },
+          "text": {
+            "$ref": "#/components/schemas/TextDefaults"
+          },
+          "video": {
+            "$ref": "#/components/schemas/VideoDefaults"
+          }
+        },
+        "required": [
+          "text",
+          "image",
+          "video"
+        ],
+        "title": "NodeDefaults",
         "type": "object"
       },
       "NodeMove": {
@@ -1941,6 +2301,45 @@
         "title": "Output",
         "type": "object"
       },
+      "PlanInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "free_images_per_day": {
+            "title": "Free Images Per Day",
+            "type": "integer"
+          },
+          "free_text_per_day": {
+            "title": "Free Text Per Day",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "usd": {
+            "title": "Usd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "usd",
+          "credits",
+          "free_text_per_day",
+          "free_images_per_day"
+        ],
+        "title": "PlanInfo",
+        "type": "object"
+      },
       "Position": {
         "additionalProperties": false,
         "description": "Top-left corner of a node, in canvas (world) coordinates.",
@@ -1959,6 +2358,54 @@
           "y"
         ],
         "title": "Position",
+        "type": "object"
+      },
+      "PriceList": {
+        "additionalProperties": false,
+        "description": "What is sold, in US dollars. Model prices in credits: listModels.",
+        "properties": {
+          "ad_image_credits": {
+            "title": "Ad Image Credits",
+            "type": "integer"
+          },
+          "ad_video_credits": {
+            "title": "Ad Video Credits",
+            "type": "integer"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanInfo"
+            },
+            "title": "Plans",
+            "type": "array"
+          },
+          "topup_credits": {
+            "title": "Topup Credits",
+            "type": "integer"
+          },
+          "topup_subscriber_usd": {
+            "title": "Topup Subscriber Usd",
+            "type": "integer"
+          },
+          "topup_usd": {
+            "title": "Topup Usd",
+            "type": "integer"
+          },
+          "trial_credits": {
+            "title": "Trial Credits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plans",
+          "topup_credits",
+          "topup_usd",
+          "topup_subscriber_usd",
+          "trial_credits",
+          "ad_video_credits",
+          "ad_image_credits"
+        ],
+        "title": "PriceList",
         "type": "object"
       },
       "Project": {
@@ -2310,7 +2757,8 @@
       "Provider": {
         "enum": [
           "openai",
-          "seedance"
+          "seedance",
+          "fal"
         ],
         "title": "Provider",
         "type": "string"
@@ -2585,6 +3033,12 @@
             "maxLength": 4000,
             "title": "Prompt",
             "type": "string"
+          },
+          "text_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Text Model",
+            "type": "string"
           }
         },
         "required": [
@@ -2610,6 +3064,22 @@
         "title": "TakeCreate",
         "type": "object"
       },
+      "TextDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "title": "TextDefaults",
+        "type": "object"
+      },
       "TextParams": {
         "additionalProperties": false,
         "properties": {
@@ -2618,10 +3088,17 @@
             "default": "text",
             "title": "Kind",
             "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
+            "type": "string"
           }
         },
         "required": [
-          "kind"
+          "kind",
+          "model"
         ],
         "title": "TextParams",
         "type": "object"
@@ -2700,6 +3177,47 @@
         "title": "UsageLine",
         "type": "object"
       },
+      "VideoDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "default": 4,
+            "maximum": 15.0,
+            "minimum": 4.0,
+            "title": "Duration S",
+            "type": "integer"
+          },
+          "generate_audio": {
+            "default": true,
+            "title": "Generate Audio",
+            "type": "boolean"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "480p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "resolution",
+          "duration_s",
+          "generate_audio"
+        ],
+        "title": "VideoDefaults",
+        "type": "object"
+      },
       "VideoParams": {
         "additionalProperties": false,
         "properties": {
@@ -2719,6 +3237,12 @@
             "const": "video",
             "default": "video",
             "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Model",
             "type": "string"
           },
           "ratio": {
@@ -2760,6 +3284,7 @@
         },
         "required": [
           "kind",
+          "model",
           "resolution",
           "ratio",
           "duration_s",
@@ -2915,7 +3440,7 @@
     }
   },
   "info": {
-    "description": "Canvas of generation nodes. A node turns a prompt (plus the outputs of the nodes it references) into text, an image or a video.\n\nEvery route except /health, the demos and the media links needs `Authorization: Bearer <Firebase ID token>`. Projects live in collections, shared by an owner with editors; a change to a project needs its lock (`X-Edit-Session`, see lockProject).",
+    "description": "Canvas of generation nodes. A node turns a prompt (plus the outputs of the nodes it references) into text, an image or a video.\n\nEvery route except /health, the demos, the price list, Stripe's webhook, browser error reports and the media links needs `Authorization: Bearer <Firebase ID token>`. Projects live in collections, shared by an owner with editors; a change to a project needs its lock (`X-Edit-Session`, see lockProject).",
     "title": "FlowUI API",
     "version": "0.1.0"
   },
@@ -2993,6 +3518,338 @@
         "summary": "Get Asset Content",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/billing": {
+      "get": {
+        "operationId": "getBilling",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Billing",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/checkout": {
+      "post": {
+        "description": "A Stripe Checkout page to subscribe or top up. The top-up price\nfollows the subscription: the caller can't choose it. 409 when already\nsubscribed (change plans in the billing portal).",
+        "operationId": "createCheckout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Create Checkout",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/ledger": {
+      "get": {
+        "operationId": "listCreditLines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CreditLine"
+                  },
+                  "title": "Response Listcreditlines",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Credit Lines",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/portal": {
+      "post": {
+        "description": "Stripe's page to change the card or plan, see invoices, or cancel.",
+        "operationId": "createPortal",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Create Portal",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/refill": {
+      "post": {
+        "description": "Admins only (403 ``forbidden``): add the admin plan's credits again,\nfree of charge.",
+        "operationId": "refillCredits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Refill Credits",
+        "tags": [
+          "billing"
         ]
       }
     },
@@ -3386,7 +4243,6 @@
         ]
       },
       "patch": {
-        "description": "Rename it or change its instruction. 409 ``edit_conflict`` if\nsomeone saved since ``version``. Only admins may change\n``no_daily_limit`` (403 ``forbidden``).",
         "operationId": "updateCollection",
         "parameters": [
           {
@@ -3678,7 +4534,7 @@
         ]
       },
       "post": {
-        "description": "Owner only: invite an email as an editor, with their daily limits\nhere. They see it after signing in (no email is sent) and accept it to\nget in; it expires after 30 days. Inviting the same email again renews\nit. 409 if they're already a member. They also need to be on the app's\nallowlist to sign in at all.",
+        "description": "Owner only: invite an email as an editor, with their daily limits\nhere. They see it after signing in (no email is sent) and accept it to\nget in; it expires after 30 days. Inviting the same email again renews\nit. 409 if they're already a member.",
         "operationId": "createInvite",
         "parameters": [
           {
@@ -4907,8 +5763,81 @@
       }
     },
     "/api/me": {
+      "delete": {
+        "description": "Delete your account for good: subscriptions are canceled at once, then\nevery collection you own (also for its editors) with its files, your\ncredits and your records. 403 (``context.reason`` \"stale_sign_in\") unless\nyou signed in within the last five minutes; if the subscription can't be\ncanceled (502, 503), nothing is deleted. The Firebase sign-in itself is\nremoved by the client.",
+        "operationId": "deleteAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Delete Account",
+        "tags": [
+          "me"
+        ]
+      },
       "get": {
-        "description": "Who you're signed in as (401 if not, 403 if not on the allowlist),\nand what you pay for today (everything generated in your collections,\nby anyone) against your limits.",
+        "description": "Who you're signed in as (401 if not, 403 if your email isn't verified),\nand what you pay for today (everything generated in your collections,\nby anyone) against your limits.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -4955,6 +5884,62 @@
         "summary": "Get Me",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/models": {
+      "get": {
+        "description": "The models a node or step can use, the cheapest of each kind first,\nwith their prices in credits. Admins also get the admin-only ones.",
+        "operationId": "listModels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelInfo"
+                  },
+                  "title": "Response Listmodels",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Models",
+        "tags": [
+          "models"
         ]
       }
     },
@@ -5113,6 +6098,16 @@
             },
             "description": "Successful Response"
           },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Payment Required"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -5226,6 +6221,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Payment Required"
           },
           "404": {
             "content": {
@@ -5399,6 +6404,27 @@
         "summary": "Create Text Take",
         "tags": [
           "workflow"
+        ]
+      }
+    },
+    "/api/prices": {
+      "get": {
+        "operationId": "getPrices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Prices",
+        "tags": [
+          "billing"
         ]
       }
     },
@@ -6449,6 +7475,16 @@
             },
             "description": "Successful Response"
           },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Payment Required"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -6554,6 +7590,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Payment Required"
           },
           "404": {
             "content": {

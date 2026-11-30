@@ -20,6 +20,7 @@ export type TextParams = S["TextParams"];
 export type ImageParams = S["ImageParams"];
 export type VideoParams = S["VideoParams"];
 export type NodeParams = TextParams | ImageParams | VideoParams;
+export type CollectionUpdate = S["CollectionUpdate"];
 
 export type Edge = S["Edge"];
 export type NodeSource = S["NodeSource"];
@@ -43,6 +44,12 @@ export type EditorLimits = S["EditorLimits"];
 export type ProjectLock = S["ProjectLock"];
 export type ProjectSummary = S["ProjectSummary"];
 export type Me = S["Me"];
+
+export type ModelInfo = S["ModelInfo"];
+export type BillingStatus = S["BillingStatus"];
+export type PriceList = S["PriceList"];
+export type CreditLine = S["CreditLine"];
+export type CheckoutItem = S["CheckoutRequest"]["item"];
 
 /** The most nodes one run of a workflow step may make (contract MAX_ITEMS). */
 export const MAX_RUN_ITEMS = 20;

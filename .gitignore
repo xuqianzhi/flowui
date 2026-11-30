@@ -27,7 +27,7 @@ dist/
 # Local code snapshots (not part of the app)
 .snapshots/
 
-# Deploy settings (personal: the allowlist)
+# Deploy settings (personal: the admins)
 deploy/deploy.env
 
 # Firebase CLI deploy cache

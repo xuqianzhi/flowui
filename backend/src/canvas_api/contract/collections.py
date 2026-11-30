@@ -12,12 +12,9 @@ still one video each, plus what its projects share:
   alongside each project's description); edited here, read live by its projects.
 - **assets**: named images and videos; each new project starts with them
   as uploaded nodes (its own copies).
-- a **default video ratio** (``default_video_ratio``): what new video nodes
-  in its projects start with.
-- **no daily limit** (``no_daily_limit``): what's generated in it doesn't
-  count against the owner's daily limits (it's still recorded; an
-  editor's own limits, the cap on waiting jobs and the rate limit still
-  apply). Only admins (``Me.admin``) may change it.
+- **default node settings**: what new nodes in its projects start with
+  (``node_defaults``: model, size, quality, length, resolution, sound; and
+  ``default_video_ratio``).
 
 **Members.** The person who creates a collection is its **owner**; they
 invite **editors** by email, who accept before they get in. Editors can do
@@ -25,9 +22,9 @@ everything except delete projects or the collection and manage members.
 Others get 404 for anything in it; editors get 403 ``forbidden`` for
 owner-only actions.
 
-**Paying.** The owner pays for everything generated in their collection:
-usage counts against the owner's daily limits, and the owner can also
-limit each editor per day (``EditorLimits``).
+**Paying.** The owner pays for everything generated in their collection
+(credits or free daily use): usage counts against the owner's daily limits,
+and the owner can also limit each editor per day (``EditorLimits``).
 
 **One editor per project.** Changing a project needs its **lock**
 (``ProjectLock``), held by one browser tab at a time; see ``lockProject``.
@@ -43,7 +40,7 @@ from typing import Annotated
 from pydantic import Field
 
 from .common import CompleteModel, ContractModel, MediaKind, ProjectId, Timestamp
-from .graph import VideoRatio
+from .graph import NodeDefaults, VideoRatio
 from .instructions import MAX_INSTRUCTION_CHARS
 from .users import UsageCounts
 from .workflow import WorkflowDefinition
@@ -95,10 +92,10 @@ class Collection(CompleteModel):
     owner_email: str
     # Who saved the name or instruction last (null: nobody since creating it).
     updated_by_email: str | None = None
-    # Generating here skips the owner's daily limits (see the module doc).
-    no_daily_limit: bool = False
     # The ratio new video nodes in its projects start with.
     default_video_ratio: VideoRatio = "9:16"
+    # The other settings new nodes start with.
+    node_defaults: NodeDefaults = Field(default_factory=NodeDefaults)
     created_at: Timestamp
     updated_at: Timestamp
 
@@ -123,10 +120,10 @@ class CollectionUpdate(ContractModel):
     version: int
     name: str | None = Field(default=None, min_length=1, max_length=200)
     instruction: str | None = Field(default=None, max_length=MAX_INSTRUCTION_CHARS)
-    # Admins only (403 ``forbidden`` for anyone else).
-    no_daily_limit: bool | None = None
-    # Nodes already made keep their own ratio.
+    # Nodes already made keep their own settings. ``node_defaults`` is saved
+    # whole; its model IDs must be ones the server offers (422).
     default_video_ratio: VideoRatio | None = None
+    node_defaults: NodeDefaults | None = None
 
 
 # --- members and invites ------------------------------------------------------------

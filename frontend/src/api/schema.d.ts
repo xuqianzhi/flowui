@@ -21,6 +21,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Billing */
+        get: operations["getBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Checkout
+         * @description A Stripe Checkout page to subscribe or top up. The top-up price
+         *     follows the subscription: the caller can't choose it. 409 when already
+         *     subscribed (change plans in the billing portal).
+         */
+        post: operations["createCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Credit Lines */
+        get: operations["listCreditLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Portal
+         * @description Stripe's page to change the card or plan, see invoices, or cancel.
+         */
+        post: operations["createPortal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/refill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refill Credits
+         * @description Admins only (403 ``forbidden``): add the admin plan's credits again,
+         *     free of charge.
+         */
+        post: operations["refillCredits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/collection-assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -107,12 +204,7 @@ export interface paths {
         delete: operations["deleteCollection"];
         options?: never;
         head?: never;
-        /**
-         * Update Collection
-         * @description Rename it or change its instruction. 409 ``edit_conflict`` if
-         *     someone saved since ``version``. Only admins may change
-         *     ``no_daily_limit`` (403 ``forbidden``).
-         */
+        /** Update Collection */
         patch: operations["updateCollection"];
         trace?: never;
     };
@@ -163,8 +255,7 @@ export interface paths {
          * @description Owner only: invite an email as an editor, with their daily limits
          *     here. They see it after signing in (no email is sent) and accept it to
          *     get in; it expires after 30 days. Inviting the same email again renews
-         *     it. 409 if they're already a member. They also need to be on the app's
-         *     allowlist to sign in at all.
+         *     it. 409 if they're already a member.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -512,11 +603,41 @@ export interface paths {
         };
         /**
          * Get Me
-         * @description Who you're signed in as (401 if not, 403 if not on the allowlist),
+         * @description Who you're signed in as (401 if not, 403 if your email isn't verified),
          *     and what you pay for today (everything generated in your collections,
          *     by anyone) against your limits.
          */
         get: operations["getMe"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Account
+         * @description Delete your account for good: subscriptions are canceled at once, then
+         *     every collection you own (also for its editors) with its files, your
+         *     credits and your records. 403 (``context.reason`` "stale_sign_in") unless
+         *     you signed in within the last five minutes; if the subscription can't be
+         *     canceled (502, 503), nothing is deleted. The Firebase sign-in itself is
+         *     removed by the client.
+         */
+        delete: operations["deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Models
+         * @description The models a node or step can use, the cheapest of each kind first,
+         *     with their prices in credits. Admins also get the admin-only ones.
+         */
+        get: operations["listModels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -647,6 +768,23 @@ export interface paths {
          * @description A text take written by hand; it becomes the selected take.
          */
         post: operations["createTextTake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Prices */
+        get: operations["getPrices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1006,6 +1144,17 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountDelete
+         * @description Confirms deleting the account: ``confirm`` must be "DELETE".
+         */
+        AccountDelete: {
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: "DELETE";
+        };
+        /**
          * AiEdit
          * @description A suggested edit, not saved: ``text`` is the whole new prompt (or text
          *     result, see ``target``), changed only as asked. Apply it by saving the
@@ -1025,6 +1174,11 @@ export interface components {
         AiEditRequest: {
             /** Instruction */
             instruction: string;
+            /**
+             * Text Model
+             * @default
+             */
+            text_model?: string;
         };
         /**
          * AppSettings
@@ -1067,6 +1221,48 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /**
+         * BillingStatus
+         * @description The signed-in person's own account: they pay for everything generated
+         *     in their collections.
+         */
+        BillingStatus: {
+            /**
+             * Admin Refill
+             * @default 0
+             */
+            admin_refill: number;
+            /** Balance */
+            balance: number;
+            /**
+             * Cancel At Period End
+             * @default false
+             */
+            cancel_at_period_end: boolean;
+            /** Free Images Limit */
+            free_images_limit: number;
+            /** Free Images Used */
+            free_images_used: number;
+            /** Free Text Limit */
+            free_text_limit: number;
+            /** Free Text Used */
+            free_text_used: number;
+            /**
+             * Has Customer
+             * @default false
+             */
+            has_customer: boolean;
+            /** Payments */
+            payments: boolean;
+            /** Period End */
+            period_end: string | null;
+            /** Plan */
+            plan: string | null;
+            /** Status */
+            status: string | null;
+            /** Trial Balance */
+            trial_balance: number;
+        };
         /** Body_uploadCollectionAsset */
         Body_uploadCollectionAsset: {
             /** File */
@@ -1087,6 +1283,15 @@ export interface components {
          * @enum {string}
          */
         Carry: "all" | "none";
+        /** CheckoutRequest */
+        CheckoutRequest: {
+            /**
+             * Item
+             * @description A plan to subscribe to, or a credit top-up.
+             * @enum {string}
+             */
+            item: "starter" | "creator" | "studio" | "topup";
+        };
         /** Collection */
         Collection: {
             /**
@@ -1114,11 +1319,7 @@ export interface components {
             instruction: string;
             /** Name */
             name: string;
-            /**
-             * No Daily Limit
-             * @default false
-             */
-            no_daily_limit: boolean;
+            node_defaults: components["schemas"]["NodeDefaults"];
             /** Owner Email */
             owner_email: string;
             /**
@@ -1216,11 +1417,7 @@ export interface components {
             member_count: number;
             /** Name */
             name: string;
-            /**
-             * No Daily Limit
-             * @default false
-             */
-            no_daily_limit: boolean;
+            node_defaults: components["schemas"]["NodeDefaults"];
             /** Owner Email */
             owner_email: string;
             /**
@@ -1250,8 +1447,7 @@ export interface components {
             instruction?: string | null;
             /** Name */
             name?: string | null;
-            /** No Daily Limit */
-            no_daily_limit?: boolean | null;
+            node_defaults?: components["schemas"]["NodeDefaults"] | null;
             /** Version */
             version: number;
         };
@@ -1282,6 +1478,23 @@ export interface components {
             updated_at: string;
             /** Updated By Email */
             updated_by_email: string | null;
+        };
+        /**
+         * CreditLine
+         * @description One change to the balance, newest first.
+         */
+        CreditLine: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Delta */
+            delta: number;
+            /** Model */
+            model: string | null;
+            /** Reason */
+            reason: string;
         };
         /**
          * Edge
@@ -1363,7 +1576,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "provider_error" | "duplicate_name" | "no_id" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "generation_off" | "project_locked" | "edit_conflict";
+        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "job_sent" | "provider_error" | "duplicate_name" | "no_id" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "insufficient_credits" | "generation_off" | "project_locked" | "edit_conflict";
         /** ErrorDetail */
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
@@ -1404,6 +1617,26 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ImageDefaults */
+        ImageDefaults: {
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Quality
+             * @default auto
+             * @enum {string}
+             */
+            quality: "auto" | "low" | "medium" | "high";
+            /**
+             * Size
+             * @default auto
+             * @enum {string}
+             */
+            size: "auto" | "1024x1024" | "1536x1024" | "1024x1536";
+        };
         /** ImageParams */
         ImageParams: {
             /**
@@ -1411,6 +1644,11 @@ export interface components {
              * @enum {string}
              */
             kind: "image";
+            /**
+             * Model
+             * @default
+             */
+            model: string;
             /**
              * Quality
              * @default auto
@@ -1558,6 +1796,11 @@ export interface components {
          * @enum {string}
          */
         Language: "en" | "zh";
+        /** Link */
+        Link: {
+            /** Url */
+            url: string;
+        };
         /** LockRequest */
         LockRequest: {
             /**
@@ -1614,6 +1857,11 @@ export interface components {
             daily_limits: components["schemas"]["UsageCounts"];
             /** Email */
             email: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
             used_today: components["schemas"]["UsageCounts"];
         };
         /**
@@ -1640,6 +1888,36 @@ export interface components {
         /** MemberUpdate */
         MemberUpdate: {
             limits: components["schemas"]["EditorLimits"];
+        };
+        /** ModelInfo */
+        ModelInfo: {
+            /** Credits */
+            credits: number;
+            /** Credits By Quality */
+            credits_by_quality: {
+                [key: string]: number;
+            };
+            /** Credits By Second */
+            credits_by_second: {
+                [key: string]: number;
+            };
+            /** Default */
+            default: boolean;
+            /** Durations */
+            durations: number[] | null;
+            /** Free */
+            free: boolean;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["MediaKind"];
+            /** Label */
+            label: string;
+            /** Max Images */
+            max_images: number;
+            /** Max Videos */
+            max_videos: number;
+            /** Ratios */
+            ratios: string[] | null;
         };
         /** Node */
         Node: {
@@ -1703,6 +1981,12 @@ export interface components {
              */
             prompt?: string;
             size?: components["schemas"]["Size"] | null;
+        };
+        /** NodeDefaults */
+        NodeDefaults: {
+            image: components["schemas"]["ImageDefaults"];
+            text: components["schemas"]["TextDefaults"];
+            video: components["schemas"]["VideoDefaults"];
         };
         /** NodeMove */
         NodeMove: {
@@ -1785,6 +2069,21 @@ export interface components {
             /** Text */
             text: string | null;
         };
+        /** PlanInfo */
+        PlanInfo: {
+            /** Credits */
+            credits: number;
+            /** Free Images Per Day */
+            free_images_per_day: number;
+            /** Free Text Per Day */
+            free_text_per_day: number;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Usd */
+            usd: number;
+        };
         /**
          * Position
          * @description Top-left corner of a node, in canvas (world) coordinates.
@@ -1794,6 +2093,26 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /**
+         * PriceList
+         * @description What is sold, in US dollars. Model prices in credits: listModels.
+         */
+        PriceList: {
+            /** Ad Image Credits */
+            ad_image_credits: number;
+            /** Ad Video Credits */
+            ad_video_credits: number;
+            /** Plans */
+            plans: components["schemas"]["PlanInfo"][];
+            /** Topup Credits */
+            topup_credits: number;
+            /** Topup Subscriber Usd */
+            topup_subscriber_usd: number;
+            /** Topup Usd */
+            topup_usd: number;
+            /** Trial Credits */
+            trial_credits: number;
         };
         /** Project */
         Project: {
@@ -1947,7 +2266,7 @@ export interface components {
          * Provider
          * @enum {string}
          */
-        Provider: "openai" | "seedance";
+        Provider: "openai" | "seedance" | "fal";
         /**
          * ResolvedRef
          * @description A reference as it was used by a job.
@@ -2073,6 +2392,11 @@ export interface components {
              * @default
              */
             prompt?: string;
+            /**
+             * Text Model
+             * @default
+             */
+            text_model?: string;
         };
         /**
          * TakeCreate
@@ -2082,6 +2406,14 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** TextDefaults */
+        TextDefaults: {
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+        };
         /** TextParams */
         TextParams: {
             /**
@@ -2089,6 +2421,11 @@ export interface components {
              * @enum {string}
              */
             kind: "text";
+            /**
+             * Model
+             * @default
+             */
+            model: string;
         };
         /** UsageCounts */
         UsageCounts: {
@@ -2112,6 +2449,30 @@ export interface components {
             email: string | null;
             used: components["schemas"]["UsageCounts"];
         };
+        /** VideoDefaults */
+        VideoDefaults: {
+            /**
+             * Duration S
+             * @default 4
+             */
+            duration_s: number;
+            /**
+             * Generate Audio
+             * @default true
+             */
+            generate_audio: boolean;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Resolution
+             * @default 480p
+             * @enum {string}
+             */
+            resolution: "480p" | "720p" | "1080p";
+        };
         /** VideoParams */
         VideoParams: {
             /**
@@ -2129,6 +2490,11 @@ export interface components {
              * @enum {string}
              */
             kind: "video";
+            /**
+             * Model
+             * @default
+             */
+            model: string;
             /**
              * Ratio
              * @default 9:16
@@ -2248,6 +2614,299 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCreditLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditLine"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createPortal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refillCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3673,6 +4332,120 @@ export interface operations {
             };
         };
     };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     deleteNode: {
         parameters: {
             query?: never;
@@ -3779,6 +4552,15 @@ export interface operations {
                     "application/json": components["schemas"]["AiEdit"];
                 };
             };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3857,6 +4639,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -3977,6 +4768,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceList"];
                 };
             };
         };
@@ -4664,6 +5475,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectGraph"];
                 };
             };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -4734,6 +5554,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectGraph"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Not Found */

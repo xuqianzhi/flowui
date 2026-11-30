@@ -10,6 +10,7 @@ The store is split by area into mixins; ``Store`` puts them together.
 from __future__ import annotations
 
 from .base import PURGE_AFTER, WORKFLOW_HANDLE, StoreBase, now
+from .billing import BillingMixin
 from .collections import CollectionsMixin
 from .demos import DemosMixin
 from .graph import GraphMixin
@@ -24,6 +25,7 @@ from .workflow import WorkflowMixin
 class Store(
     MigrationsMixin,
     UsersMixin,
+    BillingMixin,
     CollectionsMixin,
     ProjectsMixin,
     GraphMixin,

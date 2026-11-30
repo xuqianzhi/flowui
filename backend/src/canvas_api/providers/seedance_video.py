@@ -16,14 +16,13 @@ Submit a task, poll it, download the video. Mirrors seedance-ui's client:
 - One Ark request may take up to SEEDANCE_HTTP_TIMEOUT (900 s by default,
   as in seedance-ui), to allow for that slow upload.
 - Not paying twice (seeds, which requests may be retried, finding a task
-  whose create answer was lost, cancelling) follows billing_safety.py, which
-  also lists the app's other guards.
+  whose create answer was lost, cancelling) follows billing_safety.py (and
+  ark_safety.py), which also lists the app's other guards.
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
 import time
@@ -33,23 +32,22 @@ from typing import Any
 import httpx
 
 from ..contract import MediaKind, VideoParams
+from .ark_safety import (
+    TASKS_PATH,
+    cancel_if_queued,
+    find_created,
+    identity,
+    pick_seed,
+)
 from .base import (
+    SHUTDOWN,
     GenerationRequest,
     GenerationResult,
     ProviderError,
     RefFile,
     label_mentions,
-    reason,
 )
-from .billing_safety import (
-    TASKS_PATH,
-    MaybeCreated,
-    cancel_if_queued,
-    find_created,
-    identity,
-    pick_seed,
-    retryable,
-)
+from .billing_safety import GaveUp, MaybeCreated, TimedOut, download, read, send_once
 from .media import mp4_info
 
 log = logging.getLogger(__name__)
@@ -58,7 +56,6 @@ MAX_IMAGES = 9
 MAX_VIDEOS = 3
 MAX_INLINE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 500 * 1024 * 1024
-MAX_ATTEMPTS = 4
 
 
 class SeedanceVideoGenerator:
@@ -112,10 +109,13 @@ class SeedanceVideoGenerator:
                 request.on_submitted(task_id)
             try:
                 url = await self._wait(client, task_id)
-            except asyncio.CancelledError:
+            except (asyncio.CancelledError, GaveUp) as exc:
                 # Stop paying for it if it has not started; a running task
                 # cannot be stopped on Ark's side.
-                await asyncio.shield(cancel_if_queued(partial(self._request, client), task_id))
+                if SHUTDOWN not in exc.args:
+                    await asyncio.shield(
+                        cancel_if_queued(partial(self._request, client), task_id)
+                    )
                 raise
             data = await self._download(client, url)
 
@@ -219,7 +219,10 @@ class SeedanceVideoGenerator:
     async def _wait(self, client: httpx.AsyncClient, task_id: str) -> str:
         deadline = time.monotonic() + self._poll_timeout_s
         while True:
-            task = await self._status(client, task_id)
+            try:
+                task = await self._status(client, task_id)
+            except ProviderError as exc:
+                raise GaveUp(str(exc)) from exc
             status = str(task.get("status") or "unknown").lower()
             if status == "succeeded":
                 url = _video_url(task)
@@ -232,7 +235,7 @@ class SeedanceVideoGenerator:
                 raise ProviderError(f"Seedance task {status}: {detail or 'no detail given'}")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ProviderError(
+                raise TimedOut(
                     f"Seedance task {task_id} still {status} after "
                     f"{self._poll_timeout_s:.0f}s; it may still finish on Ark"
                 )
@@ -240,59 +243,29 @@ class SeedanceVideoGenerator:
 
     async def _download(self, client: httpx.AsyncClient, url: str) -> bytes:
         # A pre-signed storage URL: no Ark credentials go with it.
-        try:
-            async with client.stream("GET", url, timeout=httpx.Timeout(600, connect=15)) as r:
-                if r.status_code >= 400:
-                    raise ProviderError(f"downloading the video failed: HTTP {r.status_code}")
-                chunks, size = [], 0
-                async for chunk in r.aiter_bytes():
-                    size += len(chunk)
-                    if size > MAX_VIDEO_BYTES:
-                        raise ProviderError("the generated video is unexpectedly large")
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"downloading the video failed: {reason(exc)}") from exc
+        return await download(
+            client,
+            url,
+            MAX_VIDEO_BYTES,
+            self._backoff_s,
+            timeout=httpx.Timeout(600, connect=15),
+        )
 
     async def _request(
         self, client: httpx.AsyncClient, method: str, path: str, json: Any = None
     ) -> Any:
-        url = f"{self._base_url}{path}"
-        headers = {"Authorization": f"Bearer {self._api_key}"}
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            last = attempt == MAX_ATTEMPTS
-            try:
-                response = await client.request(method, url, headers=headers, json=json)
-            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                # Never connected, so nothing was sent: safe to retry any method.
-                if last:
-                    raise ProviderError(
-                        f"could not connect to Seedance: {reason(exc)}"
-                    ) from exc
-            except httpx.TimeoutException as exc:
-                if method == "POST":
-                    raise MaybeCreated("Seedance did not answer in time") from exc
-                if last:
-                    raise ProviderError("Seedance did not answer in time") from exc
-            except httpx.HTTPError as exc:
-                if method == "POST":
-                    raise MaybeCreated(
-                        f"The connection to Seedance dropped ({reason(exc)})"
-                    ) from exc
-                if last:
-                    raise ProviderError(f"could not reach Seedance: {reason(exc)}") from exc
-            else:
-                if response.status_code < 400:
-                    return response.json() if response.content else {}
-                # A create that failed with a 5xx may still have made the task:
-                # look for it rather than calling it failed. Only a rate limit
-                # (definitely not created) is retried.
-                if method == "POST" and response.status_code >= 500:
-                    raise MaybeCreated(_error_message(response))
-                if not retryable(method, response.status_code) or last:
-                    raise ProviderError(_error_message(response))
-            await asyncio.sleep(self._backoff_s * 2 ** (attempt - 1))
-        raise ProviderError("Seedance request failed")  # unreachable
+        send = partial(
+            client.request,
+            method,
+            f"{self._base_url}{path}",
+            headers={"Authorization": f"Bearer {self._api_key}"},
+            json=json,
+        )
+        # A create is sent once (billing_safety.py rule 1); reading and
+        # canceling are free, and retried.
+        call = send_once if method == "POST" else read
+        response = await call(send, "Seedance", _error_message, self._backoff_s)
+        return response.json() if response.content else {}
 
 
 def _ref_block(ref: RefFile, key: str, role: str) -> dict[str, Any]:
@@ -302,8 +275,7 @@ def _ref_block(ref: RefFile, key: str, role: str) -> dict[str, Any]:
             f"a reference {ref.kind.value} is {len(payload.data) / 1024 / 1024:.1f} MiB; "
             f"Seedance accepts at most {MAX_INLINE_BYTES // 1024 // 1024} MiB inline"
         )
-    url = f"data:{payload.mime};base64,{base64.b64encode(payload.data).decode('ascii')}"
-    return {"type": key, key: {"url": url}, "role": role}
+    return {"type": key, key: {"url": payload.data_url()}, "role": role}
 
 
 def _video_url(task: dict[str, Any]) -> str | None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response
 
+from ..auth import is_admin
 from ..contract import (
     ErrorCode,
     GenerateRequest,
@@ -15,7 +16,7 @@ from ..contract import (
     Output,
     ProjectId,
 )
-from ..deps import SpendingDep, StoreDep, UserDep, WorkerDep
+from ..deps import SettingsDep, SpendingDep, StoreDep, UserDep, WorkerDep
 from ..errors import ApiError, responses
 from ..jobs.queue import queue_generation
 
@@ -92,14 +93,15 @@ def list_node_outputs(node_id: NodeId, store: StoreDep) -> list[Output]:
     "/nodes/{node_id}/generate",
     status_code=202,
     operation_id="generateNode",
-    responses=responses(404, 409),
+    responses=responses(402, 404, 409),
 )
-async def generate_node(
+def generate_node(
     node_id: NodeId,
     store: StoreDep,
     worker: WorkerDep,
     spending: SpendingDep,
     user: UserDep,
+    settings: SettingsDep,
     body: GenerateRequest | None = None,
 ) -> Job:
     """Queue a generation from the node's saved prompt, params and references.
@@ -123,4 +125,6 @@ async def generate_node(
             f"node {node_id} already has job {active.id} in progress",
             {"job_id": active.id},
         )
-    return queue_generation(store, worker, node, user.id, spending)
+    return queue_generation(
+        store, worker, node, user.id, spending, is_admin(settings, user.email)
+    )

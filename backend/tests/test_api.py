@@ -188,7 +188,12 @@ def test_node_create_and_update(client):
 
     # Changing kind without params resets params to the new kind's defaults.
     switched = client.patch(f"/api/nodes/{node['id']}", json={"kind": "image"}).json()
-    assert switched["params"] == {"kind": "image", "size": "auto", "quality": "auto"}
+    assert switched["params"] == {
+        "kind": "image",
+        "model": "",
+        "size": "auto",
+        "quality": "auto",
+    }
     assert switched["size"] == {"width": 300, "height": 200}
 
     # Explicit null clears the size back to auto.
@@ -272,7 +277,7 @@ def test_generate_image_end_to_end(client, fake_image):
     assert response.status_code == 202
     job = response.json()
     assert job["status"] in ("queued", "running", "succeeded")
-    assert job["provider"] == "openai"
+    assert job["provider"] == "fal"
     assert job["operation"] == "image_generate"
     assert job["input"]["prompt"] == "a red fox"
 
@@ -355,7 +360,7 @@ def test_generate_video_with_image_and_video_references(client, fake_video):
 
     clip_job = wait_for_job(client, generate(client, clip).json()["id"])
     assert clip_job["status"] == "succeeded"
-    assert clip_job["provider"] == "seedance"
+    assert clip_job["provider"] == "fal"
     assert clip_job["provider_task_id"] == "cgt-1"
     asset = client.get(f"/api/nodes/{clip}/outputs").json()[0]["asset"]
     assert (asset["kind"], asset["mime"], asset["duration_s"]) == ("video", "video/mp4", 4)
@@ -481,18 +486,28 @@ def test_one_job_per_node_and_cancel(client, fake_image):
     graph = client.get(f"/api/projects/{project}").json()
     assert [j["id"] for j in graph["active_jobs"]] == [job["id"]]
 
-    canceled = client.post(f"/api/jobs/{job['id']}/cancel")
-    assert canceled.status_code == 200
-    assert canceled.json()["status"] == "canceled"
+    def cancel(job_id: str):
+        return client.post(f"/api/jobs/{job_id}/cancel")
+
+    # Once it's running the model has it: too late.
+    late = cancel(job["id"])
+    assert (late.status_code, error_code(late)) == (409, "job_sent")
+
+    # One still waiting for a worker (there are two) can be canceled.
+    others = [new_node(client, project)["id"] for _ in range(2)]
+    jobs = [generate(client, other).json() for other in others]
+    canceled = cancel(jobs[-1]["id"])
+    assert (canceled.status_code, canceled.json()["status"]) == (200, "canceled")
 
     fake_image.gate.set()
-    again = client.post(f"/api/jobs/{job['id']}/cancel")
-    assert again.status_code == 409
-    assert error_code(again) == "job_finished"
-
-    assert client.get(f"/api/nodes/{node}/outputs").json() == []
+    assert wait_for_job(client, job["id"])["status"] == "succeeded"
+    again = cancel(job["id"])
+    assert (again.status_code, error_code(again)) == (409, "job_finished")
+    assert client.get(f"/api/nodes/{others[-1]}/outputs").json() == []
     # The node is free again.
-    assert wait_for_job(client, generate(client, node).json()["id"])["status"] == "succeeded"
+    wait_for_job(client, jobs[0]["id"])
+    retried = generate(client, others[-1]).json()["id"]
+    assert wait_for_job(client, retried)["status"] == "succeeded"
 
 
 def test_deleting_node_with_running_job(client, fake_image):

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Copy the API's secrets from backend/.env into Secret Manager, without
-# printing them: OPENAI_API_KEY, ARK_API_KEY, DATABASE_URL. Run it again
+# printing them: OPENAI_API_KEY, ARK_API_KEY, DATABASE_URL, FAL_KEY and the
+# LIVE Stripe key and webhook secret (STRIPE_LIVE_SECRET_KEY,
+# STRIPE_LIVE_WEBHOOK_SECRET; the test ones stay local). Run it again
 # after changing any of them (e.g. rotating a key), then redeploy the API.
 # Also creates the media-link signing secret once (never changed after).
 . "$(dirname "$0")/common.sh"
@@ -37,7 +39,9 @@ put_secret() {  # put_secret <secret id> <value>, value never echoed
 }
 
 echo "Secrets in project $PROJECT:"
-for pair in OPENAI_API_KEY:openai-api-key ARK_API_KEY:ark-api-key DATABASE_URL:database-url; do
+for pair in OPENAI_API_KEY:openai-api-key ARK_API_KEY:ark-api-key DATABASE_URL:database-url \
+  FAL_KEY:fal-api-key STRIPE_LIVE_SECRET_KEY:stripe-secret-key \
+  STRIPE_LIVE_WEBHOOK_SECRET:stripe-webhook-secret; do
   key="${pair%%:*}"
   id="${pair##*:}"
   secret="$(value_of "$key")"

@@ -390,10 +390,10 @@ def answer_with(fake_text, *named: tuple[str | None, str]) -> None:
     """Make the fake model answer the next runs with these (id, content) items."""
     complete = fake_text.complete
 
-    async def scripted(system, messages, spec=None, images=None):
+    async def scripted(system, messages, spec=None, images=None, model=""):
         if spec is None or spec.name != "run":
-            return await complete(system, messages, spec, images)
-        await complete(system, messages, spec, images)  # recorded
+            return await complete(system, messages, spec, images, model)
+        await complete(system, messages, spec, images, model)  # recorded
         items = [{"id": i, "content": c} if i is not None else c for i, c in named]
         return json.dumps({"items": items})
 
@@ -580,7 +580,7 @@ def test_media_runs_ask_which_mentions_each_prompt_uses(client, fake_image):
     class Forgetful(FakeTextModel):
         """Writes prompts that name nothing; only the first says it uses one."""
 
-        async def complete(self, system, messages, spec=None, images=None):
+        async def complete(self, system, messages, spec=None, images=None, model=""):
             self.calls.append({"system": system, "spec": spec})
             items = [
                 {"id": f"s{n}", "content": f"scene {n}", "uses": ["characters_1"][: 2 - n]}
@@ -642,6 +642,66 @@ def test_a_runs_videos_take_the_collections_ratio(client, fake_text, fake_video)
         ("16:9", 5),
         ("16:9", 6),
     ]
+
+
+def test_new_nodes_take_the_collections_defaults(client, fake_text, fake_video):
+    project = pipeline_template(client, "text", "video")
+    url = f"/api/collections/{graph_of(client, project)['project']['collection_id']}"
+    defaults = client.get(url).json()["node_defaults"]
+    defaults["text"] = {"model": "gpt-6.1-terra"}
+    defaults["image"] |= {"model": "seedream-4.5", "size": "1024x1536"}
+    defaults["video"] = {
+        "model": "wan-3.0",
+        "resolution": "720p",
+        "duration_s": 10,
+        "generate_audio": False,
+    }
+
+    def save(**changes):
+        version = client.get(url).json()["version"]
+        return client.patch(url, json={"version": version, **changes})
+
+    assert save(node_defaults=defaults).json()["node_defaults"] == defaults
+    # A model of another kind, or unknown, is refused; other changes keep them.
+    wrong = defaults | {"text": {"model": "wan-3.0"}}
+    assert save(node_defaults=wrong).status_code == 422
+    assert save(name="renamed").json()["node_defaults"] == defaults
+
+    for kind in ("text", "image", "video"):
+        params = new_node(client, project, kind=kind)["params"]
+        assert params | defaults[kind] == params
+    # A run's own length wins; the rest is the collection's.
+    run_step(client, project, "prompts", "two scenes, 8 s and 12 s", 2)
+    graph = run_step(client, project, "scenes", "", 2, generate=False).json()
+    made = [n["params"] for n in step_nodes(graph, "scenes")]
+    assert [(p["model"], p["resolution"], p["duration_s"]) for p in made] == [
+        ("wan-3.0", "720p", 5),
+        ("wan-3.0", "720p", 6),
+    ]
+
+
+def test_defaults_and_runs_keep_to_the_video_models_limits(client, fake_text):
+    project = pipeline_template(client, "text", "video")
+    url = f"/api/collections/{graph_of(client, project)['project']['collection_id']}"
+    current = client.get(url).json()
+    veo = current["node_defaults"] | {
+        "video": current["node_defaults"]["video"] | {"model": "veo-3.1"}
+    }
+
+    def save(**changes):
+        version = client.get(url).json()["version"]
+        return client.patch(url, json={"version": version, **changes})
+
+    # Veo makes no 480p, and only 16:9 or 9:16.
+    assert save(node_defaults=veo).status_code == 422
+    veo["video"] |= {"resolution": "720p", "duration_s": 8}
+    assert save(node_defaults=veo).status_code == 200
+    assert save(default_video_ratio="1:1").status_code == 422
+
+    run_step(client, project, "prompts", "two scenes, 8 s and 12 s", 2)
+    graph = run_step(client, project, "scenes", "", 2, generate=False).json()
+    lengths = [n["params"]["duration_s"] for n in step_nodes(graph, "scenes")]
+    assert lengths == [4, 6]  # the text model asked for 5 and 6
 
 
 def test_a_steps_column_pushes_the_later_ones_right(client, fake_text):

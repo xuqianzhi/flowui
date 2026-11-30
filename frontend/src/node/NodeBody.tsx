@@ -7,6 +7,7 @@ import { AiEditBox, AiEditButton } from "../canvas/AiEdit";
 import { inputKeys, labelInputs } from "../canvas/inputs";
 import { MentionPrompt, useUnlinkedMentions } from "../canvas/MentionPrompt";
 import { useT } from "../i18n";
+import { modelOf, useBilling } from "../store/billing";
 import { useCanvas } from "../store/canvas";
 import { MediaThumb } from "./MediaThumb";
 import { useChosenOutput, useNodeGenerating } from "./NodePreview";
@@ -26,19 +27,52 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   );
   const unlinked = useUnlinkedMentions(nodeId);
   const busy = useNodeGenerating(nodeId);
+  // Only a job still waiting can be canceled: after that the model has it.
+  const sent = useCanvas((s) => s.jobs[nodeId]?.status === "running");
   const generate = useCanvas((s) => s.generate);
   const cancel = useCanvas((s) => s.cancel);
   // "Edit prompt with AI" open under the card.
   const [aiEditing, setAiEditing] = useState(false);
+  const models = useBilling((s) => s.models);
   if (!node) return null;
   const inputs = labelInputs(inputKeyList);
+  // What the chosen model can't take, said before Generate is pressed.
+  const params = node.params;
+  const model = modelOf(models, params.kind, params.model);
+  const images = inputs.filter((i) => i.kind === "image").length;
+  const videos = inputs.filter((i) => i.kind === "video").length;
+  let limit = "";
+  if (model && params.kind !== "text") {
+    const name = model.label;
+    if (images > model.max_images) {
+      limit = t("limit_images", { model: name, n: model.max_images });
+    } else if (videos > model.max_videos && params.kind === "video") {
+      limit = model.max_videos
+        ? t("limit_videos", { model: name, n: model.max_videos })
+        : t("limit_videos_none", { model: name });
+    } else if (params.kind === "video" && !(params.resolution in model.credits_by_second)) {
+      const list = Object.keys(model.credits_by_second).join(", ");
+      limit = t("limit_resolutions", { model: name, list });
+    } else if (params.kind === "video" && model.ratios && !model.ratios.includes(params.ratio)) {
+      limit = t("limit_ratios", { model: name, list: model.ratios.join(", ") });
+    } else if (params.kind === "video" && model.durations) {
+      // Veo: fixed lengths, and only the longest with image inputs.
+      const longest = Math.max(...model.durations);
+      if (!model.durations.includes(params.duration_s)) {
+        limit = t("limit_lengths", { model: name, lengths: model.durations.join(", ") });
+      } else if (images > 0 && params.duration_s !== longest) {
+        limit = t("limit_length_inputs", { model: name, n: longest });
+      }
+    }
+  }
   const ready = Boolean(node.prompt.trim());
 
   return (
     <>
       <div className="gen-node__card">
         {error && <NodeAlert word={t("node_failed")} text={error} />}
-        {!error && unlinked.length > 0 && (
+        {!error && limit && <NodeAlert warn word={t("node_warning")} text={limit} />}
+        {!error && !limit && unlinked.length > 0 && (
           <NodeAlert
             warn
             word={t("node_warning")}
@@ -60,32 +94,34 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
         />
         <div className="gen-node__bar nodrag">
           <NodeSettings nodeId={nodeId} params={node.params} />
-          <span className="gen-node__spacer" />
-          <AiEditButton open={aiEditing} onClick={() => setAiEditing((open) => !open)} />
-          {busy ? (
-            <button
-              className="round-button round-button--stop"
-              onClick={() => void cancel(nodeId)}
-              title={t("cancel")}
-              aria-label={t("cancel")}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
-              </svg>
-            </button>
-          ) : (
-            <button
-              className="round-button"
-              onClick={() => void generate(nodeId)}
-              disabled={!ready}
-              title={ready ? t("generate_title") : t("write_prompt_first")}
-              aria-label={t("generate")}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7" />
-              </svg>
-            </button>
-          )}
+          <span className="gen-node__actions">
+            <AiEditButton open={aiEditing} onClick={() => setAiEditing((open) => !open)} />
+            {busy ? (
+              <button
+                className="round-button round-button--stop"
+                onClick={() => void cancel(nodeId)}
+                disabled={sent}
+                title={t(sent ? "cancel_sent" : "cancel")}
+                aria-label={t("cancel")}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                className="round-button"
+                onClick={() => void generate(nodeId)}
+                disabled={!ready}
+                title={ready ? t("generate_title") : t("write_prompt_first")}
+                aria-label={t("generate")}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7" />
+                </svg>
+              </button>
+            )}
+          </span>
         </div>
       </div>
       {aiEditing && <AiEditBox nodeId={nodeId} onClose={() => setAiEditing(false)} />}

@@ -1,11 +1,12 @@
 """Who is calling: every API request carries `Authorization: Bearer <token>`.
 
-- Firebase ID tokens (the frontend signs in with Google through Firebase
-  Auth) are checked against Google's published keys, for this project.
+- Firebase ID tokens (the frontend signs in with Google, email or phone
+  through Firebase Auth) are checked against Google's published keys, for this project.
 - With CANVAS_DEV_AUTH=1 (local work and tests only), "dev:<email>" is
   accepted as that user, no password.
 
-Then the email must be on the allowlist (CANVAS_ALLOWED_EMAILS).
+Sign-up is open: anyone with a verified email or phone number gets in.
+CANVAS_ALLOWED_EMAILS names the admins.
 """
 
 from __future__ import annotations
@@ -29,13 +30,19 @@ FIREBASE_KEYS_URL = (
 @dataclass(frozen=True)
 class User:
     id: str
+    # "" for someone who signed up with a phone number and added no email.
     email: str
+    phone: str = ""
+    # When they last typed a password, code or Google sign-in (Unix time; 0
+    # for the local dev sign-in).
+    auth_time: float = 0
 
 
 def is_admin(settings: Settings, email: str) -> bool:
-    """An admin: on the allowlist (CANVAS_ALLOWED_EMAILS), or anyone in local
-    work (CANVAS_DEV_AUTH). Admins may lift a collection's daily limits."""
-    return settings.dev_auth or email.lower() in settings.allowed_emails
+    """An admin: listed in CANVAS_ALLOWED_EMAILS, local work included.
+    Admins have a plan free (see billing/plans.py) and the admin-only
+    models."""
+    return email.lower() in settings.allowed_emails
 
 
 def _unauthenticated(message: str = "sign in first") -> ApiError:
@@ -46,7 +53,6 @@ class Authenticator:
     def __init__(self, settings: Settings) -> None:
         self._project = settings.firebase_project_id
         self._dev = settings.dev_auth
-        self._allowed = settings.allowed_emails
         self._keys = (
             jwt.PyJWKClient(FIREBASE_KEYS_URL, cache_keys=True, lifespan=3600)
             if self._project
@@ -63,16 +69,10 @@ class Authenticator:
             if "@" not in email:
                 raise _unauthenticated("a dev token is dev:<email>")
             digest = hashlib.sha256(email.encode()).hexdigest()[:20]
-            user = User(id=f"dev-{digest}", email=email)
-            if self._allowed and email not in self._allowed:
-                raise self._not_allowed(email)
-            return user
+            return User(id=f"dev-{digest}", email=email)
         if self._keys is None:
             raise _unauthenticated()
-        user = self._firebase_user(token)
-        if user.email not in self._allowed:
-            raise self._not_allowed(user.email)
-        return user
+        return self._firebase_user(token)
 
     def _firebase_user(self, token: str) -> User:
         try:
@@ -91,15 +91,18 @@ class Authenticator:
         if claims.get("auth_time", 0) > time.time() + 10 or not claims.get("sub"):
             raise _unauthenticated()
         email = str(claims.get("email") or "").lower()
-        if not email or not claims.get("email_verified"):
-            raise ApiError(403, ErrorCode.forbidden, "your account has no verified email")
-        return User(id=claims["sub"], email=email)
-
-    @staticmethod
-    def _not_allowed(email: str) -> ApiError:
-        return ApiError(
-            403,
-            ErrorCode.forbidden,
-            f"{email} doesn't have access to this app yet",
-            {"email": email},
+        if not claims.get("email_verified"):
+            email = ""
+        phone = str(claims.get("phone_number") or "")
+        if not email and not phone:
+            raise ApiError(
+                403,
+                ErrorCode.forbidden,
+                "verify your email first: open the link we sent you, then sign in again",
+            )
+        return User(
+            id=claims["sub"],
+            email=email,
+            phone=phone,
+            auth_time=claims.get("auth_time", 0),
         )

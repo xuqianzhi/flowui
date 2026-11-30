@@ -6,7 +6,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response
 from fastapi.concurrency import run_in_threadpool
 
-from ..auth import is_admin
 from ..contract import (
     Collection,
     CollectionCreate,
@@ -19,19 +18,21 @@ from ..contract import (
     Invite,
     InviteCreate,
     InviteId,
+    MediaKind,
     Member,
     MemberUpdate,
     Project,
     ProjectCreate,
     ProjectSummary,
     Role,
+    VideoParams,
     WorkflowId,
     WorkflowSave,
 )
 from ..deps import (
     AccessDep,
+    CatalogDep,
     FilesDep,
-    SettingsDep,
     StoreDep,
     UserDep,
     WorkerDep,
@@ -66,6 +67,17 @@ def get_collection(collection_id: CollectionId, store: StoreDep, user: UserDep) 
     return store.get_collection(collection_id, user.id)
 
 
+def _check_defaults(catalog, current: Collection, body: CollectionUpdate) -> None:
+    """422 for default node settings that couldn't generate: a model this
+    server doesn't offer, or settings its video model can't make."""
+    defaults = body.node_defaults or current.node_defaults
+    for kind in (MediaKind.text, MediaKind.image):
+        catalog.get(kind, getattr(defaults, kind.value).model)
+    ratio = body.default_video_ratio or current.default_video_ratio
+    video = VideoParams(ratio=ratio, **defaults.video.model_dump())
+    catalog.check(catalog.get(MediaKind.video, video.model), video, 0, 0)
+
+
 @router.patch(
     "/collections/{collection_id}",
     operation_id="updateCollection",
@@ -76,13 +88,10 @@ def update_collection(
     body: CollectionUpdate,
     store: StoreDep,
     user: UserDep,
-    settings: SettingsDep,
+    catalog: CatalogDep,
 ) -> Collection:
-    """Rename it or change its instruction. 409 ``edit_conflict`` if
-    someone saved since ``version``. Only admins may change
-    ``no_daily_limit`` (403 ``forbidden``)."""
-    if body.no_daily_limit is not None and not is_admin(settings, user.email):
-        raise ApiError(403, ErrorCode.forbidden, "only an admin can change the daily limit")
+    if body.node_defaults is not None or body.default_video_ratio is not None:
+        _check_defaults(catalog, store.get_collection(collection_id, user.id), body)
     return store.update_collection(collection_id, user.id, body)
 
 
@@ -207,8 +216,7 @@ def create_invite(
     """Owner only: invite an email as an editor, with their daily limits
     here. They see it after signing in (no email is sent) and accept it to
     get in; it expires after 30 days. Inviting the same email again renews
-    it. 409 if they're already a member. They also need to be on the app's
-    allowlist to sign in at all."""
+    it. 409 if they're already a member."""
     return store.create_invite(collection_id, user.id, body)
 
 

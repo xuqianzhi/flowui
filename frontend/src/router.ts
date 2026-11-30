@@ -1,5 +1,6 @@
 // Hash routes:
 // - "#/" your collections (and invitations), "#/settings" settings;
+// - "#/billing" your plan and credits ("#/billing/paid" back from paying);
 // - "#/c/<id>" a collection's projects, "#/c/<id>/<section>" its assets,
 //   instruction, workflows or sharing;
 // - "#/project/<id>" a project's canvas;
@@ -22,6 +23,7 @@ export type CollectionTab =
 export type Route =
   | { page: "home" }
   | { page: "settings" }
+  | { page: "billing"; paid: boolean }
   | { page: "collection"; collectionId: string; tab: CollectionTab }
   | { page: "project"; projectId: string };
 
@@ -43,11 +45,14 @@ export function parseRoute(hash: string): Route {
     return { page: "collection", collectionId: decodeURIComponent(collection[1]!), tab };
   }
   if (hash === "#/settings") return { page: "settings" };
+  if (hash === billingHref) return { page: "billing", paid: false };
+  if (hash === `${billingHref}/paid`) return { page: "billing", paid: true };
   return { page: "home" };
 }
 
 export const homeHref = "#/";
 export const settingsHref = "#/settings";
+export const billingHref = "#/billing";
 export const collectionHref = (id: string, tab: CollectionTab = "projects") =>
   `#/c/${encodeURIComponent(id)}${tab === "projects" ? "" : `/${tab}`}`;
 export const projectHref = (id: string) => `#/project/${encodeURIComponent(id)}`;

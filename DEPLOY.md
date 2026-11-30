@@ -4,24 +4,24 @@
 |---|---|
 | Frontend (static build) | Firebase Hosting: `https://flowui.studio` (`www` redirects to it; also `flowui-studio.web.app`) |
 | API (FastAPI + job worker) | Cloud Run service `flowui-api`, region `us-west1` |
-| Sign-in | Firebase Auth (Google) |
+| Sign-in | Firebase Auth (Google, email and password, phone) |
 | Images and videos | Cloud Storage for Firebase, bucket `flowui-studio.firebasestorage.app` |
 | Database | Supabase Postgres (session pooler) |
-| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret` |
+| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `fal-api-key`; `stripe-secret-key` and `stripe-webhook-secret` once pushed |
 
 Firebase Hosting forwards `/api/**` to Cloud Run, so the app and the API share
-one address (no CORS). The API runs as **at most one instance, and none when
-idle**: while someone has the app open, its requests keep the instance up and
-generations progress; a while after the last request it shuts down, and
-unfinished jobs pick up again on the next visit. The app asks people to keep
-the page open while anything generates.
+one address (no CORS). The API runs as **at most one instance**. With
+`MIN_INSTANCES=1` it stays up, so jobs finish with nobody on the page. With 0
+it shuts down a while after the last request, and unfinished jobs pick up again
+on the next visit (nothing in the app asks people to keep the page open).
 
 ## First deploy
 
 Run everything from the repo root, on your Mac, signed in to `gcloud` and
 `firebase` with the account that owns the project.
 
-1. **Settings.** Copy the template and fill in the allowlist (who may sign in):
+1. **Settings.** Copy the template and fill in the admins. **Anyone can sign up
+   and sign in** to a deployed app, and gets the free trial:
 
    ```bash
    cp deploy/deploy.env.example deploy/deploy.env
@@ -37,9 +37,11 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
    deploy/setup.sh
    ```
 
-3. **Secrets.** Copies `OPENAI_API_KEY`, `ARK_API_KEY` and `DATABASE_URL` from
+3. **Secrets.** Copies `OPENAI_API_KEY`, `ARK_API_KEY`, `FAL_KEY`,
+   `DATABASE_URL` and, when set, the two `STRIPE_LIVE_*` values from
    `backend/.env` into Secret Manager without printing them, and creates the
-   media-link signing secret:
+   media-link signing secret. **Both `ARK_API_KEY` and `FAL_KEY` must be set:**
+   the API deploy attaches both.
 
    ```bash
    deploy/push-secrets.sh
@@ -61,12 +63,16 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
    deploy/frontend.sh
    ```
 
-6. **Try it.** Open `https://flowui.studio`, sign in with Google (an
-   allowlisted account), create a project, run a step, generate an image.
+6. **Sign-in methods** (once). Firebase console → Authentication → Sign-in
+   method: turn on **Google**, **Email/Password** and **Phone** (for phone, set
+   the allowed SMS regions).
+
+7. **Try it.** Open `https://flowui.studio`, sign in with Google (a
+   verified account), create a project, run a step, generate an image.
    Close the tab while a video generates, come back later, and check it
    finishes.
 
-7. **Domain** (once). Firebase console → Hosting → Add custom domain:
+8. **Domain** (once). Firebase console → Hosting → Add custom domain:
    `flowui.studio`, and `www.flowui.studio` redirecting to it. Add the records
    it shows at the domain's registrar (Squarespace), removing the registrar's
    default ones. Then add `flowui.studio` under Authentication → Settings →
@@ -84,7 +90,7 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
   site's tour shows the demo named `product-ad`. Until it's published, the
   demo shows an error, so the first time: `deploy/backend.sh`, then publish,
   then `deploy/frontend.sh`.
-- **Allowlist or limits:** edit `deploy/deploy.env`, then `deploy/backend.sh`.
+- **Admins or limits:** edit `deploy/deploy.env`, then `deploy/backend.sh`.
 - **Rotating a key:** put the new key in `backend/.env`, then
   `deploy/push-secrets.sh` and `deploy/backend.sh` (a new revision reads the
   latest secrets).
@@ -97,14 +103,75 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
   Set `GENERATION_OFF=1` in `deploy/deploy.env` too, so the next deploy keeps
   it off.
 - **Logs and errors:** Cloud Run → `flowui-api` → Logs; exceptions are
-  grouped in Error Reporting (turn on its email notifications there).
+  grouped in Error Reporting (turn on its email notifications there). The app
+  logs failed generations, step runs, AI edits, browser errors and payment
+  events there.
 - **Your old local data:** `python -m canvas_api.copy_local_data` copies the
   old local app's global assets, instruction and workflow templates into a
   new collection of yours (see the help at the top of
   `backend/src/canvas_api/copy_local_data.py`).
 - **Sharing:** whoever creates a collection owns it and pays for what's
-  generated in it; they invite editors from its Share page. An invited
-  person also needs to be in `ALLOWED_EMAILS` to sign in at all.
+  generated in it; they invite editors from its Share page.
+
+## fal and payments
+
+**Every deploy is open to sign-up and charges credits.** Anyone can create an
+account, and each trial can cost you up to about $3 (at most `TRIALS_PER_DAY` a
+day). Publish the terms and privacy changes (step 5) and set the daily limits
+before deploying. Admins (`ALLOWED_EMAILS`) have the Creator plan free: 4,000
+credits each month, and a button on their billing page for 4,000 more. Each account gets the 500-credit trial at its
+next visit (480p video, standard models) and no more until you grant some or
+payments are on. To give any other account credits, with `DATABASE_URL` set to
+the live database: `python -m canvas_api.grant_credits <email> <credits>`.
+
+Do these in order.
+
+1. **fal.** The deploy needs `FAL_KEY` in `backend/.env`, pushed with
+   `deploy/push-secrets.sh`. Try each model locally first (each try is billed).
+   FLUX.2 Flash is the default image model, and Seedance 2.0 video runs on
+   fal's US service; admins (`ALLOWED_EMAILS`) can also pick Seedance 2.0
+   Beijing (480p). The key should be able to read request history
+   (`models:requests:read`), so a request whose answer was lost can be found.
+2. **Stripe in test mode, locally.** In `backend/.env`: `STRIPE_SECRET_KEY`
+   (test). Create the products and prices, from `backend/`:
+
+   ```bash
+   docker run --rm --env-file .env -v "$PWD/src:/app/src:ro" flowui/backend:test python -m canvas_api.setup_stripe
+   ```
+
+   Forward webhooks with the Stripe CLI, and put the `whsec_…` it prints in
+   `STRIPE_WEBHOOK_SECRET`:
+
+   ```bash
+   stripe listen --forward-to localhost:8788/api/stripe/webhook
+   ```
+
+   In the Stripe dashboard, set up Stripe Tax (or `CANVAS_STRIPE_TAX=0`
+   locally) and the **customer portal**: allow plan changes between the three
+   plans, prorated and invoiced at once for upgrades, at period end for
+   downgrades and cancellations.
+3. **Try it** with Stripe's test cards and test clocks: subscribe, renew, a
+   failed card, upgrade, cancel, a top-up, a refund.
+4. **Live.** In Stripe live mode: run `setup_stripe --live` (the live key needs
+   write access to Products and Prices for this), set up the portal and tax
+   again, and add a webhook to `https://flowui.studio/api/stripe/webhook` with
+   the events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `invoice.paid`,
+   `invoice.payment_failed`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`,
+   `charge.refunded`, `charge.dispute.created`. Put its secret in
+   `STRIPE_LIVE_WEBHOOK_SECRET`. The restricted live key needs write access to
+   Checkout Sessions, Customers, the customer portal and Subscriptions (deleting
+   an account cancels them), and read access to Invoices, Invoice Payments, Prices, Products and Charges.
+5. **Before deploying:** set the effective date in `terms.html`, `refunds.html`
+   and `privacy.html` (in `frontend/public/`) to the day of the deploy, check
+   the privacy policy still matches (it names fal, Stripe and phone sign-up),
+   and set the daily limits above 0.
+6. **Turn it on:** `deploy/push-secrets.sh`, then `deploy/backend.sh` (it
+   attaches the Stripe secrets once both exist) and `deploy/frontend.sh`.
+
+Jobs only advance while the instance is up, so `MIN_INSTANCES=1` (about $47 a
+month) lets a generation finish after its tab is closed.
 
 ## Settings the deploy uses
 
@@ -116,11 +183,18 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 | `FIREBASE_PROJECT_ID` | `PROJECT` |
 | `CANVAS_STORAGE=gcs`, `CANVAS_BUCKET` | `BUCKET` |
 | `CANVAS_ALLOWED_EMAILS` | `ALLOWED_EMAILS` |
+| `CANVAS_TRIALS_PER_DAY` | `TRIALS_PER_DAY` |
+| `CANVAS_WORKER_CONCURRENCY` | `WORKER_CONCURRENCY` |
+| `--min-instances` | `MIN_INSTANCES` |
+| `CANVAS_STRIPE_TAX`, `CANVAS_APP_URL` | `STRIPE_TAX`, `APP_URL` |
+| `FAL_KEY` | Secret Manager |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Secret Manager, once both are pushed |
 | `CANVAS_LIMIT_*_PER_DAY`, `CANVAS_GENERATION_OFF` | `LIMIT_*`, `GENERATION_OFF` |
 
-Service shape: `--min-instances 0 --max-instances 1 --no-cpu-throttling`
-(CPU stays on while an instance is up, so the job worker runs between
-requests), 1 CPU, 1 GiB, 300 s request timeout.
+Service shape: `--max-instances 1 --no-cpu-throttling` (CPU stays on while an
+instance is up, so the job worker runs between requests), 1 CPU, 1 GiB, 300 s
+request timeout. `MIN_INSTANCES` and `WORKER_CONCURRENCY` come from
+`deploy/deploy.env`.
 
 ## If something fails
 
@@ -129,8 +203,7 @@ requests), 1 CPU, 1 GiB, 300 s request timeout.
 - **401 after signing in:** `FIREBASE_PROJECT_ID` must be `flowui-studio`, and
   the sign-in must come from `flowui.studio` (or another domain listed in
   Firebase Auth → Settings → Authorized domains).
-- **"No access yet":** the email isn't in `ALLOWED_EMAILS`; add it and run
-  `deploy/backend.sh`.
+- **"Verify your email":** the person hasn't clicked the link Firebase sent.
 - **Images don't load (403 from storage.googleapis.com):** the service
   account needs Service Account Token Creator on itself; rerun
   `deploy/setup.sh`.

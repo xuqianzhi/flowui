@@ -118,6 +118,8 @@ class ErrorCode(StrEnum):
     job_in_progress = "job_in_progress"
     # The job already finished, so it cannot be cancelled.
     job_finished = "job_finished"
+    # Too late to cancel: the model has the request.
+    job_sent = "job_sent"
     provider_error = "provider_error"
     # Another live node in the project already has this name.
     duplicate_name = "duplicate_name"
@@ -133,11 +135,13 @@ class ErrorCode(StrEnum):
     workflow_locked = "workflow_locked"
     # A workflow step can't run yet: the step before has no approved take.
     workflow_blocked = "workflow_blocked"
-    # No valid sign-in (401), or signed in but not on the allowlist (403).
+    # No valid sign-in (401), or not allowed (403): e.g. an unverified email.
     unauthenticated = "unauthenticated"
     forbidden = "forbidden"
     # A daily limit or the per-minute rate was reached (429).
     quota_exceeded = "quota_exceeded"
+    # Not enough credits to pay for it (402).
+    insufficient_credits = "insufficient_credits"
     # Generation is turned off for now (503).
     generation_off = "generation_off"
     # Someone else (or your other tab) is editing the project (409).

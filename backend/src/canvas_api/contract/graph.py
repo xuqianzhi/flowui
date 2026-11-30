@@ -52,12 +52,18 @@ def name_key(name: str) -> str:
 # --- Per-kind generation settings --------------------------------------------
 
 
+# A model's ID from the catalog (getModels); "" means the default.
+ModelId = Annotated[str, Field(max_length=60)]
+
+
 class TextParams(CompleteModel):
     kind: Literal["text"] = "text"
+    model: ModelId = ""
 
 
 class ImageParams(CompleteModel):
     kind: Literal["image"] = "image"
+    model: ModelId = ""
     size: Literal["auto", "1024x1024", "1536x1024", "1024x1536"] = "auto"
     quality: Literal["auto", "low", "medium", "high"] = "auto"
 
@@ -67,6 +73,7 @@ VideoRatio = Literal["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
 
 class VideoParams(CompleteModel):
     kind: Literal["video"] = "video"
+    model: ModelId = ""
     resolution: Literal["480p", "720p", "1080p"] = "480p"
     # A new node's, unless given: its collection's ``default_video_ratio``.
     ratio: VideoRatio = "9:16"
@@ -85,6 +92,34 @@ def default_params(kind: MediaKind) -> TextParams | ImageParams | VideoParams:
         MediaKind.image: ImageParams,
         MediaKind.video: VideoParams,
     }[kind]()
+
+
+# --- A collection's defaults for new nodes -----------------------------------
+# The same settings as above; a video's ratio is the collection's own
+# ``default_video_ratio``.
+
+
+class ImageDefaults(CompleteModel):
+    model: ModelId = ""
+    size: Literal["auto", "1024x1024", "1536x1024", "1024x1536"] = "auto"
+    quality: Literal["auto", "low", "medium", "high"] = "auto"
+
+
+class VideoDefaults(CompleteModel):
+    model: ModelId = ""
+    resolution: Literal["480p", "720p", "1080p"] = "480p"
+    duration_s: int = Field(default=4, ge=4, le=15)
+    generate_audio: bool = True
+
+
+class TextDefaults(CompleteModel):
+    model: ModelId = ""
+
+
+class NodeDefaults(CompleteModel):
+    text: TextDefaults = Field(default_factory=TextDefaults)
+    image: ImageDefaults = Field(default_factory=ImageDefaults)
+    video: VideoDefaults = Field(default_factory=VideoDefaults)
 
 
 def _check_params_kind(kind: MediaKind | None, params: object) -> None:

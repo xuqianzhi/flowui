@@ -1,0 +1,265 @@
+"""The models people can pick: what each takes, who runs it, and what it
+costs in credits (one credit is about a cent). Prices follow the providers'
+list prices at about twice cost; change them here.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .contract import (
+    ErrorCode,
+    ImageParams,
+    MediaKind,
+    ModelInfo,
+    NodeParams,
+    Provider,
+    TextParams,
+    VideoParams,
+)
+from .errors import ApiError
+
+# A video input is billed by its length too, at this share of the output rate.
+VIDEO_INPUT_RATE = 0.6
+
+
+@dataclass(frozen=True)
+class Model:
+    id: str
+    kind: MediaKind
+    label: str
+    provider: Provider
+    # Free (no credits) up to a plan's daily allowance.
+    free: bool = False
+    # Credits a call (text), an image (by quality), or a second of video
+    # (by resolution).
+    credits: int = 0
+    by_quality: dict[str, int] = field(default_factory=dict)
+    by_resolution: dict[str, int] = field(default_factory=dict)
+    max_images: int = 10
+    max_videos: int = 0
+    # Video only: allowed ratios and lengths (None: any the app offers).
+    ratios: tuple[str, ...] | None = None
+    durations: tuple[int, ...] | None = None
+    # Not offered while someone only has trial credits.
+    premium: bool = False
+    # Offered to admins only; for anyone else it means `public_id`.
+    public_id: str = ""
+
+    def fit_duration(self, seconds: int, has_inputs: bool) -> int:
+        """The length nearest `seconds` that this video model makes."""
+        if not self.durations:
+            return seconds
+        if self.id == "veo-3.1" and has_inputs:
+            return max(self.durations)
+        return min(self.durations, key=lambda d: abs(d - seconds))
+
+    def price(self, params: NodeParams, video_input_s: float = 0) -> int:
+        if isinstance(params, VideoParams):
+            rate = self.by_resolution.get(params.resolution, 0)
+            return math.ceil(rate * (params.duration_s + VIDEO_INPUT_RATE * video_input_s))
+        if isinstance(params, ImageParams) and self.by_quality:
+            return self.by_quality[image_quality(params)]
+        return self.credits
+
+
+def image_quality(params: ImageParams) -> str:
+    """ "auto" lets a model pick a dearer level than was priced, so it means
+    medium."""
+    return "medium" if params.quality == "auto" else params.quality
+
+
+_GPT_IMAGE = {"low": 8, "medium": 12, "high": 15}
+
+# In the order the picker shows them: the cheapest of each kind first.
+MODELS: tuple[Model, ...] = (
+    Model("gpt-6-luna", MediaKind.text, "GPT-6 Luna", Provider.openai, free=True, credits=1),
+    Model("gpt-6.1-terra", MediaKind.text, "GPT-6.1 Terra", Provider.openai, credits=4),
+    Model(
+        "flux-2-flash",
+        MediaKind.image,
+        "FLUX.2 Flash",
+        Provider.fal,
+        free=True,
+        credits=5,
+        max_images=4,
+    ),
+    Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.fal, credits=8),
+    Model(
+        "gpt-image-2.6-sunburst",
+        MediaKind.image,
+        "GPT Image 2.6 Sunburst",
+        Provider.openai,
+        by_quality=_GPT_IMAGE,
+    ),
+    Model(
+        "gpt-image-2.6-flare",
+        MediaKind.image,
+        "GPT Image 2.6 Flare",
+        Provider.openai,
+        by_quality=_GPT_IMAGE,
+    ),
+    Model("nano-banana-pro", MediaKind.image, "Nano Banana Pro", Provider.fal, credits=30),
+    Model(
+        "wan-3.0",
+        MediaKind.video,
+        "Wan 3.0",
+        Provider.fal,
+        by_resolution={"480p": 10, "720p": 20, "1080p": 40},
+        max_images=9,
+        max_videos=3,
+        ratios=("16:9", "4:3", "1:1", "3:4", "9:16"),
+    ),
+    Model(
+        "seedance-2.0",
+        MediaKind.video,
+        "Seedance 2.0",
+        Provider.fal,
+        by_resolution={"480p": 30, "720p": 60, "1080p": 150},
+        max_images=9,
+        max_videos=3,
+    ),
+    # The same model on Volcengine Ark in Beijing.
+    Model(
+        "seedance-2.0-beijing",
+        MediaKind.video,
+        "Seedance 2.0 Beijing",
+        Provider.seedance,
+        by_resolution={"480p": 30},
+        max_images=9,
+        max_videos=3,
+        public_id="seedance-2.0",
+    ),
+    Model(
+        "seedance-2.5",
+        MediaKind.video,
+        "Seedance 2.5",
+        Provider.fal,
+        by_resolution={"480p": 45, "720p": 95, "1080p": 235},
+        max_images=9,
+        max_videos=3,
+        premium=True,
+    ),
+    Model(
+        "veo-3.1",
+        MediaKind.video,
+        "Veo 3.1",
+        Provider.fal,
+        by_resolution={"720p": 80, "1080p": 80},
+        max_images=9,
+        ratios=("16:9", "9:16"),
+        durations=(4, 6, 8),
+        premium=True,
+    ),
+)
+
+_BY_ID = {m.id: m for m in MODELS}
+
+
+class Catalog:
+    """The models this server can run, given the keys it has.
+
+    With an Ark key, admins can also pick Seedance 2.0 Beijing. Without a fal
+    key, Seedance 2.0 itself runs on Volcengine Ark (if its key is set); the
+    other fal models aren't offered."""
+
+    def __init__(self, openai: bool = True, fal: bool = True, ark: bool = False) -> None:
+        self._providers: dict[str, Provider] = {}
+        for model in MODELS:
+            if model.provider == Provider.openai and openai:
+                self._providers[model.id] = Provider.openai
+            elif model.provider == Provider.fal and fal:
+                self._providers[model.id] = Provider.fal
+        if ark:
+            self._providers["seedance-2.0-beijing"] = Provider.seedance
+            if not fal:
+                self._providers["seedance-2.0"] = Provider.seedance
+
+    def models(self) -> list[Model]:
+        return [m for m in MODELS if m.id in self._providers]
+
+    def default(self, kind: MediaKind) -> Model:
+        """The model of a node that names none."""
+        preferred = {
+            MediaKind.text: ("gpt-6-luna",),
+            MediaKind.image: ("flux-2-flash", "gpt-image-2.6-sunburst"),
+            MediaKind.video: ("seedance-2.0",),
+        }[kind]
+        for model_id in preferred:
+            if model_id in self._providers:
+                return _BY_ID[model_id]
+        # No key for any: name the first, so the provider says which is missing.
+        return _BY_ID[preferred[-1]]
+
+    def get(self, kind: MediaKind, model_id: str) -> Model:
+        """The named model of this kind ("": the default), or 422."""
+        if not model_id:
+            return self.default(kind)
+        model = _BY_ID.get(model_id)
+        if model is None or model.kind != kind or model_id not in self._providers:
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                f"{model_id!r} is not an available {kind.value} model",
+                {"model": model_id},
+            )
+        return model
+
+    def provider(self, model: Model) -> Provider:
+        return self._providers.get(model.id, model.provider)
+
+    def check(self, model: Model, params: NodeParams, images: int, videos: int) -> None:
+        """409 / 422 if the model can't take these inputs or settings."""
+        if isinstance(params, TextParams):
+            return
+        for count, limit, word in (
+            (images, model.max_images, "image"),
+            (videos, model.max_videos, "video"),
+        ):
+            if count > limit:
+                raise ApiError(
+                    409,
+                    ErrorCode.too_many_refs,
+                    f"{model.label} takes at most {limit} {word} inputs; "
+                    "use fewer or pick another model",
+                    {"model": model.id},
+                )
+        if not isinstance(params, VideoParams):
+            return
+        problem = None
+        if params.resolution not in model.by_resolution:
+            problem = f"makes {' or '.join(model.by_resolution)}"
+        elif model.ratios and params.ratio not in model.ratios:
+            problem = f"makes {', '.join(model.ratios)}"
+        elif model.durations and params.duration_s not in model.durations:
+            problem = f"makes {', '.join(map(str, model.durations))} seconds"
+        elif model.id == "veo-3.1" and images and params.duration_s != 8:
+            problem = "makes 8 seconds when it has image inputs"
+        if problem:
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                f"{model.label} {problem}",
+                {"model": model.id},
+            )
+
+    def info(self, admin: bool = False) -> list[ModelInfo]:
+        return [
+            ModelInfo(
+                id=m.id,
+                kind=m.kind,
+                label=m.label,
+                default=m.id == self.default(m.kind).id,
+                free=m.free,
+                credits=m.credits,
+                credits_by_quality=m.by_quality,
+                credits_by_second=m.by_resolution,
+                max_images=m.max_images,
+                max_videos=m.max_videos,
+                ratios=list(m.ratios) if m.ratios else None,
+                durations=list(m.durations) if m.durations else None,
+            )
+            for m in self.models()
+            if admin or not m.public_id
+        ]

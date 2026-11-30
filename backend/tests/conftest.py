@@ -9,13 +9,17 @@ import time
 import uuid
 import zlib
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import parse_qsl
 
+import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from canvas_api.app import create_app
+from canvas_api.billing.stripe import Stripe
 from canvas_api.config import LOCAL_DATABASE_URL, Settings
 from canvas_api.contract import MediaKind, Operation
 from canvas_api.providers.base import GenerationRequest, GenerationResult, ProviderError
@@ -91,10 +95,12 @@ def make_settings(data_dir: Path, database_url: str, **overrides) -> Settings:
         openai_image_model="test-model",
         openai_timeout_s=5,
         worker_concurrency=2,
+        send_delay_s=0,
         database_url=database_url,
         dev_auth=True,
         url_secret="test-url-signing-secret-0123456789",
-        **overrides,
+        # Off unless the test is about it (test_billing.py).
+        **{"billing": False, **overrides},
     )
 
 
@@ -126,6 +132,16 @@ def open_store(settings: Settings):
     return Store(
         settings.database_url, LocalFiles(settings.data_dir), UrlSigner(settings.url_secret)
     )
+
+
+@contextmanager
+def opened_store(settings: Settings):
+    """``open_store``, closed afterwards."""
+    store = open_store(settings)
+    try:
+        yield store
+    finally:
+        store.close()
 
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", LOCAL_DATABASE_URL)
@@ -203,3 +219,91 @@ def wait_for_status(client: TestClient, job_id: str, status: str, timeout: float
             return
         time.sleep(0.01)
     raise AssertionError(f"job {job_id} never reached {status}")
+
+
+# --- billing, with a fake Stripe ---------------------------------------------------
+
+SECRET = "whsec_test"
+
+
+class FakeStripe:
+    """Answers the calls the app makes; set `subscription` and `payments`."""
+
+    def __init__(self) -> None:
+        self.posts: list[tuple[str, dict]] = []
+        self.subscription: dict = {}
+        # What Stripe itself lists for the customer.
+        self.listed: list[dict] = []
+        self.open_checkouts: list[dict] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/v1")
+        if request.method == "POST":
+            self.posts.append((path, dict(parse_qsl(request.content.decode()))))
+            answers = {
+                "/customers": {"id": "cus_1"},
+                "/checkout/sessions": {"url": "https://checkout.example/s"},
+                "/billing_portal/sessions": {"url": "https://portal.example/s"},
+            }
+            if path.endswith("/expire"):
+                return httpx.Response(200, json={})
+            return httpx.Response(200, json=answers[path])
+        if path == "/subscriptions":
+            return httpx.Response(200, json={"data": self.listed})
+        if path == "/checkout/sessions":
+            return httpx.Response(200, json={"data": self.open_checkouts})
+        if path == "/prices":
+            key = request.url.params["lookup_keys[0]"]
+            return httpx.Response(200, json={"data": [{"id": f"price_{key}"}]})
+        if path.startswith("/subscriptions/"):
+            return httpx.Response(200, json=self.subscription)
+        if path == "/invoice_payments":
+            return httpx.Response(200, json={"data": [{"payment": {"payment_intent": "pi_s"}}]})
+        return httpx.Response(404, json={"error": {"message": f"no {path}"}})
+
+    def subscribe(self, user: str, plan: str, status: str = "active") -> None:
+        self.subscription = {
+            "id": "sub_1",
+            "status": status,
+            "customer": "cus_1",
+            "metadata": {"user_id": user},
+            "items": {
+                "data": [
+                    {
+                        "price": {"lookup_key": f"{plan}_monthly"},
+                        "current_period_end": int(time.time()) + 30 * 86400,
+                    }
+                ]
+            },
+        }
+
+
+@pytest.fixture
+def stripe() -> FakeStripe:
+    return FakeStripe()
+
+
+@pytest.fixture
+def billing_settings(data_dir: Path, database_url: str):
+    return make_settings(
+        data_dir,
+        database_url,
+        billing=True,
+        stripe_secret_key="sk_test_x",
+        stripe_webhook_secret=SECRET,
+        trials_per_day=0,
+    )
+
+
+@pytest.fixture
+def paid(billing_settings, stripe, fake_image, fake_video, fake_text) -> Iterator[TestClient]:
+    generators = {
+        Operation.image_generate: fake_image,
+        Operation.image_edit: fake_image,
+        Operation.video_generate: fake_video,
+    }
+    app = create_app(billing_settings, generators, fake_text)
+    with signed_in(app) as client:
+        app.state.stripe = Stripe("sk_test_x", transport=httpx.MockTransport(stripe))
+        client.get("/api/me")
+        yield client

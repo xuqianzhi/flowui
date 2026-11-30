@@ -46,6 +46,8 @@ class Settings:
     # Jobs that may run at once across all providers.
     worker_concurrency: int
     ark_api_key: str = ""
+    # fal: most image and all video models (see catalog.py).
+    fal_api_key: str = ""
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     seedance_model: str = "doubao-seedance-2-0-fast-260128"
     seedance_poll_interval_s: float = 10
@@ -55,10 +57,13 @@ class Settings:
     # at a few KB/s, so a request of a couple of MB takes minutes (matches
     # seedance-ui's default).
     seedance_http_timeout_s: float = 900
+    # How long an image or video generation waits before it is sent to the
+    # model, so its user can still cancel it.
+    send_delay_s: float = 3
     # Replace real providers with offline fakes (for UI work).
     fake_generators: bool = False
     # Text steps and AI edits.
-    openai_text_model: str = "gpt-5-mini"
+    openai_text_model: str = "gpt-6-luna"
 
     # --- data -------------------------------------------------------------------
     # Postgres. Locally the compose `db` service; in production Supabase.
@@ -78,14 +83,27 @@ class Settings:
     # Accept "Bearer dev:<email>" tokens. Local development and tests only;
     # refused on Cloud Run.
     dev_auth: bool = False
-    # Who may sign in (lowercase emails). Empty: nobody with Firebase sign-in;
-    # anybody with dev sign-in.
+    # The admins (lowercase emails), who get a free plan and the admin-only models.
+    # Anyone with a verified email or phone number may sign in.
     allowed_emails: frozenset[str] = field(default_factory=frozenset)
 
     # --- spending ---------------------------------------------------------------
     limits: Limits = field(default_factory=Limits)
     # Turns every model call off at once (503), e.g. while costs look wrong.
     generation_off: bool = False
+
+    # --- billing ----------------------------------------------------------------
+    # Generating costs credits (or free daily use). Always on in the running
+    # app: there is no setting for it. Tests of other things turn it off.
+    billing: bool = True
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Let Stripe Tax add tax at checkout (needs it set up in Stripe).
+    stripe_tax: bool = True
+    # Where Stripe sends people back, e.g. https://flowui.studio
+    app_url: str = "http://localhost:5180"
+    # Free trials given per day (0: none).
+    trials_per_day: int = 50
 
     @property
     def assets_dir(self) -> Path:
@@ -97,7 +115,7 @@ class Settings:
             data_dir=Path(_env("CANVAS_DATA_DIR", "./data")),
             openai_api_key=_env("OPENAI_API_KEY", ""),
             openai_base_url=_env("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
-            openai_image_model=_env("OPENAI_IMAGE_MODEL", "gpt-image-2"),
+            openai_image_model=_env("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst"),
             openai_timeout_s=float(_env("OPENAI_TIMEOUT_S", "300")),
             worker_concurrency=int(_env("CANVAS_WORKER_CONCURRENCY", "4")),
             ark_api_key=_env("ARK_API_KEY", ""),
@@ -107,7 +125,8 @@ class Settings:
             seedance_poll_timeout_s=float(_env("SEEDANCE_POLL_TIMEOUT", "1800")),
             seedance_http_timeout_s=float(_env("SEEDANCE_HTTP_TIMEOUT", "900")),
             fake_generators=_flag("CANVAS_FAKE_GENERATORS"),
-            openai_text_model=_env("OPENAI_TEXT_MODEL", "gpt-5-mini"),
+            openai_text_model=_env("OPENAI_TEXT_MODEL", "gpt-6-luna"),
+            fal_api_key=_env("FAL_KEY", ""),
             database_url=_env("DATABASE_URL", LOCAL_DATABASE_URL),
             storage=_env("CANVAS_STORAGE", "local").lower(),
             bucket=_env("CANVAS_BUCKET", ""),
@@ -123,6 +142,11 @@ class Settings:
                 text_per_minute=int(_env("CANVAS_LIMIT_TEXT_PER_MINUTE", "10")),
             ),
             generation_off=_flag("CANVAS_GENERATION_OFF"),
+            stripe_secret_key=_env("STRIPE_SECRET_KEY", ""),
+            stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET", ""),
+            stripe_tax=_env("CANVAS_STRIPE_TAX", "1").lower() in ("1", "true", "yes"),
+            app_url=_env("CANVAS_APP_URL", "http://localhost:5180").rstrip("/"),
+            trials_per_day=int(_env("CANVAS_TRIALS_PER_DAY", "50")),
         )
 
     def check(self) -> None:
@@ -132,6 +156,14 @@ class Settings:
             raise RuntimeError("CANVAS_DEV_AUTH must not be set on Cloud Run")
         if not self.dev_auth and not self.firebase_project_id:
             raise RuntimeError("set FIREBASE_PROJECT_ID (or CANVAS_DEV_AUTH=1 for local work)")
+        # A live key moves real money: only the deployed app may hold one, and
+        # it must not run on a test key.
+        if self.stripe_secret_key:
+            live = "_live_" in self.stripe_secret_key
+            if live and not on_cloud_run:
+                raise RuntimeError("use a Stripe test key locally, not a live one")
+            if not live and on_cloud_run:
+                raise RuntimeError("STRIPE_SECRET_KEY is a test key: use the live one")
         if self.storage not in ("local", "gcs"):
             raise RuntimeError("CANVAS_STORAGE must be 'local' or 'gcs'")
         if self.storage == "gcs" and not self.bucket:

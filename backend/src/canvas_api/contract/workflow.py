@@ -133,6 +133,8 @@ class StepRunRequest(ContractModel):
 
     prompt: str = Field(default="", max_length=4000)
     count: int = Field(ge=1, le=MAX_ITEMS)
+    # The text model that writes the results or prompts ("": the default).
+    text_model: str = Field(default="", max_length=60)
 
 
 class StepEntry(ContractModel):
@@ -189,6 +191,8 @@ class AiEditRequest(ContractModel):
     """What to change, in the user's words ("a dog, not a cat")."""
 
     instruction: str = Field(min_length=1, max_length=4000)
+    # The text model that makes the edit ("": the default).
+    text_model: str = Field(default="", max_length=60)
 
 
 class AiEdit(CompleteModel):

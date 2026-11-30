@@ -11,6 +11,7 @@ import pytest
 
 from canvas_api.contract import ImageParams, MediaKind, Operation
 from canvas_api.providers.base import GenerationRequest, ProviderError, RefFile, label_mentions
+from canvas_api.providers.billing_safety import MaybeCreated
 from canvas_api.providers.openai_image import OpenAIImageGenerator
 
 from .conftest import PNG, PNG_B64
@@ -29,6 +30,7 @@ def generator(handler, api_key: str = "sk-test") -> OpenAIImageGenerator:
         model="gpt-image-2",
         timeout_s=5,
         transport=httpx.MockTransport(handler),
+        backoff_s=0,
     )
 
 
@@ -81,8 +83,38 @@ def test_network_error():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("boom")
 
-    with pytest.raises(ProviderError, match="could not reach OpenAI"):
+    with pytest.raises(ProviderError, match="could not connect to OpenAI"):
         run(generator(handler))
+
+
+def test_a_rate_limited_request_is_sent_again():
+    sent: list[str] = []
+
+    def busy_once(request: httpx.Request) -> httpx.Response:
+        sent.append(request.headers["x-client-request-id"])
+        if len(sent) == 1:
+            return httpx.Response(429, json={"error": {"message": "slow down"}})
+        return httpx.Response(200, json={"data": [{"b64_json": PNG_B64}]})
+
+    assert run(generator(busy_once)).data == PNG
+    assert len(sent) == 2 and sent[0] == sent[1]  # one request, one id
+
+
+@pytest.mark.parametrize(
+    "lost", [httpx.ReadTimeout("slow"), httpx.Response(502, text="bad gateway")]
+)
+def test_a_request_that_may_have_arrived_is_never_resent(lost):
+    sent: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        if isinstance(lost, Exception):
+            raise lost
+        return lost
+
+    with pytest.raises(MaybeCreated):
+        run(generator(answer))
+    assert len(sent) == 1
 
 
 def test_fake_generator_makes_a_valid_png_per_prompt():

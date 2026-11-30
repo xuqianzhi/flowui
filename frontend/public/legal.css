@@ -1,0 +1,44 @@
+/* The terms, refund and privacy pages. */
+:root {
+  --bg: #f4f1fd;
+  --text: #16151c;
+  --muted: #6b6588;
+  --accent: #6d4aff;
+  --border: #dbd4f0;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #110e1c;
+    --text: #f2f1f7;
+    --muted: #a09ab8;
+    --accent: #9b85ff;
+    --border: #383150;
+  }
+}
+body {
+  margin: 0;
+  padding: 32px 16px 64px;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  overflow-wrap: break-word;
+}
+h1 {
+  margin: 24px 0 4px;
+}
+h2 {
+  margin: 32px 0 8px;
+  font-size: 20px;
+}
+a {
+  color: var(--accent);
+}
+.muted {
+  color: var(--muted);
+}
+

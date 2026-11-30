@@ -18,6 +18,8 @@ import {
   type CollectionTab,
   type Route,
 } from "../router";
+import { Billing } from "./Billing";
+import { BalanceChip } from "./OutOfCredits";
 import { SiteHeader } from "./SiteHeader";
 import { CollectionAssets } from "./CollectionAssets";
 import { CollectionInstruction } from "./CollectionInstruction";
@@ -74,6 +76,7 @@ export function HomePage({ route }: { route: HomeRoute }) {
   let page: React.ReactNode;
   if (route.page === "home") page = <CollectionsPage />;
   else if (route.page === "settings") page = <Settings />;
+  else if (route.page === "billing") page = <Billing paid={route.paid} />;
   else if (error) {
     page = (
       <main className="home__page">
@@ -107,7 +110,9 @@ export function HomePage({ route }: { route: HomeRoute }) {
 
   return (
     <div className="home">
-      <SiteHeader home={landingHref} />
+      <SiteHeader home={landingHref}>
+        <BalanceChip />
+      </SiteHeader>
       <div className="home__body">
         <HomeRail route={route} collection={collection} />
         {page}
@@ -210,7 +215,6 @@ function HomeRail({ route, collection }: { route: HomeRoute; collection: Collect
       {section(
         "settings",
         t("nav_settings"),
-        // Sliders: the gear below is the app's own settings.
         <>
           <path d="M3 6h8M15 6h2M3 14h2M9 14h8" />
           <circle cx="13" cy="6" r="2" />
@@ -222,10 +226,10 @@ function HomeRail({ route, collection }: { route: HomeRoute; collection: Collect
       {item(
         settingsHref,
         route.page === "settings",
-        t("nav_settings"),
+        t("account_title"),
         <>
-          <circle cx="10" cy="10" r="2.5" />
-          <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
+          <circle cx="10" cy="7" r="3.2" />
+          <path d="M4 17a6 6 0 0 1 12 0" />
         </>,
       )}
     </nav>

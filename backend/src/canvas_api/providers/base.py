@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import logging
 import re
 from collections.abc import Callable
@@ -7,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from ..contract import MediaKind, NodeParams, Operation
+from ..contract import MediaKind, NodeParams, Operation, Provider
 from ..domain.graph import MENTION
 from .media import compact_image
 
@@ -86,6 +87,15 @@ class RefPayload:
     mime: str
     filename: str
 
+    def data_url(self) -> str:
+        """The file inline, as the providers take it."""
+        return f"data:{self.mime};base64,{base64.b64encode(self.data).decode('ascii')}"
+
+
+# The message a task is canceled with when the server is stopping: the
+# provider keeps its request, for the next start to resume.
+SHUTDOWN = "shutdown"
+
 
 @dataclass(frozen=True)
 class GenerationRequest:
@@ -93,9 +103,13 @@ class GenerationRequest:
     prompt: str
     params: NodeParams
     files: list[RefFile] = field(default_factory=list)
-    # Text jobs: instructions before the prompt, and the answer's structure.
+    # Who runs it (see catalog.py).
+    provider: Provider = Provider.openai
+    # An opaque ID of who is paying, for providers that ask for one.
+    end_user: str = ""
+    # Text jobs: instructions before the prompt.
     system: str = ""
-    # Long-running providers (Seedance) report their task id through
+    # Long-running providers (video, and fal images) report their task id through
     # `on_submitted`, so a restarted worker can pass it back as
     # `resume_task_id` and keep polling instead of submitting (and paying)
     # again.
@@ -109,6 +123,9 @@ class GenerationRequest:
     resume_seed: int | None = None
     resume_since: float | None = None
     on_sending: Callable[[int, float], None] | None = field(default=None, compare=False)
+    # Whether another job already has this provider request: a search for a
+    # lost one must not take it.
+    claimed: Callable[[str], bool] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

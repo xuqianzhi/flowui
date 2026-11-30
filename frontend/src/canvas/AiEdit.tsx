@@ -6,6 +6,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { AiEdit } from "../api/types";
 import { useT } from "../i18n";
+import { TextModelSelect } from "../node/ModelSelect";
 import { useChosenOutput } from "../node/NodePreview";
 import { useCanvas } from "../store/canvas";
 
@@ -127,6 +128,7 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
         </>
       )}
       <div className="ai-edit__actions">
+        <TextModelSelect />
         {result && !busy ? (
           <>
             <button className="button button--small button--primary" onClick={() => void apply()}>

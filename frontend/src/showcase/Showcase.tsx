@@ -100,7 +100,7 @@ export function Showcase({
               Start over
             </button>
             <button type="button" className="button button--primary" onClick={signUp}>
-              {signedIn ? "Go to dashboard" : "Start free trial"}
+              {signedIn ? "Dashboard" : "Start free trial"}
             </button>
           </div>
         </header>
@@ -175,7 +175,7 @@ function SignUpPrompt({
             Keep exploring
           </button>
           <button type="button" className="button button--primary" autoFocus onClick={onSignUp}>
-            {signedIn ? "Go to dashboard" : "Sign up free"}
+            {signedIn ? "Dashboard" : "Sign up free"}
           </button>
         </div>
       </div>

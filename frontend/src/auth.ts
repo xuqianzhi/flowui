@@ -1,20 +1,29 @@
 // Who is signed in, and the token every API request carries.
 //
-// - With the Firebase web config set (VITE_FIREBASE_*), sign-in is Google
-//   through Firebase Auth; requests carry the Firebase ID token, refreshed by
-//   the SDK as it nears expiry.
+// - With the Firebase web config set (VITE_FIREBASE_*), sign-in is Google,
+//   email and password, or a phone number, through Firebase Auth; requests
+//   carry the Firebase ID token, refreshed by the SDK as it nears expiry.
 // - Without it, or on the dev server (see USES_FIREBASE), you sign in by
 //   typing an email: requests carry "dev:<email>", which only a backend
 //   with CANVAS_DEV_AUTH=1 (local only) accepts.
 //
-// The backend decides who gets in (its allowlist): after signing in, the app
-// asks /api/me, and a 403 shows "no access" instead of the app.
+// After signing in the app asks /api/me; a 403 (an unverified email) shows
+// "verify your email" instead of the app.
 import { initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
+  RecaptchaVerifier,
+  createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
+  linkWithPhoneNumber,
   onIdTokenChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPhoneNumber,
   signInWithPopup,
+  verifyBeforeUpdateEmail,
   signOut as firebaseSignOut,
   type Auth,
 } from "firebase/auth";
@@ -55,6 +64,84 @@ interface AuthStore {
 }
 
 let firebaseAuth: Auth | null = null;
+
+function auth(): Auth {
+  if (!firebaseAuth) throw new Error("Sign-in isn't set up here.");
+  return firebaseAuth;
+}
+
+/** Create an account and send its verification link. */
+export async function signUpWithEmail(email: string, password: string): Promise<void> {
+  const made = await createUserWithEmailAndPassword(auth(), email, password);
+  await sendEmailVerification(made.user);
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<void> {
+  await signInWithEmailAndPassword(auth(), email, password);
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth(), email);
+}
+
+/** The phone number already on the signed-in account ("": none). */
+export function linkedPhone(): string {
+  return firebaseAuth?.currentUser?.phoneNumber ?? "";
+}
+
+export async function resendVerification(): Promise<void> {
+  const user = auth().currentUser;
+  if (user) await sendEmailVerification(user);
+}
+
+/** After the link was clicked: a fresh token says the email is verified. */
+export async function refreshSignIn(): Promise<void> {
+  const user = auth().currentUser;
+  if (!user) return;
+  await user.reload();
+  await user.getIdToken(true);
+  location.reload();
+}
+
+/** Remove the Firebase sign-in (after the server has deleted the account,
+    which needed a recent sign-in, as Firebase does). */
+export async function removeSignIn(): Promise<void> {
+  const user = firebaseAuth?.currentUser;
+  if (user) await deleteUser(user);
+}
+
+/** Add an email to a phone account: it takes effect when its link is clicked. */
+export async function addEmail(email: string): Promise<void> {
+  const user = auth().currentUser;
+  if (user) await verifyBeforeUpdateEmail(user, email);
+}
+
+/** Text a code to `phone`; the returned function checks it. `link` adds the
+    number to the signed-in account instead of signing in with it. `button`
+    is what Firebase's invisible reCAPTCHA hangs on. */
+export async function sendCode(
+  phone: string,
+  button: HTMLElement,
+  link = false,
+): Promise<(code: string) => Promise<void>> {
+  // Each try needs a fresh holder: a reCAPTCHA can't be drawn twice.
+  const holder = document.createElement("div");
+  button.after(holder);
+  const verifier = new RecaptchaVerifier(auth(), holder, { size: "invisible" });
+  try {
+    const user = auth().currentUser;
+    const sent =
+      link && user
+        ? await linkWithPhoneNumber(user, phone, verifier)
+        : await signInWithPhoneNumber(auth(), phone, verifier);
+    return async (code) => {
+      await sent.confirm(code);
+    };
+  } finally {
+    verifier.clear();
+    holder.remove();
+  }
+}
 let devEmail: string | null = null;
 
 export const useAuth = create<AuthStore>()((set, get) => ({
@@ -126,10 +213,12 @@ export function startAuth(): void {
       const current = useAuth.getState().state;
       if (!user) {
         useAuth.setState({ state: { status: "signed_out" } });
-      } else if (current.status !== "signed_in" || current.email !== user.email) {
-        useAuth.setState({
-          state: { status: "signed_in", email: user.email ?? "", allowed: null },
-        });
+        return;
+      }
+      // A phone account has no email until one is added.
+      const who = user.email ?? user.phoneNumber ?? "";
+      if (current.status !== "signed_in" || current.email !== who) {
+        useAuth.setState({ state: { status: "signed_in", email: who, allowed: null } });
       }
     });
     return;

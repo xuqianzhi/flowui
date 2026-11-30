@@ -3,8 +3,13 @@ everything generated in their collections), editors' own limits there, a
 per-minute rate for text calls (per person), a cap on jobs waiting at once
 (per owner), and a switch that turns every model call off.
 
-Calls are counted when they are made, whether or not they succeed (the
-provider usually bills them either way).
+Calls are counted against those limits when they are made; one that fails
+(and so is refunded) stops counting.
+
+With billing on, each call is also paid for by the collection's owner, with
+credits or the plan's free daily use. Anything that fails is refunded: a
+charge stays "pending" until its job is recorded or its text is delivered,
+and what a restart cut off is given back when the server next starts.
 """
 
 from __future__ import annotations
@@ -12,27 +17,45 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
-from datetime import UTC, datetime
 
+from .billing import plans
+from .catalog import Model
 from .config import Limits
-from .contract import ErrorCode, MediaKind
+from .contract import ErrorCode, NodeParams, VideoParams
 from .errors import ApiError
 from .store import Store
+from .store.base import day_start
+from .store.billing import Item
 
 _WORDS = {"text": "text calls", "image": "images", "video": "videos"}
 
 
-def kind_of(kind: MediaKind) -> str:
-    return kind.value
+def item(model: Model, params: NodeParams | None = None, video_input_s: float = 0) -> Item:
+    """What one use of `model` costs (`params`: an image or video's)."""
+    paid_only = model.premium or (
+        isinstance(params, VideoParams) and params.resolution != plans.TRIAL_RESOLUTION
+    )
+    return Item(
+        kind=model.kind,
+        model=model.id,
+        credits=model.credits if params is None else model.price(params, video_input_s),
+        free=model.free,
+        paid_only=paid_only,
+    )
 
 
 class Spending:
-    def __init__(self, store: Store, limits: Limits, off: bool = False) -> None:
+    def __init__(
+        self, store: Store, limits: Limits, off: bool = False, billing: bool = False
+    ) -> None:
         self._store = store
         self._limits = limits
         self._off = off
+        self.billing = billing
         self._recent: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
+        # Checking a limit and recording the use happen together.
+        self._charging = threading.Lock()
 
     def _daily(self, kind: str) -> int:
         return {
@@ -47,20 +70,27 @@ class Spending:
                 503, ErrorCode.generation_off, "generation is turned off for now; try later"
             )
 
-    def charge(self, actor: str, collection_id: str, kind: str, amount: int = 1) -> None:
-        """Count `amount` calls of `kind` ("text", "image", "video") made by
-        `actor` in a collection, paid by its owner; or refuse (429) if that
-        would pass the owner's daily limit (unless the collection has none),
-        or the actor's own limit there."""
+    def charge(self, actor: str, collection_id: str, items: list[Item]) -> list[str]:
+        """Count calls (all of one kind) made by `actor` in a collection, and
+        with billing on, have its owner pay for them. Returns a charge ID per
+        item ("" with billing off), for refunds.
+
+        Refuses all of them: 429 if they would pass the owner's daily limit
+        or the actor's own limit there, 402 if the owner can't pay."""
         self.check_on()
-        if amount <= 0:
-            return
+        if not items:
+            return []
+        kind, amount = items[0].kind.value, len(items)
         if kind == "text":
             self._rate(actor, amount)
-        start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        payer, exempt = self._store.payer_of_collection(collection_id)
-        # A collection an admin set to no daily limit skips the owner's.
-        limit = 0 if exempt else self._daily(kind)
+        with self._charging:
+            return self._charge(actor, collection_id, items)
+
+    def _charge(self, actor: str, collection_id: str, items: list[Item]) -> list[str]:
+        kind, amount = items[0].kind.value, len(items)
+        start = day_start()
+        payer = self._store.owner_of_collection(collection_id)
+        limit = self._daily(kind)
         if limit:
             used = self._store.usage_since(payer, start).get(kind, 0)
             if used + amount > limit:
@@ -94,7 +124,24 @@ class Spending:
                         "scope": "editor",
                     },
                 )
-        self._store.record_usage(payer, actor, collection_id, kind, amount)
+        charges = self._store.take(payer, actor, items) if self.billing else [""] * len(items)
+        try:
+            self._store.record_usage(payer, actor, collection_id, kind, charges)
+        except BaseException:
+            self.refund(charges)
+            raise
+        return charges
+
+    def settle(self, charges: list[str]) -> None:
+        """A text call's result was delivered (see ``refund_unfinished``)."""
+        for charge in charges:
+            if charge:
+                self._store.settle_charge(charge)
+
+    def refund(self, charges: list[str]) -> None:
+        for charge in charges:
+            if charge:
+                self._store.refund_charge(charge)
 
     def _rate(self, person: str, amount: int) -> None:
         limit = self._limits.text_per_minute

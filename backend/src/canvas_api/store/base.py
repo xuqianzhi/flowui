@@ -75,6 +75,11 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def day_start() -> datetime:
+    """The start of today (UTC): daily limits and free uses count from here."""
+    return now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def _ts(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -147,8 +152,11 @@ class StoreBase:
         files: Files,
         signer: UrlSigner | None = None,
         *,
+        admin_emails: frozenset[str] = frozenset(),
         pool_size: int = 4,
     ) -> None:
+        # Lower-cased: who has the admin plan (store/billing.py).
+        self.admin_emails = admin_emails
         self.files = files
         self.signer = signer or UrlSigner("")
         self._lock = threading.RLock()

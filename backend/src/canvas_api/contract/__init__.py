@@ -5,6 +5,14 @@ repo root is generated from it, and the frontend's TypeScript types are
 generated from that file. Change models here, then run ``make contract``.
 """
 
+from .billing import (
+    BillingStatus,
+    CheckoutRequest,
+    CreditLine,
+    Link,
+    PlanInfo,
+    PriceList,
+)
 from .collections import (
     ASSET_NODE_STEP,
     ASSET_NODE_X,
@@ -72,14 +80,18 @@ from .generation import (
 from .graph import (
     Edge,
     EdgeCreate,
+    ImageDefaults,
     ImageParams,
     Node,
     NodeCreate,
+    NodeDefaults,
     NodeMove,
     NodeMoves,
     NodeParams,
     NodeUpdate,
+    TextDefaults,
     TextParams,
+    VideoDefaults,
     VideoParams,
     default_params,
     name_key,
@@ -87,8 +99,9 @@ from .graph import (
 )
 from .instructions import MAX_INSTRUCTION_CHARS
 from .materials import MAX_UPLOAD_BYTES, UPLOAD_MIME_TYPES, Material, MaterialPlace
+from .models import ModelInfo
 from .projects import Project, ProjectCreate, ProjectUpdate
-from .users import Me, UsageCounts, UsageLine
+from .users import AccountDelete, Me, UsageCounts, UsageLine
 from .views import ProjectGraph, ProjectSummary, RestoreRequest, RestoreResult
 from .workflow import (
     MAX_ITEMS,
@@ -110,6 +123,13 @@ from .workflow import (
 )
 
 __all__ = [
+    "AccountDelete",
+    "BillingStatus",
+    "CheckoutRequest",
+    "CreditLine",
+    "Link",
+    "PlanInfo",
+    "PriceList",
     "Me",
     "UsageCounts",
     "UsageLine",
@@ -181,7 +201,9 @@ __all__ = [
     "ErrorDetail",
     "ErrorResponse",
     "GenerateRequest",
+    "ImageDefaults",
     "ImageParams",
+    "ModelInfo",
     "Job",
     "JobId",
     "JobInput",
@@ -189,6 +211,7 @@ __all__ = [
     "MediaKind",
     "Node",
     "NodeCreate",
+    "NodeDefaults",
     "NodeId",
     "NodeParams",
     "NodeMove",
@@ -209,7 +232,9 @@ __all__ = [
     "RestoreRequest",
     "RestoreResult",
     "Size",
+    "TextDefaults",
     "TextParams",
+    "VideoDefaults",
     "VideoParams",
     "Viewport",
     "default_params",

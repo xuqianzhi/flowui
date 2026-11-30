@@ -72,7 +72,11 @@ text, never translated), a node `kind`, a `description`, a default `count`
 and a `carry`: `all` (every later step is given its results) or `none`
 (only the ones a prompt mentions).
 
-`runStep` runs a step with a `prompt` (optional) and a `count`. With the
+A node's `params.model` picks its model ("" is the default). A collection's
+`node_defaults` and `default_video_ratio` are what new nodes start with.
+
+`runStep` runs a step with a `prompt` (optional), a `count` and an optional
+`text_model` (AI edits take one too). With the
 instructions, what earlier steps carry and the nodes the prompt mentions
 (text quoted, images sent to the model), a text model writes exactly that
 many items (strict JSON schema, one retry): a text step's nodes' takes (each
@@ -92,6 +96,17 @@ more than a day ago is erased when the API starts.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | liveness |
+| GET | `/models` | the models you can pick, with their prices in credits |
+| GET | `/prices` | plans and top-ups; no sign-in |
+| GET | `/me` | who you are, today's use and limits |
+| DELETE | `/me` | delete the account (`{"confirm":"DELETE"}`, a recent sign-in) |
+| GET | `/billing` | balance, plan and free uses |
+| GET | `/billing/ledger` | changes to the balance, newest first |
+| POST | `/billing/checkout` | a Stripe page to subscribe or top up |
+| POST | `/billing/portal` | Stripe's page to change or cancel |
+| POST | `/billing/refill` | admins: add the admin plan's credits again |
+| POST | `/stripe/webhook` | Stripe's signed events |
+| POST | `/client-errors` | a browser error for the server log; no sign-in |
 | GET | `/demos/{slug}` | a published demo, as a project graph; no sign-in |
 | GET | `/demo-assets/{id}/content` | a demo's media (signed link) |
 | GET, POST | `/projects` | list / create |
@@ -116,19 +131,26 @@ more than a day ago is erased when the API starts.
 | POST | `/projects/{id}/workflow/steps/{key}/run` | run a step with a prompt and a count (returns the graph) |
 | POST | `/nodes/{id}/takes` | a hand-written text take |
 | GET | `/jobs/{id}` | job status |
-| POST | `/jobs/{id}/cancel` | cancel |
+| POST | `/jobs/{id}/cancel` | cancel while still waiting (409 `job_sent` once sent) |
 | GET | `/assets/{id}/content` | media bytes |
 | WS | `/projects/{id}/events` | `job.updated`, `output.created` |
 
 Every error is `{"error": {"code", "message", "context"}}`; see `ErrorCode`.
+Generating, running a step and AI edits answer 402 `insufficient_credits` when
+the collection's owner can't pay.
 
 ## Routing (what generate calls)
 
 | Node kind | References | Operation |
 |---|---|---|
-| text | text inlined, images as vision input | OpenAI `text_generate` |
-| image | no image refs | OpenAI `image_generate` |
-| image | 1–10 image refs | OpenAI `image_edit` |
-| video | 0–9 image refs, 0–3 video refs | Seedance `video_generate` |
+| text | text inlined, images as vision input | `text_generate` |
+| image | no image refs | `image_generate` |
+| image | 1–10 image refs | `image_edit` |
+| video | 0–9 image refs, 0–3 video refs | `video_generate` |
+
+The node's model (see `listModels`) decides who runs it (`openai`, `fal` or
+`seedance`), and may take fewer inputs (FLUX.2 Flash: 4 images; Veo 3.1: no
+video). Admins are also offered `seedance-2.0-beijing`; anyone else generating
+a node set to it gets `seedance-2.0`.
 
 Video references into text or image nodes fail with `unsupported_ref`.

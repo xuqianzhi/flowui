@@ -15,9 +15,12 @@ from typing import Any
 
 import httpx
 
+from ..billing import costs
+from ..catalog import image_quality
 from ..contract import ImageParams, MediaKind
 from ..domain.workflow import image_label
-from .base import GenerationRequest, GenerationResult, ProviderError, label_mentions, reason
+from .base import GenerationRequest, GenerationResult, ProviderError, label_mentions
+from .billing_safety import openai_post
 from .media import sniff_image
 
 # OpenAI's limit for GPT Image models on /images/edits.
@@ -32,12 +35,14 @@ class OpenAIImageGenerator:
         model: str,
         timeout_s: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        backoff_s: float = 2,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url
         self._model = model
         self._timeout = httpx.Timeout(timeout_s, connect=15)
         self._transport = transport
+        self._backoff_s = backoff_s
 
     async def run(self, request: GenerationRequest) -> GenerationResult:
         if not self._api_key:
@@ -50,10 +55,10 @@ class OpenAIImageGenerator:
         if len(images) > MAX_EDIT_IMAGES:
             raise ProviderError(f"OpenAI accepts at most {MAX_EDIT_IMAGES} reference images")
         fields: dict[str, Any] = {
-            "model": self._model,
+            "model": params.model or self._model,
             "n": 1,
             "size": params.size,
-            "quality": params.quality,
+            "quality": image_quality(params),
         }
         if images:
             fields["prompt"] = label_mentions(
@@ -71,7 +76,9 @@ class OpenAIImageGenerator:
             response = await self._post("/images/generations", json=fields)
 
         try:
-            b64 = response.json()["data"][0]["b64_json"]
+            answer = response.json()
+            costs.report_tokens(fields["model"], answer.get("usage"))
+            b64 = answer["data"][0]["b64_json"]
             data = base64.b64decode(b64)
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("OpenAI returned no image") from exc
@@ -82,29 +89,16 @@ class OpenAIImageGenerator:
         )
 
     async def _post(self, path: str, **kwargs: Any) -> httpx.Response:
-        try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, transport=self._transport
-            ) as client:
-                response = await client.post(
-                    f"{self._base_url}{path}",
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                    **kwargs,
-                )
-        except httpx.TimeoutException as exc:
-            raise ProviderError("OpenAI did not answer in time") from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"could not reach OpenAI: {reason(exc)}") from exc
-        if response.status_code >= 400:
-            raise ProviderError(f"OpenAI {response.status_code}: {_error_message(response)}")
-        return response
-
-
-def _error_message(response: httpx.Response) -> str:
-    try:
-        message = response.json()["error"]["message"]
-        if message:
-            return str(message)
-    except (ValueError, KeyError, TypeError):
-        pass
-    return response.text[:300] or response.reason_phrase
+        # Not paying twice (billing_safety.py): never resent once it may have
+        # arrived. No lookup, resume or cancel: OpenAI answers an image on this
+        # connection only, and documents none of those for this endpoint.
+        async with httpx.AsyncClient(
+            timeout=self._timeout, transport=self._transport
+        ) as client:
+            return await openai_post(
+                client,
+                f"{self._base_url}{path}",
+                self._api_key,
+                self._backoff_s,
+                **kwargs,
+            )

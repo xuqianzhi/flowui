@@ -27,6 +27,15 @@ export function setDemo(value: Demo | null) {
 
 export const inDemo = () => demo !== null;
 
+// Set by store/billing.ts: what to do after a request that may have changed
+// the balance, and when one is refused for lack of credits.
+export const billingHooks = {
+  spent: () => {},
+  outOfCredits: (_error: ErrorResponse["error"]) => {},
+};
+
+const SPENDS = /\/(generate|run|ai-edit|cancel)$/;
+
 async function answerInDemo(active: Demo, method: string, url: string, body: unknown) {
   const answer = await active.handle(method, new URL(url, location.origin), body);
   if (answer) return answer;
@@ -59,8 +68,15 @@ api.use({
     request.headers.set("X-Edit-Session", EDIT_SESSION);
     return request;
   },
-  async onResponse({ response }) {
+  async onResponse({ request, response }) {
     if (response.status === 401) signedOutByServer();
+    if (response.status === 402) {
+      const body = (await response.clone().json()) as ErrorResponse;
+      billingHooks.outOfCredits(body.error);
+    }
+    if (request.method === "POST" && SPENDS.test(new URL(request.url).pathname)) {
+      billingHooks.spent();
+    }
     if (response.status === 409) await noticeLock(response);
     return response;
   },

@@ -11,6 +11,8 @@ from fastapi import Depends, Request
 from fastapi.concurrency import run_in_threadpool
 
 from .auth import Authenticator, User
+from .billing import trial
+from .catalog import Catalog
 from .config import Settings
 from .contract import EDIT_SESSION_HEADER, ErrorCode, Role
 from .errors import ApiError
@@ -41,6 +43,10 @@ def _spending(request: Request) -> Spending:
     return request.app.state.spending
 
 
+def _catalog(request: Request) -> Catalog:
+    return request.app.state.catalog
+
+
 def _settings(request: Request) -> Settings:
     return request.app.state.settings
 
@@ -51,9 +57,20 @@ WorkerDep = Annotated[Worker, Depends(_worker)]
 FilesDep = Annotated[Files, Depends(_files)]
 SpendingDep = Annotated[Spending, Depends(_spending)]
 SettingsDep = Annotated[Settings, Depends(_settings)]
+CatalogDep = Annotated[Catalog, Depends(_catalog)]
 
 # A user's row is refreshed (last seen, email) at most this often.
 _SEEN_EVERY_S = 600
+
+
+def _arrived(request: Request, user: User) -> None:
+    """Record the sign-in, and give a newcomer their free trial."""
+    store: Store = request.app.state.store
+    settings: Settings = request.app.state.settings
+    store.ensure_user(user.id, user.email, user.phone)
+    who = trial.identities(user.email, user.phone)
+    if settings.billing and settings.trials_per_day and who:
+        store.claim_trial(user.id, who, settings.trials_per_day)
 
 
 async def _current_user(request: Request) -> User:
@@ -61,7 +78,7 @@ async def _current_user(request: Request) -> User:
     user = await run_in_threadpool(auth.user, request.headers.get("authorization"))
     seen: dict[str, float] = request.app.state.seen_users
     if time.monotonic() - seen.get(user.id, -_SEEN_EVERY_S) >= _SEEN_EVERY_S:
-        await run_in_threadpool(request.app.state.store.ensure_user, user.id, user.email)
+        await run_in_threadpool(_arrived, request, user)
         seen[user.id] = time.monotonic()
     return user
 

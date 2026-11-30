@@ -18,6 +18,9 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import iterate_in_threadpool, run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
+from ..auth import is_admin
+from ..billing import costs
+from ..catalog import Model
 from ..contract import (
     AiEdit,
     AiEditRequest,
@@ -39,7 +42,15 @@ from ..contract import (
     VideoParams,
     WorkflowStep,
 )
-from ..deps import SpendingDep, StoreDep, TextModelDep, UserDep, WorkerDep
+from ..deps import (
+    CatalogDep,
+    SettingsDep,
+    SpendingDep,
+    StoreDep,
+    TextModelDep,
+    UserDep,
+    WorkerDep,
+)
 from ..domain.workflow import (
     Instructions,
     Naming,
@@ -52,6 +63,7 @@ from ..domain.workflow import (
     edit_spec,
     image_label,
     keep_used,
+    mentioned,
     name_images,
     parse_edit,
     parse_run,
@@ -62,8 +74,9 @@ from ..domain.workflow import (
 )
 from ..errors import ApiError, responses
 from ..files import FileMissing
-from ..jobs.queue import queue_generation, ref_file
+from ..jobs.queue import plan_generation, ref_file, start_job
 from ..providers.base import ProviderError, RefFile
+from ..spending import item
 
 router = APIRouter(tags=["workflow"])
 log = logging.getLogger(__name__)
@@ -93,13 +106,17 @@ class _Run:
     prompt: str
     count: int
     media: bool
+    # The text model that writes the results or prompts.
+    model: str
+    # A video step's: the model its new nodes get, whose lengths they keep to.
+    video_model: Model | None = None
 
 
 @router.post(
     "/projects/{project_id}/workflow/steps/{step_key}/run",
     status_code=202,
     operation_id="runStep",
-    responses=responses(404, 409, 429, 503),
+    responses=responses(402, 404, 409, 429, 503),
 )
 async def run_step(
     project_id: ProjectId,
@@ -111,6 +128,7 @@ async def run_step(
     text_model: TextModelDep,
     spending: SpendingDep,
     user: UserDep,
+    catalog: CatalogDep,
 ) -> ProjectGraph:
     """Start running a step; returns the graph with the run ``running``.
 
@@ -125,10 +143,15 @@ async def run_step(
     and for a video its length in seconds). Image and video nodes are only
     filled in: ``generateStep`` then generates them.
     """
-    run = await run_in_threadpool(_plan_run, store, project_id, step_key, body)
-    spending.charge(user.id, run.collection_id, "text")
-    await run_in_threadpool(store.start_run, project_id, step_key, run.prompt, run.count)
-    task = asyncio.create_task(_finish_run(run, store, worker, text_model))
+    run = await run_in_threadpool(_plan_run, store, catalog, project_id, step_key, body)
+    cost = item(catalog.get(MediaKind.text, run.model))
+    charges = await run_in_threadpool(spending.charge, user.id, run.collection_id, [cost])
+    try:
+        await run_in_threadpool(store.start_run, project_id, step_key, run.prompt, run.count)
+    except BaseException:
+        spending.refund(charges)
+        raise
+    task = asyncio.create_task(_finish_run(run, store, worker, text_model, spending, charges))
     tasks: set[asyncio.Task] = request.app.state.tasks
     tasks.add(task)
     task.add_done_callback(tasks.discard)
@@ -281,7 +304,7 @@ def _zip_stream(store, entries: list[_ZipEntry]) -> Iterator[bytes]:
     yield pipe.take()
 
 
-def _plan_run(store, project_id: str, step_key: str, body: StepRunRequest) -> _Run:
+def _plan_run(store, catalog, project_id: str, step_key: str, body: StepRunRequest) -> _Run:
     project = store.get_project(project_id)
     step = _step_or_404(project, step_key)
     media = step.kind != MediaKind.text
@@ -294,7 +317,16 @@ def _plan_run(store, project_id: str, step_key: str, body: StepRunRequest) -> _R
         body.prompt.strip(),
         body.count,
         media,
+        catalog.get(MediaKind.text, body.text_model).id,
+        _video_model(store, catalog, project_id) if step.kind == MediaKind.video else None,
     )
+
+
+def _video_model(store, catalog, project_id: str) -> Model | None:
+    try:
+        return catalog.get(MediaKind.video, store.node_defaults(project_id).video.model)
+    except ApiError:  # no longer offered: generating says so
+        return None
 
 
 @dataclass(frozen=True)
@@ -310,17 +342,32 @@ class _Asked:
     mentioned: list[str]
 
 
-async def _finish_run(run: _Run, store, worker, text_model) -> None:
+async def _finish_run(
+    run: _Run, store, worker, text_model, spending, charges: list[str]
+) -> None:
     """The slow part of a run (the text model), then its new nodes. The
     database work runs in threads, off the event loop."""
 
     async def fail(message: str) -> None:
+        log.warning(
+            "step run failed: project=%s step=%s model=%s: %s",
+            run.project_id,
+            run.step.key,
+            run.model,
+            message,
+        )
+        await run_in_threadpool(spending.refund, charges)
         await run_in_threadpool(store.fail_run, run.project_id, run.step.key, message)
 
     try:
         asked = await run_in_threadpool(_ask_for_run, store, run)
-        items = await _write_items(text_model, run, asked)
-        cancelled = await run_in_threadpool(_save_run, store, run, items)
+        with costs.measure() as usage:
+            try:
+                items = await _write_items(text_model, run, asked)
+            finally:
+                await run_in_threadpool(_record_cost, store, charges, usage)
+        cancelled = await run_in_threadpool(_save_run, store, run, items, asked.mentioned)
+        await run_in_threadpool(spending.settle, charges)
         for job_id in cancelled:
             worker.abort(job_id)
     except ApiError as exc:
@@ -330,7 +377,18 @@ async def _finish_run(run: _Run, store, worker, text_model) -> None:
         await fail(f"internal error: {type(exc).__name__}")
 
 
-def _save_run(store, run: _Run, items: list[RunItem]):
+def _record_cost(store, charges: list[str], usage: costs.Usage) -> None:
+    """Our own bookkeeping: failing at it never fails the request."""
+    try:
+        for charge in charges:
+            store.record_cost(
+                usage.usd, usage.input_tokens, usage.output_tokens, charge_id=charge
+            )
+    except Exception:
+        log.exception("could not record a cost")
+
+
+def _save_run(store, run: _Run, items: list[RunItem], ids: list[str]):
     return store.replace_step_nodes(
         run.project_id,
         run.step.key,
@@ -339,21 +397,26 @@ def _save_run(store, run: _Run, items: list[RunItem]):
         run.count,
         names=[i.name for i in items],
         prompts=[i.prompt or "" for i in items],
-        params=[_params(run.step, i) for i in items],
+        params=[_params(run, i, ids) for i in items],
     )
 
 
-def _params(step: WorkflowStep, item: RunItem) -> VideoParams | None:
-    """A video node's settings: the defaults, with the length the model gave."""
-    if step.kind != MediaKind.video or item.seconds is None:
+def _params(run: _Run, item: RunItem, ids: list[str]) -> VideoParams | None:
+    """A video node's settings: the defaults, with the length the text model
+    gave, moved to one the video model makes."""
+    if run.step.kind != MediaKind.video or item.seconds is None:
         return None
-    return VideoParams(duration_s=item.seconds)
+    seconds = item.seconds
+    if run.video_model:
+        uses_inputs = bool(mentioned(item.text, {i: i for i in ids}))
+        seconds = run.video_model.fit_duration(seconds, uses_inputs)
+    return VideoParams(duration_s=seconds)
 
 
 @router.post(
     "/projects/{project_id}/workflow/steps/{step_key}/generate",
     operation_id="generateStep",
-    responses=responses(404, 409, 429, 503),
+    responses=responses(402, 404, 409, 429, 503),
 )
 def generate_step(
     project_id: ProjectId,
@@ -362,6 +425,7 @@ def generate_step(
     worker: WorkerDep,
     spending: SpendingDep,
     user: UserDep,
+    settings: SettingsDep,
 ) -> ProjectGraph:
     """Generate an image or video step's nodes from their filled-in prompts
     and settings (``runStep`` fills them in), skipping any already
@@ -379,12 +443,13 @@ def generate_step(
         raise ApiError(409, ErrorCode.workflow_blocked, "fill in the prompts first")
     if any(not n.prompt.strip() for n in nodes):
         raise ApiError(409, ErrorCode.workflow_blocked, "every node needs a prompt first")
-    _generate_nodes(store, worker, spending, project.collection_id, step, nodes, user.id)
+    admin = is_admin(settings, user.email)
+    _generate_nodes(store, worker, spending, project.collection_id, step, nodes, user.id, admin)
     return store.get_graph(project_id)
 
 
 def _generate_nodes(
-    store, worker, spending, collection_id: str, step, nodes, actor: str
+    store, worker, spending, collection_id: str, step, nodes, actor: str, admin: bool
 ) -> None:
     """Queue generation for a step's nodes not already generating (uploaded
     ones have nothing to generate), paid as one batch; 429 if it's over a
@@ -392,10 +457,19 @@ def _generate_nodes(
     todo = [n for n in nodes if n.source != NodeSource.upload and not store.active_job(n.id)]
     if not todo:
         return
+    # All planned, then all paid for, before any is queued.
+    planned = [plan_generation(store, worker, node, admin) for node in todo]
     spending.check_jobs(collection_id, len(todo))
-    spending.charge(actor, collection_id, step.kind.value, len(todo))
-    for node in todo:
-        queue_generation(store, worker, node, actor)
+    charges = spending.charge(actor, collection_id, [cost for _, cost in planned])
+    started = 0
+    try:
+        for node, (job_plan, _), charge in zip(todo, planned, charges, strict=True):
+            started += 1
+            start_job(store, worker, node, job_plan, charge)
+    except BaseException:
+        # The one that failed was given back by start_job; so are the rest.
+        spending.refund(charges[started:])
+        raise
 
 
 def _context(
@@ -481,6 +555,7 @@ async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
                     uses=run.media and bool(asked.mentioned),
                 ),
                 asked.images,
+                run.model,
             )
             items = parse_run(answer, run.count)
             texts = name_images([i.text for i in items], asked.pieces)
@@ -514,7 +589,7 @@ def create_text_take(node_id: NodeId, body: TakeCreate, store: StoreDep) -> Outp
 @router.post(
     "/nodes/{node_id}/ai-edit",
     operation_id="editWithAi",
-    responses=responses(404, 409, 429, 502, 503),
+    responses=responses(402, 404, 409, 429, 502, 503),
 )
 async def edit_with_ai(
     node_id: NodeId,
@@ -523,6 +598,8 @@ async def edit_with_ai(
     text_model: TextModelDep,
     spending: SpendingDep,
     user: UserDep,
+    catalog: CatalogDep,
+    request: Request,
 ) -> AiEdit:
     """Suggest an edit of one node's prompt, changed only as ``instruction``
     asks ("a dog, not a cat": "a cat surfing" becomes "a dog surfing").
@@ -535,11 +612,45 @@ async def edit_with_ai(
     would: the instructions, the step, what earlier steps settled on and
     the nodes the text mentions. 409 ``not_generatable`` for an uploaded
     node; 502 if the model fails."""
-    edit = await run_in_threadpool(_prepare_edit, store, spending, user.id, node_id, body)
+    # One at a time per node, so a second click can't pay for a second call.
+    editing: set[str] = request.app.state.editing
+    if node_id in editing:
+        raise ApiError(409, ErrorCode.job_in_progress, "this node is already being edited")
+    editing.add(node_id)
+    try:
+        return await _edit(store, text_model, spending, catalog, user.id, node_id, body)
+    finally:
+        editing.discard(node_id)
+
+
+async def _edit(
+    store, text_model, spending, catalog, actor: str, node_id: str, body: AiEditRequest
+) -> AiEdit:
+    edit = await run_in_threadpool(
+        _prepare_edit, store, spending, catalog, actor, node_id, body
+    )
+    with costs.measure() as usage:
+        try:
+            answer = await _ask_edit(text_model, edit)
+            await run_in_threadpool(spending.settle, edit.charges)
+            return answer
+        except BaseException as exc:
+            log.warning("AI edit failed: node=%s model=%s: %s", node_id, edit.model, exc)
+            # Not in a thread: a canceled request couldn't wait for one.
+            spending.refund(edit.charges)
+            raise
+        finally:
+            await run_in_threadpool(_record_cost, store, edit.charges, usage)
+
+
+async def _ask_edit(text_model, edit: _EditAsk) -> AiEdit:
     for _ in range(2):  # one retry: a malformed answer is rare, and cheap to ask again
         try:
             answer = await text_model.complete(
-                edit.system, [{"role": "user", "content": edit.user}], edit_spec(edit.video)
+                edit.system,
+                [{"role": "user", "content": edit.user}],
+                edit_spec(edit.video),
+                model=edit.model,
             )
             text, seconds = parse_edit(answer)
         except ProviderError as exc:
@@ -558,9 +669,13 @@ class _EditAsk:
     user: str
     target: EditTarget
     video: bool
+    model: str
+    charges: list[str]
 
 
-def _prepare_edit(store, spending, actor: str, node_id: str, body: AiEditRequest) -> _EditAsk:
+def _prepare_edit(
+    store, spending, catalog, actor: str, node_id: str, body: AiEditRequest
+) -> _EditAsk:
     node = store.get_node(node_id)
     if node.source == NodeSource.upload:
         raise ApiError(409, ErrorCode.not_generatable, "an uploaded node has no prompt to edit")
@@ -577,7 +692,7 @@ def _prepare_edit(store, spending, actor: str, node_id: str, body: AiEditRequest
         target, current = EditTarget.prompt, node.prompt
         what = W["what_prompt"].format(kind=node.kind.value)
     video = target == EditTarget.prompt and isinstance(node.params, VideoParams)
-    spending.charge(actor, project.collection_id, "text")
+    model = catalog.get(MediaKind.text, body.text_model)
     mentioned = [
         (n, o) for n, o in store.mentioned_nodes(project.id, current) if n.id != node.id
     ]
@@ -592,7 +707,8 @@ def _prepare_edit(store, spending, actor: str, node_id: str, body: AiEditRequest
         decisions,
         node.params.duration_s if video else None,
     )
-    return _EditAsk(system, user, target, video)
+    charges = spending.charge(actor, project.collection_id, [item(model)])
+    return _EditAsk(system, user, target, video, model.id, charges)
 
 
 # --- settings --------------------------------------------------------------------------

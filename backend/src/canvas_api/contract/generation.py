@@ -67,17 +67,18 @@ TERMINAL_JOB_STATUSES = frozenset({JobStatus.succeeded, JobStatus.failed, JobSta
 
 class Provider(StrEnum):
     openai = "openai"
-    seedance = "seedance"
+    seedance = "seedance"  # Seedance on Volcengine Ark
+    fal = "fal"
 
 
 class Operation(StrEnum):
     """Which provider call a job makes. Chosen by the backend from the node's
     kind and the kinds of its references; the client never picks it."""
 
-    text_generate = "text_generate"  # openai, text refs inlined, image refs as vision input
-    image_generate = "image_generate"  # openai, no image refs
-    image_edit = "image_edit"  # openai, one or more image refs
-    video_generate = "video_generate"  # seedance, with or without image/video refs
+    text_generate = "text_generate"  # text refs inlined, image refs as vision input
+    image_generate = "image_generate"  # no image refs
+    image_edit = "image_edit"  # one or more image refs
+    video_generate = "video_generate"  # with or without image/video refs
 
 
 class ResolvedRef(CompleteModel):

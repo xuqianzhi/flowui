@@ -9,56 +9,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy · FlowUI</title>
-    <style>
-      :root {
-        --bg: #f4f1fd;
-        --text: #16151c;
-        --muted: #6b6588;
-        --accent: #6d4aff;
-        --border: #dbd4f0;
-        color-scheme: light dark;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #110e1c;
-          --text: #f2f1f7;
-          --muted: #a09ab8;
-          --accent: #9b85ff;
-          --border: #383150;
-        }
-      }
-      body {
-        margin: 0;
-        padding: 32px 16px 64px;
-        background: var(--bg);
-        color: var(--text);
-        font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-      }
-      main {
-        max-width: 720px;
-        margin: 0 auto;
-        overflow-wrap: break-word;
-      }
-      h1 {
-        margin: 24px 0 4px;
-      }
-      h2 {
-        margin: 32px 0 8px;
-        font-size: 20px;
-      }
-      a {
-        color: var(--accent);
-      }
-      .muted {
-        color: var(--muted);
-      }
-    </style>
+    <link rel="stylesheet" href="/legal.css" />
   </head>
   <body>
     <main>
       <a href="/">FlowUI</a>
       <h1>Privacy Policy</h1>
-      <p class="muted">Effective November 29, 2026</p>
+      <p class="muted">Effective November 30, 2026</p>
 
       <p>
         FlowUI (<a href="https://flowui.studio">flowui.studio</a>) is a tool for making videos from
@@ -70,10 +27,18 @@
       <h2>What we collect</h2>
       <ul>
         <li>
-          <strong>Account details.</strong> You sign in with Google. Our sign-in service receives
-          your email address, name and profile photo from Google. The app itself keeps an account
-          ID, your email address, and when you first and last used it. We never see your Google
-          password.
+          <strong>Account details.</strong> You sign in with Google, with an email address and
+          password, or with a phone number. With Google, our sign-in service receives your email
+          address, name and profile photo; we never see your Google password. With email and
+          password, our sign-in service (Google's Firebase) stores the password for us; we don't
+          see it. With a phone number, it texts you a code and checks, with Google's reCAPTCHA,
+          that you aren't a program. The app itself keeps an account ID, your email address and
+          phone number if you gave them, and when you first and last used it.
+        </li>
+        <li>
+          <strong>Billing.</strong> Your plan and its status, your credits and what each one was
+          spent on, and the ID of your customer record at our payment processor. Card details go
+          to the payment processor, not to us.
         </li>
         <li>
           <strong>Your content.</strong> Collections, projects, instructions, prompts, text, the
@@ -89,6 +54,9 @@
         <li>
           <strong>Technical logs.</strong> Our hosting providers record requests, including IP
           address, browser type, the address requested and the time, to run and secure the service.
+          If the app crashes or fails in your browser, it sends us the error message, where in the
+          code it happened and which page you were on, never your prompts or files. Our logs also
+          note failed generations and payment events.
         </li>
       </ul>
       <p>
@@ -99,7 +67,8 @@
       <h2>How we use it</h2>
       <p>
         To sign you in, save and show your work, generate what you ask for, share collections with
-        the people you invite, apply limits, fix problems and keep the service secure. We don't sell
+        the people you invite, take payments, count credits, give each person one free trial, apply
+        limits, fix problems and keep the service secure. We don't sell
         your information, show ads, or use your content to train AI models of our own.
       </p>
 
@@ -110,13 +79,29 @@
       </p>
       <ul>
         <li>
-          <strong>OpenAI</strong> (United States), for text and images: your prompts and
+          <strong>OpenAI</strong> (United States), for text and some images: your prompts and
           instructions, and the images they refer to.
           <a href="https://openai.com/policies/privacy-policy/">OpenAI's privacy policy</a>.
         </li>
         <li>
+          <strong>fal</strong> (Features &amp; Labels, Inc., United States), for images and video:
+          your prompts, the images and videos they refer to, and a scrambled ID for the paying
+          account. fal runs models made by other companies, including ByteDance (Seedance,
+          Seedream), Alibaba (Wan), Google (Veo, Nano Banana) and Black Forest Labs (FLUX).
+          Seedance video is requested on fal's US-hosted service; requests to the other models
+          may be processed outside the United States.
+          <a href="https://fal.ai/legal/privacy-policy">fal's privacy policy</a>.
+        </li>
+        <li>
           <strong>Volcano Engine</strong>, a ByteDance company (servers in Beijing, China), for
-          video: your video prompts, and the images, videos and text they refer to.
+          video, only while we have not yet switched video to fal: your video prompts, and the
+          images, videos and text they refer to.
+        </li>
+        <li>
+          <strong>Stripe</strong> (United States), for payments and sales tax: your account ID,
+          email address, billing details, what you buy and your card or other payment details,
+          which you give to Stripe directly.
+          <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.
         </li>
         <li>
           <strong>Google</strong> (Firebase and Google Cloud), for sign-in, hosting, running the app
@@ -147,8 +132,9 @@
 
       <h2>Cookies and browser storage</h2>
       <p>
-        We use your browser's storage only to keep you signed in and remember your language and view
-        settings. We don't use advertising or analytics cookies.
+        We use your browser's storage only to keep you signed in and remember your language, view
+        and model settings. Signing in by phone uses Google's reCAPTCHA, and the payment pages are
+        Stripe's; both may set their own cookies. We don't use advertising or analytics cookies.
       </p>
 
       <h2>Keeping and deleting</h2>
@@ -159,8 +145,16 @@
           single item removes it from view at once and erases it later, normally after at least a day.
         </li>
         <li>
-          To delete your account and the data tied to it, email us. We will act within
-          30 days, unless the law requires us to keep something.
+          You can delete your account yourself, on its plan and credits page: your
+          subscription is canceled and your data and files are removed. Or email us, and we will
+          do it within 30 days. Either way we keep what the law requires.
+        </li>
+        <li>
+          To stop one person taking the free trial twice, we keep the email address or phone number
+          that had it, even after the account is deleted.
+        </li>
+        <li>
+          Records of payments and refunds are kept as long as tax and accounting law requires.
         </li>
         <li>Copies may remain for a limited time in logs, backups and with the providers above.</li>
       </ul>
@@ -182,8 +176,8 @@
 
       <h2>Children</h2>
       <p>
-        FlowUI isn't meant for children under 13, and we don't knowingly collect
-        their information.
+        FlowUI is for people 18 and over, and we don't knowingly collect information from anyone
+        younger.
       </p>
 
       <h2>Changes</h2>

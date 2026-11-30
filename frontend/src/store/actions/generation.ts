@@ -1,4 +1,5 @@
 // Generating a node, cancelling, its takes, and "Edit prompt with AI".
+import { useBilling } from "../billing";
 import { api, unwrap } from "../../api/client";
 import type { CanvasState, GetState, SetState } from "../types";
 import { message } from "../core";
@@ -105,7 +106,7 @@ export function generationActions(
       return unwrap(
         await api.POST("/api/nodes/{node_id}/ai-edit", {
           params: { path: { node_id: nodeId } },
-          body: { instruction },
+          body: { instruction, text_model: useBilling.getState().textModel },
         }),
       );
     } catch (error) {

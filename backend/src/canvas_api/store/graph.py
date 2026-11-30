@@ -11,12 +11,12 @@ from ..contract import (
     MediaKind,
     Node,
     NodeCreate,
+    NodeDefaults,
     NodeMove,
     NodeParams,
     NodeSource,
     NodeUpdate,
     Output,
-    VideoParams,
     default_params,
     name_key,
     normalize_name,
@@ -52,27 +52,34 @@ class GraphMixin:
             raise _not_found("node", node_id)
         return self._node(row)
 
-    def _new_params(
-        self, project_id: str, kind: MediaKind, *given: NodeParams | None
-    ) -> list[NodeParams]:
-        """Settings for new nodes, one per item of `given`: it, or the kind's
-        defaults. A video whose ratio wasn't given takes its collection's."""
-        params = [g or default_params(kind) for g in given]
-        unset = [
-            isinstance(p, VideoParams) and "ratio" not in p.model_fields_set for p in params
-        ]
-        if not any(unset):
-            return params
+    def node_defaults(self, project_id: str) -> NodeDefaults:
+        """What the project's collection starts new nodes with."""
         row = self._one(
-            "SELECT c.default_video_ratio FROM projects p "
+            "SELECT c.node_defaults FROM projects p "
             "JOIN collections c ON c.id = p.collection_id WHERE p.id = ?",
             project_id,
         )
-        ratio = {"ratio": row["default_video_ratio"]}
-        return [
-            p.model_copy(update=ratio) if take else p
-            for p, take in zip(params, unset, strict=True)
-        ]
+        return NodeDefaults.model_validate_json(row["node_defaults"])
+
+    def _new_params(
+        self, project_id: str, kind: MediaKind, *given: NodeParams | None
+    ) -> list[NodeParams]:
+        """Settings for new nodes, one per item of `given`: it, with whatever
+        it doesn't say taken from the collection's defaults."""
+        row = self._one(
+            "SELECT c.default_video_ratio, c.node_defaults FROM projects p "
+            "JOIN collections c ON c.id = p.collection_id WHERE p.id = ?",
+            project_id,
+        )
+        collection = NodeDefaults.model_validate_json(row["node_defaults"])
+        defaults = getattr(collection, kind.value).model_dump()
+        if kind == MediaKind.video:
+            defaults["ratio"] = row["default_video_ratio"]
+        result = []
+        for params in (g or default_params(kind) for g in given):
+            unset = {k: v for k, v in defaults.items() if k not in params.model_fields_set}
+            result.append(params.model_copy(update=unset))
+        return result
 
     def create_node(self, project_id: str, body: NodeCreate) -> Node:
         self.get_project(project_id)

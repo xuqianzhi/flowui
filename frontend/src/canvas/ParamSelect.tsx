@@ -9,15 +9,18 @@ export function ParamSelect<V extends string | number>({
   options,
   format = String,
   onChange,
+  className,
 }: {
   label: string;
   value: V;
   options: readonly V[];
   format?: (value: V) => string;
   onChange: (value: V) => void;
+  className?: string;
 }) {
   return (
     <select
+      className={className}
       aria-label={label}
       title={label}
       value={value}
@@ -36,22 +39,26 @@ export function ParamSelect<V extends string | number>({
   );
 }
 
-/** A video's length in seconds, 4 to 15. */
+/** A video's length in seconds: 4 to 15, or the lengths a model makes. */
 export function DurationSelect({
   value,
   onChange,
   label,
+  allowed,
 }: {
   value: number;
   onChange: (seconds: number) => void;
   label: string;
+  /** The model's lengths (null: any). */
+  allowed?: number[] | null;
 }) {
   const t = useT();
   return (
     <ParamSelect
       label={label}
       value={value}
-      options={VIDEO_SECONDS}
+      // The chosen length stays listed, so it shows what's wrong.
+      options={VIDEO_SECONDS.filter((n) => n === value || !allowed || allowed.includes(n))}
       format={(n) => t("seconds", { n })}
       onChange={onChange}
     />

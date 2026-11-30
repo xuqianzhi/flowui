@@ -2,15 +2,16 @@
 // calls the API) until the backend has said this account may use it.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, unwrap } from "../api/client";
-import { useAuth, USES_FIREBASE } from "../auth";
+import { refreshSignIn, resendVerification, useAuth, USES_FIREBASE } from "../auth";
 import { errorText, useT } from "../i18n";
 import { homeHref, showcaseHref, useAt } from "../router";
 import { Showcase } from "../showcase/Showcase";
+import { authMessage } from "./authMessage";
+import { EmailForm } from "./EmailForm";
 import { Landing } from "./Landing";
+import { LegalLinks } from "./LegalLinks";
+import { PhoneForm } from "./PhoneForm";
 import { SiteHeader } from "./SiteHeader";
-
-// Sign-up isn't built yet: the demo's sign-up buttons do nothing for now.
-const startTrial = () => {};
 
 export function SignInGate({ children }: { children: ReactNode }) {
   const t = useT();
@@ -18,7 +19,8 @@ export function SignInGate({ children }: { children: ReactNode }) {
   const setAllowed = useAuth((s) => s.setAllowed);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [signingIn, setSigningIn] = useState(false);
+  // Which of the two the sign-in page was opened for.
+  const [signingIn, setSigningIn] = useState<"in" | "up" | null>(null);
   const showcase = useAt(showcaseHref);
   const email = state.status === "signed_in" ? state.email : null;
   const allowed = state.status === "signed_in" ? state.allowed : null;
@@ -45,14 +47,26 @@ export function SignInGate({ children }: { children: ReactNode }) {
   if (state.status === "loading") return <Centered>{t("loading")}</Centered>;
   if (state.status === "signed_out") {
     if (signingIn) {
-      return <SignInPage error={state.error} onBack={() => setSigningIn(false)} />;
+      return (
+        <SignInPage
+          error={state.error}
+          creating={signingIn === "up"}
+          onBack={() => setSigningIn(null)}
+        />
+      );
     }
+    // To the sign-in page, ready to create an account.
+    const signUp = () => {
+      location.hash = homeHref;
+      setSigningIn("up");
+    };
     if (showcase) {
-      return <Showcase onExit={() => (location.hash = homeHref)} onSignUp={startTrial} />;
+      return <Showcase onExit={() => (location.hash = homeHref)} onSignUp={signUp} />;
     }
     return (
       <Landing
-        onEnter={() => setSigningIn(true)}
+        onEnter={() => setSigningIn("in")}
+        onSignUp={signUp}
         onShowcase={() => (location.hash = showcaseHref)}
       />
     );
@@ -85,11 +99,21 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
-function SignInPage({ error, onBack }: { error?: string; onBack: () => void }) {
+function SignInPage({
+  error,
+  creating: startCreating,
+  onBack,
+}: {
+  error?: string;
+  creating: boolean;
+  onBack: () => void;
+}) {
   const t = useT();
   const signIn = useAuth((s) => s.signIn);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(startCreating);
+  const [method, setMethod] = useState<"email" | "phone">("email");
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -103,15 +127,31 @@ function SignInPage({ error, onBack }: { error?: string; onBack: () => void }) {
       <SiteHeader home={homeHref} onHome={onBack} />
       <Centered>
         <h1 className="signin__brand">FlowUI</h1>
-        <p className="signin__help">{t("signin_help")}</p>
+        <p className="signin__help">{creating ? t("signup_help") : t("signin_help")}</p>
         {USES_FIREBASE ? (
-          <button
-            className="button button--primary signin__google"
-            disabled={busy}
-            onClick={() => void submit()}
-          >
-            {t("signin_google")}
-          </button>
+          <>
+            <button
+              className="button button--primary signin__google"
+              disabled={busy}
+              onClick={() => void submit()}
+            >
+              {creating ? t("signup_google") : t("signin_google")}
+            </button>
+            <div className="mode-switch" role="tablist" aria-label={t("signin_method")}>
+              {(["email", "phone"] as const).map((m) => (
+                <button
+                  key={m}
+                  role="tab"
+                  aria-selected={method === m}
+                  className={method === m ? "is-active" : ""}
+                  onClick={() => setMethod(m)}
+                >
+                  {m === "email" ? t("method_email") : t("method_phone")}
+                </button>
+              ))}
+            </div>
+            {method === "email" ? <EmailForm creating={creating} /> : <PhoneForm />}
+          </>
         ) : (
           <form className="signin__form" onSubmit={(e) => void submit(e)}>
             <input
@@ -124,7 +164,7 @@ function SignInPage({ error, onBack }: { error?: string; onBack: () => void }) {
               onChange={(e) => setEmail(e.target.value)}
             />
             <button className="button button--primary" disabled={busy || !email.includes("@")}>
-              {t("signin_dev")}
+              {creating ? t("signup_create") : t("signin_dev")}
             </button>
             <small className="signin__note">{t("signin_dev_note")}</small>
           </form>
@@ -134,18 +174,49 @@ function SignInPage({ error, onBack }: { error?: string; onBack: () => void }) {
             {error}
           </p>
         )}
+        {/* Google and a phone code make an account from either wording; this
+            words the page, and decides whether email and password do. */}
+        <button type="button" className="signin__link" onClick={() => setCreating(!creating)}>
+          {creating ? t("have_account") : t("no_account")}
+        </button>
+        <LegalLinks intro={t("legal_signup")} />
       </Centered>
     </div>
   );
 }
 
+// The server refuses an account until its email is verified.
 function NoAccess({ email }: { email: string }) {
   const t = useT();
   const signOut = useAuth((s) => s.signOut);
+  const [note, setNote] = useState("");
+  const resend = async () => {
+    try {
+      await resendVerification();
+      setNote(t("verify_sent"));
+    } catch (e) {
+      setNote(authMessage(e));
+    }
+  };
   return (
     <Centered>
       <h1 className="signin__brand">{t("noaccess_title")}</h1>
       <p className="signin__help">{t("noaccess_help", { email })}</p>
+      {USES_FIREBASE && (
+        <>
+          <button className="button button--primary" onClick={() => void refreshSignIn()}>
+            {t("verify_done")}
+          </button>
+          <button className="signin__link" onClick={() => void resend()}>
+            {t("verify_resend")}
+          </button>
+          {note && (
+            <p className="signin__note" role="status">
+              {note}
+            </p>
+          )}
+        </>
+      )}
       <button className="button" onClick={() => void signOut()}>
         {t("sign_out")}
       </button>

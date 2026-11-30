@@ -5,7 +5,9 @@ import "./styles.css";
 import { App } from "./App";
 import { startAuth } from "./auth";
 import { reportWindowPlacement } from "./devWindow";
+import { reportErrors } from "./reportErrors";
 
+reportErrors();
 startAuth();
 reportWindowPlacement();
 

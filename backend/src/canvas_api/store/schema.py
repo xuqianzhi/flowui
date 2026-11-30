@@ -388,6 +388,92 @@ CREATE TABLE demo_assets (
 );
 CREATE INDEX demo_assets_demo ON demo_assets(demo_slug);
 """,
+    # 17: billing (credits, subscriptions, free use) and phone sign-up.
+    """
+ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+CREATE TABLE billing_customers (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    stripe_customer_id TEXT NOT NULL UNIQUE,
+    -- Set by a payment dispute, for a person to look at.
+    flagged BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE subscriptions (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    stripe_subscription_id TEXT NOT NULL UNIQUE,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL,
+    period_end TEXT,
+    cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE credit_grants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    remaining INTEGER NOT NULL,
+    expires_at TEXT NOT NULL,
+    -- What granted it (a Stripe invoice or session): never granted twice.
+    ref TEXT UNIQUE,
+    payment_ref TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX credit_grants_user ON credit_grants(user_id, expires_at);
+-- One generation or text call that was paid for, with credits or free use.
+CREATE TABLE charges (
+    id TEXT PRIMARY KEY,
+    payer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL,
+    model TEXT NOT NULL,
+    credits INTEGER NOT NULL,
+    free BOOLEAN NOT NULL,
+    refunded BOOLEAN NOT NULL DEFAULT FALSE,
+    job_id TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX charges_job ON charges(job_id);
+CREATE INDEX charges_payer ON charges(payer_id, created_at);
+CREATE TABLE credit_ledger (
+    seq BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    delta INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    grant_id TEXT,
+    charge_id TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX credit_ledger_user ON credit_ledger(user_id, seq);
+CREATE TABLE stripe_events (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
+-- Who has had the free trial; kept if the account is deleted.
+CREATE TABLE trial_claims (
+    identity TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+""",
+    # 18: what each use cost at the provider (see billing/costs.py).
+    """
+ALTER TABLE charges ADD COLUMN cost_usd DOUBLE PRECISION;
+ALTER TABLE charges ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE charges ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0;
+""",
+    # 19: the settings a collection's new nodes start with ('{}': the app's).
+    """
+ALTER TABLE collections ADD COLUMN node_defaults TEXT NOT NULL DEFAULT '{}';
+""",
+    # 20: which charge a counted use is, so a refund uncounts it.
+    """
+ALTER TABLE usage ADD COLUMN charge_id TEXT;
+CREATE INDEX usage_charge ON usage(charge_id);
+""",
+    # 21: a refund looks its charge's ledger lines up.
+    """
+CREATE INDEX credit_ledger_charge ON credit_ledger(charge_id);
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data
@@ -413,4 +499,11 @@ TABLES = [
     "project_locks",
     "demos",
     "demo_assets",
+    "billing_customers",
+    "subscriptions",
+    "credit_grants",
+    "charges",
+    "credit_ledger",
+    "stripe_events",
+    "trial_claims",
 ]

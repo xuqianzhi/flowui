@@ -10,7 +10,6 @@ from canvas_api.app import create_app
 from canvas_api.auth import is_admin
 from canvas_api.config import Limits
 from canvas_api.contract import Operation
-from canvas_api.routes import collections, me
 
 from .conftest import ALICE, BOB, PNG, auth, open_store, signed_in, wait_for_job
 from .helpers import run_step
@@ -20,7 +19,6 @@ from .test_api import (
     generate,
     new_node,
     new_project,
-    patch_collection,
 )
 
 
@@ -38,12 +36,10 @@ def test_me(client):
     assert me["daily_limits"] == {"text": 200, "image": 50, "video": 10}
 
 
-def test_only_allowlisted_emails_get_in(settings, fake_image):
-    allowlisted = replace(settings, allowed_emails=frozenset({ALICE}))
-    with signed_in(create_app(allowlisted, {Operation.image_generate: fake_image})) as client:
-        assert client.get("/api/me").status_code == 200
-        response = client.get("/api/me", headers=auth(BOB))
-        assert (response.status_code, error_code(response)) == (403, "forbidden")
+def test_anyone_may_sign_in_and_the_list_only_names_admins(settings, fake_image):
+    listed = replace(settings, allowed_emails=frozenset({ALICE}))
+    with signed_in(create_app(listed, {Operation.image_generate: fake_image})) as client:
+        assert client.get("/api/me", headers=auth(BOB)).status_code == 200
 
 
 def test_people_only_see_and_touch_collections_theyre_in(client):
@@ -159,37 +155,8 @@ def test_a_run_cut_off_by_a_restart_is_failed(settings, fake_image):
         assert run["status"] == "failed" and "restart" in run["error"]
 
 
-def test_an_admin_can_lift_a_collections_daily_limits(limited):
-    assert limited.get("/api/me").json()["admin"] is True
-    collection = default_collection(limited)
-    assert limited.get(f"/api/collections/{collection}").json()["no_daily_limit"] is False
-    project = new_project(limited, "P", collection)
-    nodes = [new_node(limited, project)["id"] for _ in range(3)]
-    assert generate(limited, nodes[0]).status_code == 202
-    assert generate(limited, nodes[1]).status_code == 202
-    assert generate(limited, nodes[2]).status_code == 429  # 2 a day
-
-    patch_collection(limited, collection, no_daily_limit=True)
-    assert generate(limited, nodes[2]).status_code == 202
-    assert limited.get("/api/me").json()["used_today"]["image"] == 3  # still counted
-    patch_collection(limited, collection, no_daily_limit=False)
-    again = new_node(limited, project)["id"]
-    assert generate(limited, again).status_code == 429  # limited again
-
-
-def test_only_admins_change_the_daily_limit(client, monkeypatch):
-    monkeypatch.setattr(collections, "is_admin", lambda settings, email: False)
-    monkeypatch.setattr(me, "is_admin", lambda settings, email: False)
-    assert client.get("/api/me").json()["admin"] is False
-    collection = default_collection(client)
-    refused = patch_collection(client, collection, no_daily_limit=True)
-    assert (refused.status_code, error_code(refused)) == (403, "forbidden")
-    # Their other settings are theirs to change.
-    assert patch_collection(client, collection, name="Mine").status_code == 200
-
-
 def test_who_is_an_admin(settings):
     listed = replace(settings, dev_auth=False, allowed_emails=frozenset({"a@example.com"}))
     assert is_admin(listed, "A@example.com")
     assert not is_admin(listed, "b@example.com")
-    assert is_admin(replace(listed, dev_auth=True), "b@example.com")  # local work
+    assert not is_admin(replace(listed, dev_auth=True), "b@example.com")  # local too

@@ -1,6 +1,7 @@
 // The workflow: which step is open, and running a step.
 import { api, unwrap } from "../../api/client";
 import { t } from "../../i18n";
+import { useBilling } from "../billing";
 import type { CanvasState, GetState, SetState } from "../types";
 import { message, runsOf } from "../core";
 import type { Core } from "../core";
@@ -28,7 +29,7 @@ export function workflowActions(
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/run", {
           params: { path: { project_id: project.id, step_key: key } },
-          body: { prompt, count },
+          body: { prompt, count, text_model: useBilling.getState().textModel },
         }),
       );
       if (get().project?.id !== project.id) return null;

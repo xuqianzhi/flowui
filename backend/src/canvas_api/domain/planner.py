@@ -1,13 +1,15 @@
 """Turn a node and its references into a job: which provider call, with what.
 
-This is the routing table from contract/README.md. It only plans; the
-worker runs the plan.
+This is the routing table from contract/README.md, and picks the model (a
+non-admin gets the public one in place of an admin-only one). It only plans;
+the worker runs the plan.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..catalog import Catalog
 from ..contract import (
     MAX_IMAGE_REFS,
     MAX_VIDEO_REFS,
@@ -43,7 +45,7 @@ def _article(kind: MediaKind) -> str:
     return "an" if kind == MediaKind.image else "a"
 
 
-def _route(kind: MediaKind, image_refs: int, video_refs: int) -> tuple[Provider, Operation]:
+def _route(kind: MediaKind, image_refs: int, video_refs: int) -> Operation:
     if video_refs > MAX_VIDEO_REFS[kind]:
         if MAX_VIDEO_REFS[kind] == 0:
             raise ApiError(
@@ -64,11 +66,10 @@ def _route(kind: MediaKind, image_refs: int, video_refs: int) -> tuple[Provider,
             f"a {kind.value} node takes at most {MAX_IMAGE_REFS[kind]} image references",
         )
     if kind == MediaKind.text:
-        return Provider.openai, Operation.text_generate
+        return Operation.text_generate
     if kind == MediaKind.image:
-        op = Operation.image_edit if image_refs else Operation.image_generate
-        return Provider.openai, op
-    return Provider.seedance, Operation.video_generate
+        return Operation.image_edit if image_refs else Operation.image_generate
+    return Operation.video_generate
 
 
 def _resolve_prompt(prompt: str, refs: list[Reference]) -> str:
@@ -86,6 +87,8 @@ def _resolve_prompt(prompt: str, refs: list[Reference]) -> str:
 def plan(
     node: Node,
     refs: list[Reference],
+    catalog: Catalog | None = None,
+    admin: bool = False,
 ) -> Plan:
     """Validate a generate request and decide what to run.
 
@@ -107,18 +110,26 @@ def plan(
 
     image_refs = sum(r.output.kind == MediaKind.image for r in refs)
     video_refs = sum(r.output.kind == MediaKind.video for r in refs)
-    provider, operation = _route(node.kind, image_refs, video_refs)
+    operation = _route(node.kind, image_refs, video_refs)
+    catalog = catalog or Catalog()
+    model = catalog.get(node.kind, node.params.model)
+    if model.public_id and not admin:
+        # An admin set it on the node: anyone else sees, and gets, this one.
+        model = catalog.get(node.kind, model.public_id)
+    # The job records the model it ran, even for a node naming none.
+    params = node.params.model_copy(update={"model": model.id})
+    catalog.check(model, params, image_refs, video_refs)
 
     prompt = _resolve_prompt(node.prompt, refs)
     if not prompt:
         raise ApiError(422, ErrorCode.validation_error, "the prompt is empty")
 
     return Plan(
-        provider=provider,
+        provider=catalog.provider(model),
         operation=operation,
         job_input=JobInput(
             prompt=prompt,
-            params=node.params,
+            params=params,
             refs=[
                 ResolvedRef(node_id=r.node.id, output_id=r.output.id, kind=r.output.kind)
                 for r in refs

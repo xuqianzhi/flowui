@@ -1,63 +1,118 @@
-// A node's generation settings (size and quality; ratio, length, resolution
-// and sound), compact, in the bottom row of its prompt card.
+// Generation settings (model; size and quality; ratio, length, resolution
+// and sound), compact: a node's, in the bottom row of its prompt card, and a
+// collection's defaults for new nodes.
 import type { ImageParams, NodeParams, VideoParams } from "../api/types";
 import { DurationSelect, ParamSelect } from "../canvas/ParamSelect";
 import { useT } from "../i18n";
+import { fitVideo, modelOf, useBilling } from "../store/billing";
 import { useCanvas } from "../store/canvas";
+import { Cost, ModelSelect } from "./ModelSelect";
 
 const IMAGE_SIZES: ImageParams["size"][] = ["auto", "1024x1024", "1536x1024", "1024x1536"];
 const IMAGE_QUALITIES: ImageParams["quality"][] = ["auto", "low", "medium", "high"];
-export const VIDEO_RATIOS: VideoParams["ratio"][] = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+const VIDEO_RATIOS: VideoParams["ratio"][] = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const VIDEO_RESOLUTIONS: VideoParams["resolution"][] = ["480p", "720p", "1080p"];
 
 export function NodeSettings({ nodeId, params }: { nodeId: string; params: NodeParams }) {
   const t = useT();
   const setParams = useCanvas((s) => s.setParams);
-  if (params.kind === "text") return <span className="gen-node__hint">{t("text_output")}</span>;
+  return (
+    <>
+      {params.kind === "text" && <span className="gen-node__hint">{t("text_output")}</span>}
+      <ParamFields params={params} onChange={(next) => setParams(nodeId, next)} />
+    </>
+  );
+}
+
+export function ParamFields({
+  params,
+  onChange,
+  cost = true,
+}: {
+  params: NodeParams;
+  onChange: (params: NodeParams) => void;
+  /** Show what one generation would cost. */
+  cost?: boolean;
+}) {
+  const t = useT();
+  const models = useBilling((s) => s.models);
+  const model = modelOf(models, params.kind, params.model);
+  const picker = (
+    <>
+      <ModelSelect
+        kind={params.kind}
+        value={params.model}
+        onChange={(id) => {
+          const next = { ...params, model: id };
+          // A video model's own limits come with it.
+          onChange(
+            next.kind === "video" ? fitVideo(next, modelOf(models, "video", id)) : next,
+          );
+        }}
+      />
+      {cost && <Cost kind={params.kind} value={params.model} params={params} />}
+    </>
+  );
+  if (params.kind === "text") return picker;
   if (params.kind === "image") {
+    // Quality levels are the OpenAI models'; the others have one.
+    const qualities = !model || Object.keys(model.credits_by_quality).length > 0;
     return (
       <>
+        {picker}
         <ParamSelect
           label={t("size")}
           value={params.size}
           options={IMAGE_SIZES}
           format={(v) => (v === "auto" ? t("size_auto") : v)}
-          onChange={(size) => setParams(nodeId, { ...params, size })}
+          onChange={(size) => onChange({ ...params, size })}
         />
-        <ParamSelect
-          label={t("quality")}
-          value={params.quality}
-          options={IMAGE_QUALITIES}
-          format={(v) => (v === "auto" ? t("quality_auto") : t(`quality_${v}`))}
-          onChange={(quality) => setParams(nodeId, { ...params, quality })}
-        />
+        {qualities && (
+          <ParamSelect
+            label={t("quality")}
+            value={params.quality}
+            options={IMAGE_QUALITIES}
+            format={(v) => (v === "auto" ? t("quality_auto") : t(`quality_${v}`))}
+            onChange={(quality) => onChange({ ...params, quality })}
+          />
+        )}
       </>
     );
   }
+  // A setting the model can't make stays listed while chosen, so it shows
+  // what's wrong (the server says so too).
+  const offered = <V extends string>(all: V[], allowed: string[] | null, chosen: V) =>
+    all.filter((v) => v === chosen || !allowed || allowed.includes(v));
   return (
     <>
+      {picker}
       <ParamSelect
         label={t("ratio")}
         value={params.ratio}
-        options={VIDEO_RATIOS}
-        onChange={(ratio) => setParams(nodeId, { ...params, ratio })}
+        options={offered(VIDEO_RATIOS, model?.ratios ?? null, params.ratio)}
+        onChange={(ratio) => onChange({ ...params, ratio })}
       />
       <DurationSelect
         label={t("duration")}
+        allowed={model?.durations}
         value={params.duration_s}
-        onChange={(duration_s) => setParams(nodeId, { ...params, duration_s })}
+        onChange={(duration_s) => onChange({ ...params, duration_s })}
       />
       <ParamSelect
         label={t("resolution")}
         value={params.resolution}
-        options={VIDEO_RESOLUTIONS}
-        onChange={(resolution) => setParams(nodeId, { ...params, resolution })}
+        options={offered(
+          VIDEO_RESOLUTIONS,
+          model ? Object.keys(model.credits_by_second) : null,
+          params.resolution,
+        )}
+        onChange={(resolution) => onChange({ ...params, resolution })}
       />
       <label className="toggle" title={t("audio_title")}>
         <input
           type="checkbox"
           checked={params.generate_audio}
-          onChange={(e) => setParams(nodeId, { ...params, generate_audio: e.target.checked })}
+          onChange={(e) => onChange({ ...params, generate_audio: e.target.checked })}
         />
         {t("audio")}
       </label>

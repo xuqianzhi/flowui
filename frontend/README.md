@@ -21,14 +21,28 @@ Or by hand: `cd backend && docker compose up -d api`, then
 
 ## Using it
 
-- **Signed out:** visitors get a landing page. "Start free trial", "See how
-  it works" and "Explore the example" open a guided demo that plays back a
-  published project in the browser (nothing is generated or paid for);
-  "Sign in" is for people with access. These pages are English only.
+- **Signed out:** visitors get a landing page. "See how it works" and
+  "Explore the example" open a guided demo that plays back a published project
+  in the browser (nothing is generated or paid for). "Start free trial" and
+  the demo's sign-up buttons open sign-up (Google, email and password, or
+  phone; locally, typing an email).
+  The landing page lists the prices. These pages are English only.
+- **Deleting an account** is at the bottom of `#/billing` (`DeleteAccount.tsx`).
+- **Admins** (`CANVAS_ALLOWED_EMAILS`, local work included) have the
+  Creator plan free: 4,000 credits each calendar month (UTC, expiring at its
+  end) and a button on `#/billing` that adds 4,000 more.
+- **Shared collections:** its owner pays, so editors see prices without their
+  own free uses, and running short tells them to ask the owner.
+- **Billing** (also linked from **Account**): your credits are in the header and lead to
+  `#/billing` (plan, top-ups, history, Stripe's billing page, adding an email
+  or phone). Nodes and the text-model picker show each use's price, and a
+  refused generation offers credits.
 - **Signed in:** the app opens at your collections. "FlowUI" at the top left
-  goes back to the landing page (`#/home`), where "Go to dashboard" returns.
-- **Privacy policy:** `/privacy`, a plain page in `public/privacy.html`.
-- **Language:** **English / 中文** under **Settings**, at the bottom of the home page's left menu.
+  goes back to the landing page (`#/home`), where "Dashboard" returns.
+- **Browser errors** are sent to the server log (`src/reportErrors.ts`).
+- **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
+  linked from the landing page, the sign-in page and the account page.
+- **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
   It switches the whole UI, and the wording of every prompt the backend
   writes for the models (step instructions, headings,
   how reference images are named). Your own text is sent as written. The
@@ -60,16 +74,17 @@ Or by hand: `cd backend && docker compose up -d api`, then
       **Active** and every project runs on it. **Make active** switches all
       projects (steps the new one lacks are hidden, not deleted);
       **Copy from another collection…** brings one in.
-    - **Settings** (`/settings`): the **default video ratio** (9:16 unless
-      changed) that new video nodes in the collection start with, however
-      they're made. Nodes already made keep theirs.
+    - **Settings** (`/settings`): what new nodes in the collection start
+      with, however they're made: the **model** for text, image and video
+      nodes, image size and quality, and video ratio (9:16 unless changed),
+      length, resolution and sound. A workflow run's own video lengths win.
+      Nodes already made keep their settings.
     - **Share** (`/share`): the people (owner and editors, with what each
       generated today), inviting an editor by email with daily limits
       (blank: no limit; the owner pays), pending invites, removing an
       editor, or leaving.
-  - **Settings** (`#/settings`): language, account, today's usage by
-    collection and person, and (admins) which collections have no daily
-    limit.
+  - **Account** (`#/settings`): language, sign out, and today's usage by
+    collection and person.
 - **Two views**, switched by **Basic | Canvas** in a project's header
   (remembered in this browser). Both show the same project:
   - **Basic** (the default): one page per workflow step, with the step's
@@ -131,15 +146,18 @@ Or by hand: `cd backend && docker compose up -d api`, then
   the new node uses it; from an input (left), the new node feeds it.
 - **Connect existing nodes:** drag from one node's right handle to another's
   left handle. Loops are refused.
-- **Generate:** type a prompt, press **Generate** at the bottom of the node
-  (or ⌘↵). Every node is the same size; images and videos keep their shape
+- **Generate:** type a prompt, pick a model (its price shows beside it) and
+  press **Generate** at the bottom of the node (or ⌘↵). An image or video
+  waits 3 seconds before it is sent: until then **Cancel** refunds it, and a
+  step has **Cancel N** for all its waiting ones. Every node is the same size; images and videos keep their shape
   inside the preview.
 - **Inputs** show over the preview as ID thumbnails, in the order the
   prompt first mentions them, which is the order they are sent to the model
-  (the backend turns each ID in the prompt into "image 1" for OpenAI, or 图片1 / 视频1
-  for Seedance).
-- **Video settings:** ratio, duration (4-15s), resolution, audio. Videos
-  take a few minutes; the node shows a running timer.
+  (the backend turns each ID in the prompt into the name the model expects).
+- **Video settings:** model, ratio, length (4-15s), resolution (480p by
+  default) and audio, limited to what the model makes (changing the model
+  adjusts them). Seedance 2.0 Beijing (admins only) is 480p. Videos take a few
+  minutes; the node shows a running timer.
 - **Hand and Select tools** (H / V, or the buttons bottom left): with the
   hand, dragging empty canvas moves the view; with select, dragging draws a
   selection box (what it touches), and holding Space moves the view.
@@ -148,7 +166,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
   the corner moves the view.
 - **Delete:** the trash icon in a node's header or in its row of the menu's
   list of nodes (both views), or Backspace on the canvas. Connections
-  touching a deleted node go with it, and running jobs are cancelled.
+  touching a deleted node go with it, and so do its jobs: one already sent
+  to the model is still charged.
 - **Undo / redo:** ⌘Z / ⌘⇧Z (Ctrl+Z / Ctrl+Y), or the arrows in the header.
   Covers adding (also from materials), deleting (takes included),
   connecting, moving, renaming, kind and settings changes, and prompt edits
@@ -202,29 +221,33 @@ project in it runs on the active one. The default has five steps:
 ```
 src/
   api/        schema.d.ts (generated), types.ts, client.ts (typed fetch)
-  auth.ts     sign-in (Firebase Google sign-in; dev sign-in on `npm run dev`)
+  auth.ts     sign-in (Firebase: Google, email, phone; dev sign-in on `npm run dev`)
   i18n.ts     English/Chinese strings, the language setting, useT()
-  router.ts   hash routes: #/ (collections), #/settings, #/c/<id>[/<section>],
-              #/project/<id>
+  router.ts   hash routes: #/ (collections), #/settings, #/billing,
+              #/c/<id>[/<section>], #/project/<id>
   projectView.ts  which view a project is shown in
   showcase/   the guided demo for signed-out visitors: Showcase.tsx, Guide.tsx
               (its tour, written for the product-ad demo), demoServer.ts (a
               pretend API in the browser that plays back a published demo,
               GET /api/demos/{slug}; publishing: see DEPLOY.md)
   landing/    the signed-out landing page's animated parts: HeroDemo.tsx,
-              Compare.tsx, Steps.tsx (with MiniWorkflow.tsx); their example media is in
+              Compare.tsx, Pricing.tsx, Steps.tsx (with MiniWorkflow.tsx); their example media is in
               assets/landing/, small copies made by hand from the app's results
   pages/      HomePage.tsx (collections and projects), CollectionAssets.tsx,
               CollectionInstruction.tsx, WorkflowDesigner.tsx, Share.tsx,
-              Settings.tsx, SignIn.tsx (sign-in page and the gate in front
-              of the app), Landing.tsx
-  store/      the open project's state and every API call:
+              CollectionSettings.tsx, Settings.tsx, DeleteAccount.tsx,
+              LegalLinks.tsx, authMessage.ts, SignIn.tsx (sign-in page and the gate in front
+              of the app; EmailForm.tsx, PhoneForm.tsx), Landing.tsx,
+              Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx
+  reportErrors.ts  sends browser errors to the server log
+  store/      billing.ts (models, balance, who pays); and the open project's
+              state and every API call:
               canvas.ts (useCanvas: composes the parts), types.ts (the state's
               shape), core.ts (shared helpers: saving, polling, history),
               actions/ (project, graph, media, generation, workflow, ai)
   node/       a node, shared by both views: NodeParts.tsx (which parts a
               node shows, and when), NodePreview.tsx (its output), TextResult.tsx (typed straight into), NodeBody.tsx
-              (prompt card), NodeSettings.tsx, Takes.tsx (versions),
+              (prompt card), ModelSelect.tsx (and its price), NodeSettings.tsx, Takes.tsx (versions),
               UploadInfo.tsx, MediaThumb.tsx
   project/    Instruction.tsx (the collection instruction and "Describe this
               video", shown by the menu and by step 0)
@@ -235,11 +258,13 @@ src/
   basic/      the basic view (the default): BasicView.tsx, one page per
               workflow step with its nodes as cards; StepResults.tsx, each
               step's results under the workflow bar
-  workflow/   status.ts (step states, from runs and nodes, and step 0), keepOpen.ts ("keep
-              this page open" while generating), StepRun.tsx (running a step,
-              shared by both views), WorkflowBar.tsx, StepPanel.tsx,
+  workflow/   status.ts (step states, from runs and nodes, and step 0),
+              StepRun.tsx (running a step, shared by both views),
+              WorkflowBar.tsx, StepPanel.tsx,
               ManualForm.tsx (Provide my own), confirm.ts
   styles.css  light/dark tokens
+public/              served as they are: terms.html, refunds.html,
+                     privacy.html (with legal.css)
 bin/flowui           the launcher
 ```
 

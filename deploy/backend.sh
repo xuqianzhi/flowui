@@ -2,9 +2,9 @@
 # Build and deploy the API to Cloud Run, from backend/ (Cloud Build builds
 # the Dockerfile; backend/.gcloudignore keeps .env out of the upload).
 #
-# One instance at most (the job worker lives inside it), none when idle;
-# CPU stays on while an instance is up, so jobs keep running between
-# requests ("instance-based billing").
+# One instance at most (the job worker lives inside it); MIN_INSTANCES=1 keeps
+# it up when nobody is on, so jobs finish. CPU stays on while an instance is
+# up, so jobs keep running between requests ("instance-based billing").
 . "$(dirname "$0")/common.sh"
 
 # Settings are separated by "|" (emails contain "@" and lists contain ",").
@@ -16,16 +16,32 @@ ENV_VARS+="|CANVAS_LIMIT_TEXT_PER_DAY=${LIMIT_TEXT_PER_DAY:-200}"
 ENV_VARS+="|CANVAS_LIMIT_IMAGES_PER_DAY=${LIMIT_IMAGES_PER_DAY:-50}"
 ENV_VARS+="|CANVAS_LIMIT_VIDEOS_PER_DAY=${LIMIT_VIDEOS_PER_DAY:-10}"
 ENV_VARS+="|CANVAS_GENERATION_OFF=${GENERATION_OFF:-0}"
+ENV_VARS+="|CANVAS_TRIALS_PER_DAY=${TRIALS_PER_DAY:-50}"
+ENV_VARS+="|CANVAS_WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-4}"
+ENV_VARS+="|CANVAS_STRIPE_TAX=${STRIPE_TAX:-1}|CANVAS_APP_URL=${APP_URL:-https://flowui.studio}"
+
+SECRETS="OPENAI_API_KEY=openai-api-key:latest,ARK_API_KEY=ark-api-key:latest"
+SECRETS+=",DATABASE_URL=database-url:latest,CANVAS_URL_SECRET=canvas-url-secret:latest"
+SECRETS+=",FAL_KEY=fal-api-key:latest"
+# Payments, once the live Stripe secrets have been pushed. Until then people
+# have their trial and granted credits, and can't buy more.
+has_secret() { gcloud secrets describe "$1" --project "$PROJECT" >/dev/null 2>&1; }
+if has_secret stripe-secret-key && has_secret stripe-webhook-secret; then
+  SECRETS+=",STRIPE_SECRET_KEY=stripe-secret-key:latest"
+  SECRETS+=",STRIPE_WEBHOOK_SECRET=stripe-webhook-secret:latest"
+else
+  echo "Note: no live Stripe secrets yet: nobody can buy credits."
+fi
 
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT" --region "$REGION" \
   --source "$ROOT/backend" \
   --service-account "$SA" \
   --allow-unauthenticated \
-  --min-instances 0 --max-instances 1 \
+  --min-instances "${MIN_INSTANCES:-0}" --max-instances 1 \
   --no-cpu-throttling --cpu 1 --memory 1Gi \
   --concurrency 80 --timeout 300 \
-  --set-secrets "OPENAI_API_KEY=openai-api-key:latest,ARK_API_KEY=ark-api-key:latest,DATABASE_URL=database-url:latest,CANVAS_URL_SECRET=canvas-url-secret:latest" \
+  --set-secrets "$SECRETS" \
   --set-env-vars "$ENV_VARS" \
   --quiet
 

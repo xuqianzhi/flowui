@@ -49,8 +49,14 @@ class JobsMixin:
         return [r["id"] for r in rows]
 
     def create_job(
-        self, node: Node, provider: Provider, operation: Operation, job_input: JobInput
+        self,
+        node: Node,
+        provider: Provider,
+        operation: Operation,
+        job_input: JobInput,
+        charge: str = "",
     ) -> Job:
+        """Record a queued job, and with it what paid for it (`charge`)."""
         job_id = new_id("job")
         with self._tx() as db:
             # Checked inside the transaction so two quick clicks can't both queue.
@@ -78,7 +84,18 @@ class JobsMixin:
                     _ts(now()),
                 ),
             )
+            if charge:
+                db.execute("UPDATE charges SET job_id = ? WHERE id = ?", (job_id, charge))
         return self.get_job(job_id)
+
+    def task_claimed(self, task_id: str, other_than: str) -> bool:
+        """Whether another job holds this provider request."""
+        row = self._one(
+            "SELECT 1 AS x FROM jobs WHERE provider_task_id = ? AND id <> ?",
+            task_id,
+            other_than,
+        )
+        return row is not None
 
     def transition_job(
         self,

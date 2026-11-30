@@ -180,7 +180,12 @@ class ProjectsMixin:
                     (project_id,),
                 )
             ]
+            unsent = self._release_unsent(
+                db, "SELECT j.id FROM jobs j WHERE j.project_id = ?", (project_id,)
+            )
             db.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        for charge in unsent:
+            self.refund_charge(charge)
         return files, active
 
     def get_graph(self, project_id: str) -> ProjectGraph:
