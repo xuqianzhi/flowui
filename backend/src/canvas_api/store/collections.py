@@ -117,8 +117,11 @@ class CollectionsMixin:
         with self._tx() as db:
             # Counted with the insert, so two requests can't both pass.
             self._check_room(
-                db, "SELECT COUNT(*) AS n FROM collections WHERE owner_id = ?", user_id,
-                most, "collection",
+                db,
+                "SELECT COUNT(*) AS n FROM collections WHERE owner_id = ?",
+                user_id,
+                most,
+                "collection",
             )
             db.execute(
                 "INSERT INTO collections (id, owner_id, name, instruction, active_workflow_id, "

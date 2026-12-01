@@ -65,9 +65,7 @@ def queue_generation(
     """Generate `node` for `actor`, charged once it is known to be valid."""
     collection_id = store.collection_of(node.project_id)
     owner_plan = spending.plan_of(collection_id)
-    planned, cost = plan_generation(
-        store, worker, node, admin, spending.models_of(owner_plan)
-    )
+    planned, cost = plan_generation(store, worker, node, admin, spending.models_of(owner_plan))
     spending.check_jobs(collection_id, 1)
     (charge,) = spending.charge(actor, collection_id, [cost], owner_plan)
     return start_job(store, worker, node, planned, charge)
