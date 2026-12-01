@@ -1,17 +1,37 @@
 // A generated node's prompt card (part of node/NodeParts, so the same in every
 // view): what went wrong, the inputs it uses, its prompt, its settings, and
 // its actions (Edit with AI, Generate or Cancel).
+import type { ModelInfo, NodeParams, PlanRules } from "../api/types";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AiEditBox, AiEditButton } from "../canvas/AiEdit";
 import { inputKeys, labelInputs } from "../canvas/inputs";
 import { MentionPrompt, useUnlinkedMentions } from "../canvas/MentionPrompt";
 import { useT } from "../i18n";
-import { modelOf, useBilling } from "../store/billing";
+import {
+  allowsModel,
+  allowsResolution,
+  modelOf,
+  useBilling,
+  useRules,
+} from "../store/billing";
 import { useCanvas } from "../store/canvas";
 import { MediaThumb } from "./MediaThumb";
 import { useChosenOutput, useNodeGenerating } from "./NodePreview";
 import { NodeSettings } from "./NodeSettings";
+
+/** What the payer's plan lacks of these settings ("": nothing). */
+function planLacks(
+  rules: PlanRules | null,
+  model: ModelInfo | undefined,
+  params: NodeParams,
+): string {
+  if (model && !allowsModel(rules, model.id)) return model.label;
+  if (params.kind === "video" && !allowsResolution(rules, params.resolution)) {
+    return params.resolution;
+  }
+  return "";
+}
 
 export function NodeBody({ nodeId }: { nodeId: string }) {
   const t = useT();
@@ -34,15 +54,20 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   // "Edit prompt with AI" open under the card.
   const [aiEditing, setAiEditing] = useState(false);
   const models = useBilling((s) => s.models);
+  const rules = useRules();
+  const ownerPays = useBilling((s) => s.ownerPays);
   if (!node) return null;
   const inputs = labelInputs(inputKeyList);
   // What the chosen model can't take, said before Generate is pressed.
   const params = node.params;
-  const model = modelOf(models, params.kind, params.model);
+  const model = modelOf(models, params.kind, params.model, rules);
   const images = inputs.filter((i) => i.kind === "image").length;
   const videos = inputs.filter((i) => i.kind === "video").length;
   let limit = "";
-  if (model && params.kind !== "text") {
+  const locked = planLacks(rules, model, params);
+  if (locked) {
+    limit = t(ownerPays ? "limit_plan_owner" : "limit_plan", { what: locked });
+  } else if (model && params.kind !== "text") {
     const name = model.label;
     if (images > model.max_images) {
       limit = t("limit_images", { model: name, n: model.max_images });

@@ -1,4 +1,4 @@
-"""Credits, free daily use, the trial and Stripe, with a fake Stripe."""
+"""Credits, plans and their limits, free daily use and Stripe, with a fake Stripe."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
 
 from canvas_api import grant_credits
 from canvas_api.app import create_app
-from canvas_api.billing import trial
+from canvas_api.billing import identity
 from canvas_api.billing.stripe import form, verify_event
 from canvas_api.contract import MediaKind, Operation
 from canvas_api.errors import ApiError
@@ -113,11 +113,11 @@ def test_a_generation_costs_credits_and_a_failed_one_neither_costs_nor_counts(
     project = new_project(paid)
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "succeeded"
-    assert balance(paid) == 95
+    assert balance(paid) == 98
     fake_image.fail_with = "no"
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "failed"
-    assert balance(paid) == 95
+    assert balance(paid) == 98
     assert paid.get("/api/me").json()["used_today"]["image"] == 1
     reasons = [line["reason"] for line in paid.get("/api/billing/ledger").json()]
     assert reasons == ["refund", "charge", "charge", "admin"]
@@ -137,21 +137,13 @@ def test_a_text_run_is_charged_and_refunded_when_it_fails(paid, billing_settings
     assert balance(paid) == 9
 
 
-def test_trial_credits_make_480p_only_and_are_spent_first(paid, billing_settings):
-    give(billing_settings, 500, "trial")
+def test_free_credits_are_spent_first(paid, billing_settings):
+    give(billing_settings, 100, "free")
+    give(billing_settings, 100, "topup")
     project = new_project(paid)
-    refused = generate(paid, video_node(paid, project, "720p"))
-    assert refused.status_code == 402
-    assert refused.json()["error"]["context"]["trial_only"] == "true"
-    assert generate(paid, video_node(paid, project, "480p", "veo-3.1")).status_code == 422
-    assert generate(paid, video_node(paid, project, "480p", "seedance-2.5")).status_code == 402
-    # With bought credits too, the trial's go first, and 720p uses the others.
-    give(billing_settings, 1000)
-    assert generate(paid, video_node(paid, project, "480p")).status_code == 202
-    assert paid.get("/api/billing").json()["trial_balance"] == 460
-    assert generate(paid, video_node(paid, project, "720p")).status_code == 202
+    assert generate(paid, video_node(paid, project)).status_code == 202  # 4 s x 6
     status = paid.get("/api/billing").json()
-    assert (status["balance"], status["trial_balance"]) == (1380, 460)
+    assert (status["balance"], status["free_balance"]) == (176, 76)
 
 
 def test_a_subscriber_gets_free_use_of_the_cheapest_models(
@@ -165,7 +157,7 @@ def test_a_subscriber_gets_free_use_of_the_cheapest_models(
     other = image_node(paid, project, "gpt-image-2.6-flare")
     wait_for_job(paid, generate(paid, other).json()["id"])
     status = paid.get("/api/billing").json()
-    assert status["balance"] == 88  # only the other model cost credits
+    assert status["balance"] == 95  # only the other model cost credits: 5, less 12%
     assert (status["free_images_used"], status["free_images_limit"]) == (1, 15)
     # A failed free generation gives the free use back.
     fake_image.fail_with = "no"
@@ -258,24 +250,46 @@ def test_form_encoding_and_old_signatures():
         verify_event(b"{}", f"t={stamp},v1={signature}", "s")
 
 
-# --- the trial and sign-up -------------------------------------------------------------
+# --- the free plan and sign-up ----------------------------------------------------
 
 
-def test_one_trial_per_person_up_to_the_daily_cap(data_dir, database_url):
-    settings = make_settings(data_dir, database_url, billing=True, trials_per_day=2)
+def test_free_credits_once_per_person_up_to_the_daily_cap(data_dir, database_url):
+    settings = make_settings(data_dir, database_url, billing=True, new_free_per_day=2)
     with signed_in(create_app(settings), "ann.lee@gmail.com") as client:
-        assert balance(client) == 500
-        # The same mailbox written another way gets no second trial.
+        assert balance(client) == balance(client) == 300
+        assert client.get("/api/billing").json()["rules"]["id"] == "free"
+        # The same mailbox written another way gets nothing more.
         again = {"Authorization": "Bearer dev:annlee+x@gmail.com"}
         assert client.get("/api/billing", headers=again).json()["balance"] == 0
         second = {"Authorization": "Bearer dev:bo@example.com"}
-        assert client.get("/api/billing", headers=second).json()["balance"] == 500
+        assert client.get("/api/billing", headers=second).json()["balance"] == 300
         third = {"Authorization": "Bearer dev:cy@example.com"}
-        assert client.get("/api/billing", headers=third).json()["balance"] == 0
+        capped = client.get("/api/billing", headers=third).json()
+        assert (capped["balance"], capped["free_monthly"]) == (0, False)
+        assert client.get("/api/billing").json()["free_monthly"] is True
+
+
+def test_free_credits_come_again_the_next_month(data_dir, database_url):
+    settings = make_settings(data_dir, database_url, billing=True, new_free_per_day=1)
+    with signed_in(create_app(settings)) as client:
+        assert balance(client) == 300
+        store = client.app.state.store
+        me = store.user_by_email(ALICE)
+        # Until the 1st of next month.
+        [grant] = store._all("SELECT expires_at FROM credit_grants WHERE user_id = ?", me)
+        assert grant["expires_at"][8:10] == "01"
+        assert now() < datetime.fromisoformat(grant["expires_at"]) <= now() + timedelta(31)
+        # As if last month's: recorded then, and expired since.
+        with store._tx() as db:
+            db.execute("UPDATE free_months SET month = '2000-01'")
+            db.execute("UPDATE credit_grants SET ref = 'old', expires_at = '2000-02-01'")
+        store.new_free_per_day = 0  # known people don't count against the cap
+        assert balance(client) == 300
+        assert store.balance(me) == (300, 300)
 
 
 @pytest.mark.parametrize(
-    ("email", "phone", "identity"),
+    ("email", "phone", "expected"),
     [
         ("A.B+news@GoogleMail.com", "", "email:ab@gmail.com"),
         ("a.b+x@example.com", "", "email:a.b@example.com"),
@@ -284,8 +298,8 @@ def test_one_trial_per_person_up_to_the_daily_cap(data_dir, database_url):
         ("", "", None),
     ],
 )
-def test_trial_identity(email, phone, identity):
-    assert trial.identities(email, phone) == ([identity] if identity else [])
+def test_identity(email, phone, expected):
+    assert identity.identities(email, phone) == ([expected] if expected else [])
 
 
 def test_live_keys_stay_off_laptops(data_dir, database_url, monkeypatch):
@@ -344,7 +358,7 @@ def test_what_was_delivered_is_not_given_back_at_the_next_start(
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "succeeded"
     assert refund_unfinished(billing_settings) == 0
-    assert balance(paid) == 94
+    assert balance(paid) == 97
 
 
 def test_a_charge_cut_off_by_a_restart_is_given_back_at_the_next_start(paid, billing_settings):
@@ -384,7 +398,7 @@ def test_failing_to_record_our_cost_fails_nothing(paid, billing_settings, monkey
     assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "succeeded"
-    assert balance(paid) == 94
+    assert balance(paid) == 97
 
 
 def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
@@ -409,7 +423,7 @@ def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
     first = made[0][0].id  # the node whose job was made
     if active := store.active_job(first):
         wait_for_job(paid, active.id)
-    assert balance(paid) == before - 5  # only the one that ran
+    assert balance(paid) == before - 2  # only the one that ran
 
 
 def test_a_refund_after_the_credits_expired_can_still_be_spent(paid, billing_settings):
@@ -536,7 +550,7 @@ def test_a_fal_image_goes_from_submit_to_a_saved_file(billing_settings, fake_vid
         assert done["status"] == "succeeded", done["error"]
         [output] = client.get(f"/api/nodes/{node['id']}/outputs").json()
         assert client.get(output["asset"]["url"]).content == PNG
-        assert balance(client) == 95
+        assert balance(client) == 98
 
 
 def test_an_image_waits_before_it_is_sent_and_can_be_canceled_meanwhile(
@@ -556,7 +570,7 @@ def test_an_image_waits_before_it_is_sent_and_can_be_canceled_meanwhile(
         assert client.post(f"/api/jobs/{canceled['id']}/cancel").status_code == 200
         assert wait_for_job(client, kept["id"])["status"] == "succeeded"
         assert len(fake_image.requests) == 1
-        assert balance(client) == 95
+        assert balance(client) == 98
 
 
 def test_a_second_checkout_cant_make_a_second_subscription(paid, stripe):
@@ -611,20 +625,21 @@ def test_deleting_a_project_refunds_what_was_never_sent(
         give(billing_settings, 100)
         project = new_project(client)
         assert generate(client, image_node(client, project)).status_code == 202
-        assert balance(client) == 95
+        assert balance(client) == 98
         assert client.delete(f"/api/projects/{project}").status_code == 204
         assert balance(client) == 100
 
 
-def test_neither_an_email_nor_a_phone_gets_a_second_trial(paid):
+def test_neither_an_email_nor_a_phone_gets_a_second_allowance(paid):
     store = paid.app.state.store
-    for user, email in (("u_a", "a@x.test"), ("u_b", "b@x.test")):
-        store.ensure_user(user, email, "")
-    email, phone = "email:a@x.test", "phone:+15550000001"
-    assert store.claim_trial("u_a", [email], 50)
-    assert not store.claim_trial("u_a", [email, phone], 50)  # added later
-    assert not store.claim_trial("u_b", [phone], 50)
-    assert store.balance("u_a")[0] == 500 and store.balance("u_b")[0] == 0
+    store.new_free_per_day = 50
+    store.ensure_user("u_a", "a@x.test", "")
+    store.grant_free_month("u_a")
+    store.ensure_user("u_a", "a@x.test", "+15550000001")  # added later
+    store.grant_free_month("u_a")
+    store.ensure_user("u_b", "b@x.test", "+15550000001")
+    store.grant_free_month("u_b")
+    assert store.balance("u_a")[0] == 300 and store.balance("u_b")[0] == 0
 
 
 def test_a_refused_batch_says_what_there_really_is(paid):

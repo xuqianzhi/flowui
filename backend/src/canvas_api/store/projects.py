@@ -78,9 +78,16 @@ class ProjectsMixin:
             raise _not_found("project", project_id)
         return self._project(row)
 
-    def create_project(self, collection_id: str, body: ProjectCreate) -> Project:
+    def create_project(
+        self,
+        collection_id: str,
+        body: ProjectCreate,
+        most: int | None = None,
+        by_owner: bool = True,
+    ) -> Project:
         """Create a project in a collection; every collection asset becomes an
-        uploaded node in it.
+        uploaded node in it. 403 ``plan_limit`` if the collection's owner
+        already has `most`, in all their collections.
 
         The nodes go down the left side of the canvas, oldest asset first,
         each named after its asset and holding its own copy of the file.
@@ -90,10 +97,19 @@ class ProjectsMixin:
         try:
             with self._tx() as db:
                 collection = db.execute(
-                    "SELECT 1 FROM collections WHERE id = ?", (collection_id,)
+                    "SELECT owner_id FROM collections WHERE id = ?", (collection_id,)
                 ).fetchone()
                 if collection is None:
                     raise _not_found("collection", collection_id)
+                self._check_room(
+                    db,
+                    "SELECT COUNT(*) AS n FROM projects p "
+                    "JOIN collections c ON c.id = p.collection_id WHERE c.owner_id = ?",
+                    collection["owner_id"],
+                    most,
+                    "project",
+                    by_owner,
+                )
                 description = body.description or ""
                 db.execute(
                     "INSERT INTO projects (id, collection_id, name, viewport, created_at,"

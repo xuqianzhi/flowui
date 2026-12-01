@@ -1,6 +1,7 @@
 """The models people can pick: what each takes, who runs it, and what it
-costs in credits (one credit is about a cent). Prices follow the providers'
-list prices at about twice cost; change them here.
+costs in credits, before the payer's plan discount (billing/plans.py). A video
+is about 1.2 credits for each cent of the provider's list price; images and
+text vary more. Change them here.
 """
 
 from __future__ import annotations
@@ -42,8 +43,6 @@ class Model:
     # Video only: allowed ratios and lengths (None: any the app offers).
     ratios: tuple[str, ...] | None = None
     durations: tuple[int, ...] | None = None
-    # Not offered while someone only has trial credits.
-    premium: bool = False
     # Offered to admins only; for anyone else it means `public_id`.
     public_id: str = ""
 
@@ -70,22 +69,22 @@ def image_quality(params: ImageParams) -> str:
     return "medium" if params.quality == "auto" else params.quality
 
 
-_GPT_IMAGE = {"low": 8, "medium": 12, "high": 15}
+_GPT_IMAGE = {"low": 8, "medium": 5, "high": 15}
 
 # In the order the picker shows them: the cheapest of each kind first.
 MODELS: tuple[Model, ...] = (
     Model("gpt-6-luna", MediaKind.text, "GPT-6 Luna", Provider.openai, free=True, credits=1),
-    Model("gpt-6.1-terra", MediaKind.text, "GPT-6.1 Terra", Provider.openai, credits=4),
+    Model("gpt-6.1-terra", MediaKind.text, "GPT-6.1 Terra", Provider.openai, credits=1),
     Model(
         "flux-2-flash",
         MediaKind.image,
         "FLUX.2 Flash",
         Provider.fal,
         free=True,
-        credits=5,
+        credits=2,
         max_images=4,
     ),
-    Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.fal, credits=8),
+    Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.fal, credits=5),
     Model(
         "gpt-image-2.6-sunburst",
         MediaKind.image,
@@ -100,13 +99,13 @@ MODELS: tuple[Model, ...] = (
         Provider.openai,
         by_quality=_GPT_IMAGE,
     ),
-    Model("nano-banana-pro", MediaKind.image, "Nano Banana Pro", Provider.fal, credits=30),
+    Model("nano-banana-pro", MediaKind.image, "Nano Banana Pro", Provider.fal, credits=18),
     Model(
         "wan-3.0",
         MediaKind.video,
         "Wan 3.0",
         Provider.fal,
-        by_resolution={"480p": 10, "720p": 20, "1080p": 40},
+        by_resolution={"480p": 6, "720p": 12, "1080p": 25},
         max_images=9,
         max_videos=3,
         ratios=("16:9", "4:3", "1:1", "3:4", "9:16"),
@@ -116,7 +115,7 @@ MODELS: tuple[Model, ...] = (
         MediaKind.video,
         "Seedance 2.0",
         Provider.fal,
-        by_resolution={"480p": 30, "720p": 60, "1080p": 150},
+        by_resolution={"480p": 17, "720p": 37, "1080p": 92},
         max_images=9,
         max_videos=3,
     ),
@@ -136,21 +135,19 @@ MODELS: tuple[Model, ...] = (
         MediaKind.video,
         "Seedance 2.5",
         Provider.fal,
-        by_resolution={"480p": 45, "720p": 95, "1080p": 235},
+        by_resolution={"480p": 27, "720p": 58, "1080p": 143},
         max_images=9,
         max_videos=3,
-        premium=True,
     ),
     Model(
         "veo-3.1",
         MediaKind.video,
         "Veo 3.1",
         Provider.fal,
-        by_resolution={"720p": 80, "1080p": 80},
+        by_resolution={"720p": 49, "1080p": 49},
         max_images=9,
         ratios=("16:9", "9:16"),
         durations=(4, 6, 8),
-        premium=True,
     ),
 )
 
@@ -176,26 +173,35 @@ class Catalog:
             if not fal:
                 self._providers["seedance-2.0"] = Provider.seedance
 
+    def label(self, model_id: str) -> str:
+        model = _BY_ID.get(model_id)
+        return model.label if model else model_id
+
     def models(self) -> list[Model]:
         return [m for m in MODELS if m.id in self._providers]
 
-    def default(self, kind: MediaKind) -> Model:
-        """The model of a node that names none."""
+    def default(self, kind: MediaKind, allowed: frozenset[str] | None = None) -> Model:
+        """The model of a node that names none: the usual one, or for a plan
+        without it (`allowed`: its models), the first of those that fits."""
         preferred = {
             MediaKind.text: ("gpt-6-luna",),
             MediaKind.image: ("flux-2-flash", "gpt-image-2.6-sunburst"),
             MediaKind.video: ("seedance-2.0",),
         }[kind]
-        for model_id in preferred:
-            if model_id in self._providers:
-                return _BY_ID[model_id]
-        # No key for any: name the first, so the provider says which is missing.
-        return _BY_ID[preferred[-1]]
+        usual = [m for m in preferred if m in self._providers]
+        # No key for any: name the last, so the provider says which is missing.
+        model = _BY_ID[usual[0] if usual else preferred[-1]]
+        if allowed is None or model.id in allowed:
+            return model
+        # None of the plan's is offered: the usual one, which it then refuses.
+        return next((m for m in self.models() if m.kind == kind and m.id in allowed), model)
 
-    def get(self, kind: MediaKind, model_id: str) -> Model:
-        """The named model of this kind ("": the default), or 422."""
+    def get(
+        self, kind: MediaKind, model_id: str, allowed: frozenset[str] | None = None
+    ) -> Model:
+        """The named model of this kind ("": ``default``), or 422."""
         if not model_id:
-            return self.default(kind)
+            return self.default(kind, allowed)
         model = _BY_ID.get(model_id)
         if model is None or model.kind != kind or model_id not in self._providers:
             raise ApiError(
@@ -205,6 +211,21 @@ class Catalog:
                 {"model": model_id},
             )
         return model
+
+    def allowed(self, models: frozenset[str] | None) -> frozenset[str] | None:
+        """A plan's model IDs, with the admin-only ones that stand for them."""
+        if models is None:
+            return None
+        return models | {m.id for m in MODELS if m.public_id in models}
+
+    def names(self, models: frozenset[str] | None) -> dict[str, list[str]] | None:
+        """The offered models among `models`, by kind, as people know them."""
+        if models is None:
+            return None
+        return {
+            kind.value: [m.label for m in self.models() if m.kind == kind and m.id in models]
+            for kind in MediaKind
+        }
 
     def provider(self, model: Model) -> Provider:
         return self._providers.get(model.id, model.provider)

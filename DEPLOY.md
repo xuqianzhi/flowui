@@ -21,7 +21,7 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 `firebase` with the account that owns the project.
 
 1. **Settings.** Copy the template and fill in the admins. **Anyone can sign up
-   and sign in** to a deployed app, and gets the free trial:
+   and sign in** to a deployed app, on the free plan:
 
    ```bash
    cp deploy/deploy.env.example deploy/deploy.env
@@ -116,13 +116,13 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 ## fal and payments
 
 **Every deploy is open to sign-up and charges credits.** Anyone can create an
-account, and each trial can cost you up to about $3 (at most `TRIALS_PER_DAY` a
-day). Publish the terms and privacy changes (step 5) and set the daily limits
-before deploying. Admins (`ALLOWED_EMAILS`) have the Creator plan free: 4,000
-credits each month, and a button on their billing page for 4,000 more. Each account gets the 500-credit trial at its
-next visit (480p video, standard models) and no more until you grant some or
-payments are on. To give any other account credits, with `DATABASE_URL` set to
-the live database: `python -m canvas_api.grant_credits <email> <credits>`.
+account on the free plan, and each such account can cost you up to about $3.75
+every month (at most `NEW_FREE_PER_DAY` new ones a day). Publish the terms and
+privacy changes (step 5) and set the daily limits before deploying. Admins
+(`ALLOWED_EMAILS`) have the Creator plan free: 4,000 credits each month, and a
+button on their billing page for 4,000 more. To give any other account credits,
+with `DATABASE_URL` set to the live database:
+`python -m canvas_api.grant_credits <email> <credits>`.
 
 Do these in order.
 
@@ -148,10 +148,19 @@ Do these in order.
 
    In the Stripe dashboard, set up Stripe Tax (or `CANVAS_STRIPE_TAX=0`
    locally) and the **customer portal**: allow plan changes between the three
-   plans, prorated and invoiced at once for upgrades, at period end for
-   downgrades and cancellations.
+   paid plans, prorated and invoiced at once for upgrades, at period end for
+   downgrades and cancellations. List each plan's current price only: remove a
+   replaced one, such as Studio's old $129.
+   A plan whose price changes gets a new lookup key in `billing/plans.py`, and
+   its old key stays listed there: subscribers on the old price are known by
+   it, and keep paying it until you move them.
 3. **Try it** with Stripe's test cards and test clocks: subscribe, renew, a
    failed card, upgrade, cancel, a top-up, a refund.
+   **Replacing a price:** create the new one before deploying, but change the
+   live portal only **after**: the app that is live until then doesn't know the
+   new price's key, and would give no credits for it. For the same reason,
+   don't roll the app back past such a deploy once someone has bought at the new
+   price; fix forward.
 4. **Live.** In Stripe live mode: run `setup_stripe --live` (the live key needs
    write access to Products and Prices for this), set up the portal and tax
    again, and add a webhook to `https://flowui.studio/api/stripe/webhook` with
@@ -183,7 +192,7 @@ month) lets a generation finish after its tab is closed.
 | `FIREBASE_PROJECT_ID` | `PROJECT` |
 | `CANVAS_STORAGE=gcs`, `CANVAS_BUCKET` | `BUCKET` |
 | `CANVAS_ALLOWED_EMAILS` | `ALLOWED_EMAILS` |
-| `CANVAS_TRIALS_PER_DAY` | `TRIALS_PER_DAY` |
+| `CANVAS_NEW_FREE_PER_DAY` | `NEW_FREE_PER_DAY` |
 | `CANVAS_WORKER_CONCURRENCY` | `WORKER_CONCURRENCY` |
 | `--min-instances` | `MIN_INSTANCES` |
 | `CANVAS_STRIPE_TAX`, `CANVAS_APP_URL` | `STRIPE_TAX`, `APP_URL` |

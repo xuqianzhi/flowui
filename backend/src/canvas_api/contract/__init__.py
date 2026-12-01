@@ -11,6 +11,7 @@ from .billing import (
     CreditLine,
     Link,
     PlanInfo,
+    PlanRules,
     PriceList,
 )
 from .collections import (
@@ -129,6 +130,7 @@ __all__ = [
     "CreditLine",
     "Link",
     "PlanInfo",
+    "PlanRules",
     "PriceList",
     "Me",
     "UsageCounts",

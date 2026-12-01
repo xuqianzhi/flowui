@@ -70,8 +70,8 @@ class UsersMixin:
 
     def delete_user(self, user_id: str, email: str) -> None:
         """Remove the account and everything recorded about it (after its
-        collections, whose files `delete_collection` lists). Their free
-        trial stays claimed (trial_claims)."""
+        collections, whose files `delete_collection` lists). What free
+        credits they had stays on record (trial_claims, free_months)."""
         with self._tx() as db:
             if email:
                 db.execute(

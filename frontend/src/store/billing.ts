@@ -1,5 +1,6 @@
-// The models on offer, and your credits and free daily use. Both come from the
-// server; the guided demo has neither.
+// The models on offer, what the payer's plan allows, and your credits and free
+// daily use. All come from the server; the guided demo has none.
+import { useEffect } from "react";
 import { create } from "zustand";
 import { api, billingHooks, inDemo, unwrap } from "../api/client";
 import type {
@@ -7,7 +8,11 @@ import type {
   CheckoutItem,
   MediaKind,
   ModelInfo,
-  NodeParams, VideoParams, ErrorResponse } from "../api/types";
+  NodeParams,
+  PlanRules,
+  VideoParams,
+  ErrorResponse,
+} from "../api/types";
 
 const TEXT_MODEL_KEY = "flowui.text-model";
 
@@ -27,7 +32,10 @@ interface BillingStore {
   setTextModel(id: string): void;
   /** In a collection someone else owns: they pay for what's generated. */
   ownerPays: boolean;
-  /** Why the last request was refused for lack of credits (null: none). */
+  /** There: what their plan allows (null: your own, in ``billing.rules``). */
+  ownerRules: PlanRules | null;
+  /** Why the last request was refused, for lack of credits or by the plan
+      (null: none). */
   short: ErrorResponse["error"] | null;
   dismissShort(): void;
   load(): Promise<void>;
@@ -39,6 +47,7 @@ export const useBilling = create<BillingStore>()((set) => ({
   billing: null,
   textModel: remembered(),
   ownerPays: false,
+  ownerRules: null,
   short: null,
   dismissShort: () => set({ short: null }),
   setTextModel(id) {
@@ -74,9 +83,37 @@ export const useBilling = create<BillingStore>()((set) => ({
 billingHooks.spent = () => void useBilling.getState().refresh();
 billingHooks.outOfCredits = (short) => useBilling.setState({ short });
 
-/** Learn whether you pay for what's made in `collectionId` (null: none). */
-export async function loadPayer(collectionId: string | null): Promise<void> {
-  useBilling.setState({ ownerPays: false });
+let payerAsked = 0;
+
+/** What the plan of whoever pays here allows (null: nothing to go by, as
+    before it loads and in the guided demo, which limits nothing). */
+export function useRules(): PlanRules | null {
+  const rules = useBilling((s) => s.ownerRules ?? s.billing?.rules ?? null);
+  return inDemo() ? null : rules;
+}
+
+export function allowsModel(rules: PlanRules | null, id: string): boolean {
+  return !rules?.models || rules.models.includes(id);
+}
+
+export function allowsResolution(rules: PlanRules | null, resolution: string): boolean {
+  return !rules?.resolutions || rules.resolutions.includes(resolution);
+}
+
+/** While shown, go by whoever pays in `collectionId` (null: none). */
+export function usePayer(collectionId: string | null): void {
+  useEffect(() => {
+    void loadPayer(collectionId);
+    return () => void loadPayer(null);
+  }, [collectionId]);
+}
+
+/** Learn whether you pay for what's made in `collectionId` (null: none), and
+    if not, what the owner's plan allows. */
+async function loadPayer(collectionId: string | null): Promise<void> {
+  // A slower answer for a place since left is dropped.
+  const mine = ++payerAsked;
+  useBilling.setState({ ownerPays: false, ownerRules: null });
   if (!collectionId || inDemo()) return;
   try {
     const collection = unwrap(
@@ -84,7 +121,14 @@ export async function loadPayer(collectionId: string | null): Promise<void> {
         params: { path: { collection_id: collectionId } },
       }),
     );
-    useBilling.setState({ ownerPays: collection.your_role !== "owner" });
+    if (mine !== payerAsked || collection.your_role === "owner") return;
+    useBilling.setState({ ownerPays: true });
+    const ownerRules = unwrap(
+      await api.GET("/api/collections/{collection_id}/plan", {
+        params: { path: { collection_id: collectionId } },
+      }),
+    );
+    if (mine === payerAsked) useBilling.setState({ ownerRules });
   } catch {
     // Shown as your own: the server still charges whoever pays.
   }
@@ -105,18 +149,32 @@ export async function toStripe(item: CheckoutItem | "portal"): Promise<void> {
   location.assign(link.url);
 }
 
-/** The model a node (or the text picker) means: "" is the default. */
-export function modelOf(models: ModelInfo[], kind: MediaKind, id: string) {
-  return (
-    models.find((m) => m.kind === kind && m.id === id) ??
-    models.find((m) => m.kind === kind && m.default)
-  );
+/** The model a node (or the text picker) means: "" is the default, or if the
+    plan lacks that, the first it allows (as the server picks it). */
+export function modelOf(
+  models: ModelInfo[],
+  kind: MediaKind,
+  id: string,
+  rules: PlanRules | null,
+) {
+  const named = models.find((m) => m.kind === kind && m.id === id);
+  if (named) return named;
+  const usual = models.find((m) => m.kind === kind && m.default);
+  if (usual && allowsModel(rules, usual.id)) return usual;
+  return models.find((m) => m.kind === kind && allowsModel(rules, m.id)) ?? usual;
 }
 
-/** A video's settings, moved to ones its model can make. */
-export function fitVideo(params: VideoParams, model: ModelInfo | undefined): VideoParams {
+/** A video's settings, moved to ones its model can make (and the plan
+    allows). */
+export function fitVideo(
+  params: VideoParams,
+  model: ModelInfo | undefined,
+  rules: PlanRules | null,
+): VideoParams {
   if (!model) return params;
-  const resolutions = Object.keys(model.credits_by_second) as VideoParams["resolution"][];
+  const made = Object.keys(model.credits_by_second) as VideoParams["resolution"][];
+  const allowed = made.filter((r) => allowsResolution(rules, r));
+  const resolutions = allowed.length ? allowed : made;
   const ratios = model.ratios as VideoParams["ratio"][] | null;
   const durations = model.durations;
   return {
@@ -135,15 +193,20 @@ export function freeLeft(billing: BillingStatus, kind: MediaKind): number {
   return 0;
 }
 
-/** Credits one use of `model` costs with these settings (a video input adds
-    its own length on the server). */
-export function creditsFor(model: ModelInfo, params?: NodeParams): number {
+/** Credits one use of `model` costs with these settings, after the plan's
+    discount, rounded up (a video input adds its own length on the server). */
+export function creditsFor(
+  model: ModelInfo,
+  params: NodeParams | undefined,
+  rules: PlanRules | null,
+): number {
+  let listed = model.credits;
   if (params?.kind === "video") {
-    return Math.ceil((model.credits_by_second[params.resolution] ?? 0) * params.duration_s);
-  }
-  if (params?.kind === "image" && Object.keys(model.credits_by_quality).length) {
+    const rate = model.credits_by_second[params.resolution] ?? 0;
+    listed = Math.ceil(rate * params.duration_s);
+  } else if (params?.kind === "image" && Object.keys(model.credits_by_quality).length) {
     const quality = params.quality === "auto" ? "medium" : params.quality;
-    return model.credits_by_quality[quality] ?? 0;
+    listed = model.credits_by_quality[quality] ?? 0;
   }
-  return model.credits;
+  return Math.ceil((listed * (100 - (rules?.discount_pct ?? 0))) / 100);
 }

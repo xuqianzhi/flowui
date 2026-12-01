@@ -135,6 +135,7 @@ def create_app(
             files,
             UrlSigner(resolved.url_secret),
             admin_emails=resolved.allowed_emails,
+            new_free_per_day=resolved.new_free_per_day if resolved.billing else 0,
         )
         model = text_model if text_model is not None else default_text_model(resolved)
         if generators is not None:
@@ -148,7 +149,7 @@ def create_app(
         app.state.catalog = catalog
         app.state.auth = Authenticator(resolved)
         app.state.spending = Spending(
-            store, resolved.limits, resolved.generation_off, resolved.billing
+            store, resolved.limits, catalog, resolved.generation_off, resolved.billing
         )
         app.state.seen_users = {}
         app.state.stripe = (

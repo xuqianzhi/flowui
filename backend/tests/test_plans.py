@@ -1,0 +1,223 @@
+"""What each plan allows and takes off prices, with billing on."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from canvas_api import setup_stripe
+from canvas_api.billing import plans
+from canvas_api.billing.stripe import Stripe
+
+from .conftest import BOB, auth
+from .helpers import run_step
+from .test_api import new_collection, new_project
+from .test_billing import (
+    balance,
+    generate,
+    give,
+    image_node,
+    node_with,
+    send,
+    user_id,
+    video_node,
+)
+
+
+def refused(response) -> str:
+    """The message of a 403 ``plan_limit``."""
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["code"] == "plan_limit"
+    return response.json()["error"]["message"]
+
+
+def subscribe(client, settings, stripe, plan: str, status: str = "active") -> None:
+    stripe.subscribe(user_id(settings), plan, status)
+    send(client, f"evt_{plan}_{status}", "customer.subscription.updated", {"id": "sub_1"})
+
+
+def add_free(client) -> None:
+    """The free plan's credits, without its daily cap on new people."""
+    store = client.app.state.store
+    store.new_free_per_day = 50
+    assert client.get("/api/billing").status_code == 200
+
+
+def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
+    add_free(paid)
+    project = new_project(paid)
+    for node in (
+        image_node(paid, project, "seedream-4.5"),
+        video_node(paid, project, "480p", "seedance-2.0"),
+        video_node(paid, project, "720p"),
+    ):
+        assert "your plan doesn't include" in refused(generate(paid, node))
+    run = {"prompt": "soups", "count": 1, "text_model": "gpt-6.1-terra"}
+    refused(paid.post(f"/api/projects/{project}/workflow/steps/dishes/run", json=run))
+    too_big = generate(paid, video_node(paid, project, "720p"))
+    assert too_big.json()["error"]["context"] == {"resolution": "720p"}
+    assert (fake_video.requests, balance(paid)) == ([], 300)
+    # A node that names no model runs the plan's own (Seedance 2.0 elsewhere).
+    node = video_node(paid, project, "480p", "")
+    assert generate(paid, node).status_code == 202
+    assert balance(paid) == 276  # 4 s of Wan at 6
+    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    rules = paid.get("/api/billing").json()["rules"]
+    assert (rules["id"], rules["resolutions"], rules["discount_pct"]) == ("free", ["480p"], 0)
+    assert rules["models"] == ["flux-2-flash", "gpt-6-luna", "wan-3.0"]
+
+
+def test_each_paid_plan_discounts_and_limits_its_own_way(
+    paid, billing_settings, stripe, fake_video
+):
+    give(billing_settings, 1000, "plan")
+    project = new_project(paid)
+    subscribe(paid, billing_settings, stripe, "starter")
+    refused(generate(paid, video_node(paid, project, "480p", "seedance-2.5")))
+    assert generate(paid, video_node(paid, project, "720p")).status_code == 202
+    assert balance(paid) == 1000 - 48  # 4 s at 12, no discount
+    subscribe(paid, billing_settings, stripe, "creator")
+    assert generate(paid, video_node(paid, project, "480p", "seedance-2.5")).status_code == 202
+    assert balance(paid) == 952 - 96  # 4 s at 27, less 12%, rounded up
+    subscribe(paid, billing_settings, stripe, "studio")
+    assert generate(paid, video_node(paid, project, "480p", "seedance-2.5")).status_code == 202
+    assert balance(paid) == 856 - 89  # less 18%
+
+
+def test_bought_credits_keep_starters_models_without_a_subscription(
+    paid, billing_settings, stripe
+):
+    add_free(paid)
+    project = new_project(paid)
+    seedream = image_node(paid, project, "seedream-4.5")
+    refused(generate(paid, seedream))
+    give(billing_settings, 100, "topup")
+    assert generate(paid, seedream).status_code == 202
+    status = paid.get("/api/billing").json()
+    assert (status["rules"]["id"], status["free_text_limit"]) == ("starter", 0)
+    refused(generate(paid, video_node(paid, project, "480p", "seedance-2.5")))
+    # A payment that failed counts as no subscription.
+    subscribe(paid, billing_settings, stripe, "creator", "past_due")
+    assert paid.get("/api/billing").json()["rules"]["id"] == "starter"
+    paid.app.state.store.remove_credits(
+        reason="refunded", user_id=user_id(billing_settings), source="topup"
+    )
+    assert paid.get("/api/billing").json()["rules"]["id"] == "free"
+
+
+def test_subscribers_and_admins_get_no_free_credits(paid, billing_settings, stripe):
+    subscribe(paid, billing_settings, stripe, "starter")
+    add_free(paid)
+    assert balance(paid) == 0
+    # Cancelled: the month's free credits start.
+    subscribe(paid, billing_settings, stripe, "starter", "canceled")
+    assert balance(paid) == 300
+
+
+def test_collections_and_projects_are_limited_by_the_owners_plan(
+    paid, billing_settings, stripe
+):
+    add_free(paid)
+    first = new_collection(paid)
+    new_project(paid, collection=first)
+    assert "1 collection" in refused(paid.post("/api/collections", json={"name": "Two"}))
+    again = paid.post(f"/api/collections/{first}/projects", json={"name": "Two"})
+    assert "1 project" in refused(again)
+    subscribe(paid, billing_settings, stripe, "creator")
+    second = new_collection(paid, "Two")
+    new_project(paid, collection=second)
+    # Downgraded and over the limit: nothing is removed, nothing new is made.
+    subscribe(paid, billing_settings, stripe, "creator", "canceled")
+    assert len(paid.get("/api/collections").json()) == 2
+    for collection in (first, second):
+        refused(paid.post(f"/api/collections/{collection}/projects", json={"name": "No"}))
+
+
+def test_a_shared_collection_goes_by_its_owners_plan(paid, billing_settings, stripe):
+    give(billing_settings, 1000, "plan")
+    subscribe(paid, billing_settings, stripe, "studio")
+    collection = new_collection(paid)
+    project = new_project(paid, collection=collection)
+    invite = paid.post(f"/api/collections/{collection}/invites", json={"email": BOB}).json()
+    bob = {**auth(BOB), "X-Edit-Session": "bobs"}
+    accepted = paid.post(f"/api/invitations/{invite['id']}/accept", headers=bob)
+    assert accepted.status_code == 200, accepted.text
+    node = node_with(
+        paid,
+        project,
+        "video",
+        "a mug",
+        {"model": "seedance-2.5", "resolution": "480p", "duration_s": 4},
+    )
+    paid.delete(f"/api/projects/{project}/lock")
+    # Bob has no plan of his own, but this is paid for on Alice's.
+    sent = paid.post(f"/api/nodes/{node['id']}/generate", headers=bob)
+    assert sent.status_code == 202, sent.text
+    rules = paid.get(f"/api/collections/{collection}/plan", headers=bob).json()
+    assert (rules["id"], rules["discount_pct"], rules["models"]) == ("studio", 18, None)
+    assert balance(paid) == 1000 - 89
+
+
+def test_with_billing_off_nothing_is_limited(client):
+    collection = new_collection(client)
+    new_collection(client, "Two")
+    for name in ("a", "b"):
+        new_project(client, name, collection=collection)
+    rules = client.get(f"/api/collections/{collection}/plan").json()
+    assert rules == {"id": "", "discount_pct": 0, "models": None, "resolutions": None}
+
+
+def test_the_price_list_starts_with_the_free_plan(paid):
+    listed = paid.get("/api/prices").json()["plans"]
+    assert [p["id"] for p in listed] == ["free", "starter", "creator", "studio"]
+    free, starter, creator, studio = listed
+    assert (free["credits"], free["ads"], free["projects"]) == (300, 0, 1)
+    assert free["model_names"]["video"] == ["Wan 3.0"]
+    assert (studio["usd"], studio["model_names"], studio["projects"]) == (139, None, None)
+    assert [p["ads"] for p in (starter, creator, studio)] == [10, 33, 98]
+
+
+def test_an_old_studio_price_still_names_its_plan():
+    assert plans.plan_of_price("studio_monthly") == "studio"
+    assert plans.plan_of_price(plans.PLANS["studio"].lookup_key) == "studio"
+    assert plans.plan_of_price("starter_monthly") == "starter"
+    assert plans.plan_of_price("topup_900") == ""
+
+
+def test_setup_adds_a_new_price_to_the_plans_product():
+    posts = []
+
+    def stripe(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append((request.url.path, request.content.decode()))
+            return httpx.Response(200, json={"id": "prod_new"})
+        keys = [v for k, v in request.url.params.multi_items() if k.startswith("lookup_keys")]
+        missing = plans.PLANS["studio"].lookup_key in keys
+        data = [] if missing else [{"id": "price_1", "product": "prod_studio"}]
+        return httpx.Response(200, json={"data": data})
+
+    setup_stripe.setup(Stripe("sk_test_x", transport=httpx.MockTransport(stripe)))
+    [(path, sent)] = posts
+    assert path == "/v1/prices"
+    assert "product=prod_studio" in sent and "unit_amount=13900" in sent
+
+
+def test_free_default_settings_are_checked_against_its_own_video_model(paid):
+    add_free(paid)
+    collection = new_collection(paid)
+    # Seedance 2.0 makes 21:9; Wan 3.0, what Free runs, doesn't.
+    version = paid.get(f"/api/collections/{collection}").json()["version"]
+    refused_ratio = paid.patch(
+        f"/api/collections/{collection}",
+        json={"version": version, "default_video_ratio": "21:9"},
+    )
+    assert refused_ratio.status_code == 422, refused_ratio.text
+
+
+@pytest.mark.parametrize("field", ["cancel_at_period_end", "cancel_at"])
+def test_a_subscription_set_to_end_says_so(paid, billing_settings, stripe, field):
+    stripe.subscribe(user_id(billing_settings), "starter")
+    end = stripe.subscription["items"]["data"][0]["current_period_end"]
+    stripe.subscription[field] = True if field == "cancel_at_period_end" else end
+    send(paid, "evt_1", "customer.subscription.updated", {"id": "sub_1"})
+    assert paid.get("/api/billing").json()["cancel_at_period_end"] is True

@@ -5330,8 +5330,8 @@ a.rail-button {
 }
 .plans {
   display: grid;
-  /* The three side by side; one under another only on a phone. */
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  /* Side by side where there's room; one under another on a phone. */
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   /* A centred column (the landing page) would shrink the grid to one card. */
   align-self: stretch;
   gap: 16px;
@@ -5394,6 +5394,12 @@ a.rail-button {
   background: none;
   color: var(--accent);
   cursor: pointer;
+}
+/* Beside a model picker with models the plan lacks. */
+.upgrade-link {
+  color: var(--accent);
+  font-size: 11px;
+  white-space: nowrap;
 }
 /* A node's price, beside its model. */
 .gen-node__bar .cost {
@@ -5489,7 +5495,7 @@ a.rail-button {
 }
 .pricing__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 16px;
   margin: 0;
   padding: 0;

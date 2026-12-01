@@ -10,6 +10,7 @@ export function ParamSelect<V extends string | number>({
   format = String,
   onChange,
   className,
+  disabled,
 }: {
   label: string;
   value: V;
@@ -17,6 +18,8 @@ export function ParamSelect<V extends string | number>({
   format?: (value: V) => string;
   onChange: (value: V) => void;
   className?: string;
+  /** Options listed but not to be picked. */
+  disabled?: (value: V) => boolean;
 }) {
   return (
     <select
@@ -31,7 +34,7 @@ export function ParamSelect<V extends string | number>({
       }}
     >
       {options.map((v) => (
-        <option key={v} value={v}>
+        <option key={v} value={v} disabled={disabled?.(v)}>
           {format(v)}
         </option>
       ))}

@@ -11,6 +11,7 @@ import { LegalLinks } from "./LegalLinks";
 import { PlanCards, usePrices } from "./Plans";
 
 const REASONS: Record<string, Key> = {
+  free: "credit_free",
   trial: "credit_trial",
   plan: "credit_plan",
   topup: "credit_topup",
@@ -76,6 +77,11 @@ export function Billing({ paid }: { paid: boolean }) {
   // Paid up: what the top-up discount takes (the server decides the price).
   const subscribed = billing?.status === "active" || billing?.status === "trialing";
   const planned = hasPlan(billing);
+  // The card marked "Your plan": the subscription's, or Free.
+  const currentCard = () => {
+    if (planned) return billing?.plan;
+    return billing?.rules.id === "free" ? "free" : null;
+  };
   const day = (iso: string) => new Date(iso).toLocaleDateString(language);
 
   return (
@@ -106,10 +112,17 @@ export function Billing({ paid }: { paid: boolean }) {
             <p className="billing__balance">
               <strong>{billing.balance.toLocaleString()}</strong>{" "}
               {t.n("credit_word", billing.balance)}
-              {billing.trial_balance > 0 && (
-                <small>{t("billing_trial", { n: billing.trial_balance })}</small>
+              {billing.free_balance > 0 && (
+                <small>{t("billing_free_credits", { n: billing.free_balance })}</small>
               )}
             </p>
+            {billing.rules.id === "free" && billing.free_monthly && (
+              <p>{t("billing_free_renews")}</p>
+            )}
+            {/* No subscription, yet Starter's rules: held credits keep them. */}
+            {!subscribed && billing.rules.id === "starter" && (
+              <p>{t("billing_keeps_starter")}</p>
+            )}
             {billing.admin_refill > 0 && (
               <div className="billing__admin">
                 <p>{t("billing_admin", { n: billing.admin_refill })}</p>
@@ -156,7 +169,7 @@ export function Billing({ paid }: { paid: boolean }) {
                 <h2>{t("billing_plans")}</h2>
                 <PlanCards
                   prices={prices}
-                  current={planned ? billing.plan : null}
+                  current={currentCard()}
                   // An existing subscription changes plan in Stripe's portal.
                   action={planned ? t("billing_change") : t("billing_subscribe")}
                   onPick={(item) => void buy(planned ? "portal" : item)}

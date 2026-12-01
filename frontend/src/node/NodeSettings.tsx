@@ -4,7 +4,13 @@
 import type { ImageParams, NodeParams, VideoParams } from "../api/types";
 import { DurationSelect, ParamSelect } from "../canvas/ParamSelect";
 import { useT } from "../i18n";
-import { fitVideo, modelOf, useBilling } from "../store/billing";
+import {
+  allowsResolution,
+  fitVideo,
+  modelOf,
+  useBilling,
+  useRules,
+} from "../store/billing";
 import { useCanvas } from "../store/canvas";
 import { Cost, ModelSelect } from "./ModelSelect";
 
@@ -36,7 +42,9 @@ export function ParamFields({
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
-  const model = modelOf(models, params.kind, params.model);
+  const rules = useRules();
+  const ownerPays = useBilling((s) => s.ownerPays);
+  const model = modelOf(models, params.kind, params.model, rules);
   const picker = (
     <>
       <ModelSelect
@@ -46,7 +54,9 @@ export function ParamFields({
           const next = { ...params, model: id };
           // A video model's own limits come with it.
           onChange(
-            next.kind === "video" ? fitVideo(next, modelOf(models, "video", id)) : next,
+            next.kind === "video"
+              ? fitVideo(next, modelOf(models, "video", id, rules), rules)
+              : next,
           );
         }}
       />
@@ -106,6 +116,11 @@ export function ParamFields({
           model ? Object.keys(model.credits_by_second) : null,
           params.resolution,
         )}
+        format={(r) => {
+          if (allowsResolution(rules, r)) return r;
+          return t(ownerPays ? "model_not_in_plan" : "model_locked", { model: r });
+        }}
+        disabled={(r) => !allowsResolution(rules, r)}
         onChange={(resolution) => onChange({ ...params, resolution })}
       />
       <label className="toggle" title={t("audio_title")}>

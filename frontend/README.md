@@ -23,7 +23,7 @@ Or by hand: `cd backend && docker compose up -d api`, then
 
 - **Signed out:** visitors get a landing page. "See how it works" and
   "Explore the example" open a guided demo that plays back a published project
-  in the browser (nothing is generated or paid for). "Start free trial" and
+  in the browser (nothing is generated or paid for). "Start free" and
   the demo's sign-up buttons open sign-up (Google, email and password, or
   phone; locally, typing an email).
   The landing page lists the prices. These pages are English only.
@@ -36,7 +36,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Billing** (also linked from **Account**): your credits are in the header and lead to
   `#/billing` (plan, top-ups, history, Stripe's billing page, adding an email
   or phone). Nodes and the text-model picker show each use's price, and a
-  refused generation offers credits.
+  refused generation offers credits. Models and resolutions the payer's plan
+  lacks are listed as locked, with an upgrade link; a refusal by the plan
+  (also a collection or project too many) offers the plans.
 - **Signed in:** the app opens at your collections. "FlowUI" at the top left
   goes back to the landing page (`#/home`), where "Dashboard" returns.
 - **Browser errors** are sent to the server log (`src/reportErrors.ts`).

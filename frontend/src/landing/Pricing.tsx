@@ -8,10 +8,20 @@ type Plan = PriceList["plans"][number];
 
 const MOST_ADS = 30;
 
-/** About how many example ads a month a plan's credits make. */
-function adsFor(plan: Plan, prices: PriceList): number {
-  const images = plan.free_images_per_day > 0 ? 0 : prices.ad_image_credits;
-  return Math.floor(plan.credits / (prices.ad_video_credits + images));
+/** The models a plan allows, a line each ("All models" for all). */
+function modelLines(plan: Plan): string[] {
+  if (!plan.model_names) return ["All models"];
+  const only = plan.resolutions ? ` (${plan.resolutions.join(", ")} only)` : "";
+  return [
+    `Text: ${plan.model_names.text?.join(", ")}`,
+    `Images: ${plan.model_names.image?.join(", ")}`,
+    `Video: ${plan.model_names.video?.join(", ")}${only}`,
+  ];
+}
+
+/** "1 project", "10 projects", "Unlimited projects". */
+function howMany(n: number | null | undefined, word: string): string {
+  return `${n ?? "Unlimited"} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** Counts from 0 up to `to` once `on`. */
@@ -52,8 +62,10 @@ export function Pricing({
   }, [inView]);
   const [ads, setAds] = useState(5);
   const plans = prices.plans;
-  const fit = plans.find((p) => adsFor(p, prices) >= ads) ?? plans.at(-1)!;
-  const over = ads > adsFor(fit, prices);
+  // The slider picks among the plans that can make the example ad.
+  const paid = plans.filter((p) => p.ads > 0);
+  const fit = paid.find((p) => p.ads >= ads) ?? paid.at(-1)!;
+  const over = ads > fit.ads;
 
   return (
     <div ref={ref} className={`pricing${shown || still ? " is-shown" : ""}`}>
@@ -79,7 +91,6 @@ export function Pricing({
           <PlanCard
             key={plan.id}
             plan={plan}
-            makes={adsFor(plan, prices)}
             wanted={ads}
             fits={plan.id === fit.id}
             shown={shown}
@@ -91,8 +102,8 @@ export function Pricing({
         ))}
       </ul>
       <p className="pricing__note">
-        "Videos" here are 8-second 480p ads with five images, on the default video model; yours may
-        cost more or less. Credit top-up: {prices.topup_credits} credits for ${prices.topup_usd},
+        "Videos" here are 8-second 480p ads with five images, on Seedance 2.0; yours may cost
+        more or less. Credit top-up: {prices.topup_credits} credits for ${prices.topup_usd},
         or ${prices.topup_subscriber_usd} with a subscription.
       </p>
     </div>
@@ -101,7 +112,6 @@ export function Pricing({
 
 function PlanCard({
   plan,
-  makes,
   wanted,
   fits,
   shown,
@@ -111,7 +121,6 @@ function PlanCard({
   onStart,
 }: {
   plan: Plan;
-  makes: number;
   wanted: number;
   fits: boolean;
   shown: boolean;
@@ -121,7 +130,8 @@ function PlanCard({
   onStart: () => void;
 }) {
   const usd = useCountUp(plan.usd, shown, still);
-  const used = Math.min(1, wanted / makes);
+  const makes = plan.ads;
+  const used = makes ? Math.min(1, wanted / makes) : 0;
   return (
     <li
       className={`pricing__card${fits ? " is-fit" : ""}`}
@@ -134,16 +144,29 @@ function PlanCard({
         <span className="pricing__sr">${plan.usd}</span>
         <small> / month</small>
       </p>
-      <p className="pricing__makes">
-        About <strong>{makes}</strong> videos a month
-      </p>
-      <div className={`pricing__meter${wanted > makes ? " is-over" : ""}`} aria-hidden="true">
-        <i style={{ width: `${shown ? used * 100 : 0}%` }} />
-      </div>
+      {makes ? (
+        <>
+          <p className="pricing__makes">
+            About <strong>{makes}</strong> videos a month
+          </p>
+          <div className={`pricing__meter${wanted > makes ? " is-over" : ""}`} aria-hidden="true">
+            <i style={{ width: `${shown ? used * 100 : 0}%` }} />
+          </div>
+        </>
+      ) : (
+        // No count: it can't make the example ad.
+        <p className="pricing__makes">To try it out</p>
+      )}
       <ul>
         <li>{plan.credits.toLocaleString()} credits a month</li>
-        <li>{plan.free_text_per_day} free text steps a day</li>
+        {plan.discount_pct > 0 && <li>{plan.discount_pct}% off every generation</li>}
+        {plan.free_text_per_day > 0 && <li>{plan.free_text_per_day} free text steps a day</li>}
         {plan.free_images_per_day > 0 && <li>{plan.free_images_per_day} free images a day</li>}
+        {modelLines(plan).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        <li>{howMany(plan.collections, "collection")}</li>
+        <li>{howMany(plan.projects, "project")}</li>
       </ul>
       <button
         type="button"

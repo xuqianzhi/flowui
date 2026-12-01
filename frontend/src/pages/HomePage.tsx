@@ -374,7 +374,7 @@ function NewCollectionTile({ onError }: { onError: (message: string) => void }) 
       const made = unwrap(await api.POST("/api/collections", { body: { name: trimmed } }));
       location.hash = collectionHref(made.id);
     } catch (e) {
-      onError(t("create_failed", { error: errorText(e) }));
+      onError(t("create_collection_failed", { error: errorText(e) }));
       setBusy(false);
     }
   };

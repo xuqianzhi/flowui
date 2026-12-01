@@ -21,10 +21,11 @@ from ..contract import (
     Link,
     MediaKind,
     PlanInfo,
+    PlanRules,
     PriceList,
     VideoParams,
 )
-from ..deps import SettingsDep, StoreDep, UserDep
+from ..deps import CatalogDep, SettingsDep, SpendingDep, StoreDep, UserDep
 from ..errors import ApiError, responses
 
 log = logging.getLogger(__name__)
@@ -47,41 +48,74 @@ def _failed(exc: StripeError) -> ApiError:
     return ApiError(502, ErrorCode.provider_error, "the payment service failed; try again")
 
 
+def plan_info(plan: plans.Plan, catalog: Catalog) -> PlanInfo:
+    video = catalog.get(MediaKind.video, "seedance-2.0")
+    image = catalog.get(MediaKind.image, "flux-2-flash")
+    ad = plan.price(video.price(VideoParams(resolution="480p", duration_s=8)))
+    if not plan.free_images_per_day:
+        ad += 5 * plan.price(image.price(ImageParams()))
+    makes = plan.models is None or video.id in plan.models
+    return PlanInfo(
+        id=plan.id,
+        label=plan.label,
+        usd=plan.usd,
+        credits=plan.credits,
+        free_text_per_day=plan.free_text_per_day,
+        free_images_per_day=plan.free_images_per_day,
+        discount_pct=plan.discount_pct,
+        model_names=catalog.names(plan.models),
+        resolutions=list(plan.resolutions) if plan.resolutions else None,
+        collections=plan.collections,
+        projects=plan.projects,
+        ads=plan.credits // ad if makes else 0,
+    )
+
+
 @public.get("/prices", operation_id="getPrices")
 def get_prices() -> PriceList:
-    video = Catalog().get(MediaKind.video, "seedance-2.0")
-    image = Catalog().get(MediaKind.image, "flux-2-flash")
+    catalog = Catalog()
     return PriceList(
-        ad_video_credits=video.price(VideoParams(resolution="480p", duration_s=8)),
-        ad_image_credits=5 * image.price(ImageParams()),
-        plans=[
-            PlanInfo(
-                id=p.id,
-                label=p.label,
-                usd=p.usd,
-                credits=p.credits,
-                free_text_per_day=p.free_text_per_day,
-                free_images_per_day=p.free_images_per_day,
-            )
-            for p in plans.PLANS.values()
-        ],
+        plans=[plan_info(p, catalog) for p in (plans.FREE, *plans.PLANS.values())],
         topup_credits=plans.TOPUP_CREDITS,
         topup_usd=plans.TOPUP_USD,
         topup_subscriber_usd=plans.TOPUP_SUBSCRIBER_USD,
-        trial_credits=plans.TRIAL_CREDITS,
+    )
+
+
+def plan_rules(plan: plans.Plan | None, catalog: Catalog) -> PlanRules:
+    """A plan as the app needs it (None: billing is off, nothing is limited)."""
+    if plan is None:
+        return PlanRules(id="", discount_pct=0)
+    models = catalog.allowed(plan.models)
+    return PlanRules(
+        id=plan.id,
+        discount_pct=plan.discount_pct,
+        models=None if models is None else sorted(models),
+        resolutions=list(plan.resolutions) if plan.resolutions else None,
     )
 
 
 @router.get("", operation_id="getBilling", responses=responses(401, 403))
-def get_billing(request: Request, store: StoreDep, user: UserDep) -> BillingStatus:
+def get_billing(
+    request: Request,
+    store: StoreDep,
+    user: UserDep,
+    spending: SpendingDep,
+    catalog: CatalogDep,
+) -> BillingStatus:
     store.grant_admin_month(user.id)
-    balance, trial = store.balance(user.id)
+    if spending.billing:
+        store.grant_free_month(user.id)
+    balance, free = store.balance(user.id)
     sub = store.subscription(user.id)
-    used, limit = store.free_used_today(user.id), store.free_allowance(user.id)
+    plan = store.account_plan(user.id)
+    used, limit = store.free_used_today(user.id), plan.free_per_day
     return BillingStatus(
         payments=request.app.state.stripe is not None,
         balance=balance,
-        trial_balance=trial,
+        free_balance=free,
+        rules=plan_rules(plan if spending.billing else None, catalog),
+        free_monthly=spending.billing and store.has_free_month(user.id),
         plan=sub.plan if sub else None,
         status=sub.status if sub else None,
         period_end=sub.period_end if sub else None,
@@ -96,13 +130,19 @@ def get_billing(request: Request, store: StoreDep, user: UserDep) -> BillingStat
 
 
 @router.post("/refill", operation_id="refillCredits", responses=responses(401, 403))
-def refill_credits(request: Request, store: StoreDep, user: UserDep) -> BillingStatus:
+def refill_credits(
+    request: Request,
+    store: StoreDep,
+    user: UserDep,
+    spending: SpendingDep,
+    catalog: CatalogDep,
+) -> BillingStatus:
     """Admins only (403 ``forbidden``): add the admin plan's credits again,
     free of charge."""
     if not store.is_admin_account(user.id):
         raise ApiError(403, ErrorCode.forbidden, "only an admin can refill credits")
     store.refill_admin(user.id)
-    return get_billing(request, store, user)
+    return get_billing(request, store, user, spending, catalog)
 
 
 @router.get("/ledger", operation_id="listCreditLines", responses=responses(401, 403))

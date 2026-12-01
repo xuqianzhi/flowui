@@ -474,6 +474,16 @@ CREATE INDEX usage_charge ON usage(charge_id);
     """
 CREATE INDEX credit_ledger_charge ON credit_ledger(charge_id);
 """,
+    # 22: who has had a month's free credits (UTC "2026-12"); kept if the
+    # account is deleted. trial_claims now means who has the free plan.
+    """
+CREATE TABLE free_months (
+    identity TEXT NOT NULL,
+    month TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (identity, month)
+);
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data
@@ -506,4 +516,5 @@ TABLES = [
     "credit_ledger",
     "stripe_events",
     "trial_claims",
+    "free_months",
 ]

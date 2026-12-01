@@ -55,15 +55,19 @@ images and videos, and see the result; everything saves, and ⌘Z undoes it.
   `providers/billing_safety.py`.
 - **Deleting an account** (`DELETE /api/me`, after a recent sign-in) cancels
   its subscriptions at once, then removes every collection it owns, its files
-  and records. Who had the free trial is kept.
+  and records. Who had free credits is kept.
 - **Billing:** generating costs the collection owner credits, shown before
-  generating; a new account gets the free trial, and
-  `python -m canvas_api.grant_credits <email> <credits>` adds more. Subscribers also get free daily use
-  of the cheapest text and image models. Whatever fails (the provider, saving
+  generating. Without a subscription an account is on the free plan (300
+  credits each month, one model of each kind, 480p, one collection and one
+  project), and `python -m canvas_api.grant_credits <email> <credits>` adds more (while they
+  last, the account has Starter's models and limits).
+  The owner's plan decides which models can be used, how many collections and
+  projects there can be, and the discount (Creator 12%, Studio 18%).
+  Subscribers also get free daily use of the cheapest text and image models. Whatever fails (the provider, saving
   the result, a server restart) is refunded. An image or video waits 3
   seconds before it is sent to the model; until it is sent it can be
   canceled (and is refunded), from its node or all of a step's at once. Credits that expired meanwhile come back for 7 days.
-  Plans and the trial are in `billing/plans.py`; Stripe's signed webhooks are
+  Plans and their limits are in `billing/plans.py`; Stripe's signed webhooks are
   the only thing that grants paid credits (`billing/events.py`).
   Each charge also keeps what the provider cost: from OpenAI's token counts,
   or fal's list price (`billing/costs.py`; update its prices with theirs).

@@ -1,4 +1,4 @@
-// The plans and top-up, as cards: on the account page and the landing page.
+// The plans, the free one included, as cards: on the account page.
 import { useEffect, useState } from "react";
 import { api, unwrap } from "../api/client";
 import type { CheckoutItem, PriceList } from "../api/types";
@@ -49,14 +49,40 @@ export function PlanCards({
           </p>
           <ul>
             <li>{t("plan_credits", { n: plan.credits.toLocaleString() })}</li>
-            <li>{t("plan_free_text", { n: plan.free_text_per_day })}</li>
+            {plan.discount_pct > 0 && (
+              <li>{t("plan_discount", { n: plan.discount_pct })}</li>
+            )}
+            {plan.free_text_per_day > 0 && (
+              <li>{t("plan_free_text", { n: plan.free_text_per_day })}</li>
+            )}
             {plan.free_images_per_day > 0 && (
               <li>{t("plan_free_images", { n: plan.free_images_per_day })}</li>
             )}
+            {plan.model_names ? (
+              (["text", "image", "video"] as const).map((kind) => {
+                const only = kind === "video" && plan.resolutions;
+                const list = plan.model_names![kind]?.join(", ") ?? "";
+                return (
+                  <li key={kind}>
+                    {t(`plan_models_${kind}`, { list })}
+                    {only && ` (${t("plan_resolutions", { list: only.join(", ") })})`}
+                  </li>
+                );
+              })
+            ) : (
+              <li>{t("plan_all_models")}</li>
+            )}
+            <li>
+              {t("plan_limits", {
+                collections: plan.collections ?? t("plan_unlimited"),
+                projects: plan.projects ?? t("plan_unlimited"),
+              })}
+            </li>
           </ul>
           {plan.id === current ? (
             <span className="plans__current">{t("plan_current")}</span>
           ) : (
+            plan.usd > 0 &&
             action &&
             onPick && (
               <button

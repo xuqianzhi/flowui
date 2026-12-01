@@ -21,12 +21,13 @@ from canvas_api.errors import ApiError
     ("kind", "model", "params", "price"),
     [
         ("text", "gpt-6-luna", TextParams(), 1),
-        ("image", "flux-2-flash", ImageParams(), 5),
+        ("text", "gpt-6.1-terra", TextParams(), 1),
+        ("image", "flux-2-flash", ImageParams(), 2),
         ("image", "gpt-image-2.6-flare", ImageParams(quality="high"), 15),
         # "auto" is priced, and sent, as medium.
-        ("image", "gpt-image-2.6-sunburst", ImageParams(quality="auto"), 12),
-        ("video", "seedance-2.0", VideoParams(resolution="720p", duration_s=8), 480),
-        ("video", "wan-3.0", VideoParams(resolution="480p", duration_s=8), 80),
+        ("image", "gpt-image-2.6-sunburst", ImageParams(quality="auto"), 5),
+        ("video", "seedance-2.0", VideoParams(resolution="720p", duration_s=8), 296),
+        ("video", "wan-3.0", VideoParams(resolution="480p", duration_s=8), 48),
     ],
 )
 def test_prices(kind, model, params, price):
@@ -36,7 +37,7 @@ def test_prices(kind, model, params, price):
 def test_a_video_input_is_billed_by_its_length():
     model = Catalog().get(MediaKind.video, "seedance-2.0")
     params = VideoParams(resolution="480p", duration_s=4)
-    assert model.price(params, video_input_s=5) == 210  # 30 x (4 + 0.6 x 5)
+    assert model.price(params, video_input_s=5) == 119  # 17 x (4 + 0.6 x 5)
 
 
 def test_what_is_offered_depends_on_the_keys():

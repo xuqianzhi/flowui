@@ -100,7 +100,7 @@ export function Showcase({
               Start over
             </button>
             <button type="button" className="button button--primary" onClick={signUp}>
-              {signedIn ? "Dashboard" : "Start free trial"}
+              {signedIn ? "Dashboard" : "Start free"}
             </button>
           </div>
         </header>

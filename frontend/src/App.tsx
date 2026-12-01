@@ -21,7 +21,7 @@ import {
   useRoute,
 } from "./router";
 import { Showcase } from "./showcase/Showcase";
-import { loadPayer, useBilling } from "./store/billing";
+import { useBilling, usePayer } from "./store/billing";
 import { useCanvas } from "./store/canvas";
 import { useShownView } from "./projectView";
 import { loadLanguage, useT } from "./i18n";
@@ -77,7 +77,7 @@ function ProjectPage() {
   const load = useCanvas((s) => s.load);
   const project = useCanvas((s) => s.project);
   const collectionId = project?.collection_id ?? null;
-  useEffect(() => void loadPayer(collectionId), [collectionId]);
+  usePayer(collectionId);
   const readOnly = useCanvas((s) => s.lock.status !== "editing");
   const basic = useShownView() === "basic";
 

@@ -153,10 +153,13 @@ class StoreBase:
         signer: UrlSigner | None = None,
         *,
         admin_emails: frozenset[str] = frozenset(),
+        new_free_per_day: int = 0,
         pool_size: int = 4,
     ) -> None:
         # Lower-cased: who has the admin plan (store/billing.py).
         self.admin_emails = admin_emails
+        # New accounts given the free plan's credits a day, at most.
+        self.new_free_per_day = new_free_per_day
         self.files = files
         self.signer = signer or UrlSigner("")
         self._lock = threading.RLock()
@@ -174,6 +177,22 @@ class StoreBase:
 
     def close(self) -> None:
         self._pool.close()
+
+    @staticmethod
+    def _check_room(
+        db: Db, count_sql: str, owner: str, most: int | None, what: str, yours: bool = True
+    ) -> None:
+        """403 ``plan_limit`` if `owner` already has the `most` of `what` their
+        plan allows (None: any number)."""
+        if most is None or db.execute(count_sql, (owner,)).fetchone()["n"] < most:
+            return
+        raise ApiError(
+            403,
+            ErrorCode.plan_limit,
+            f"{'your' if yours else 'the owner’s'} plan allows {most} "
+            f"{what}{'' if most == 1 else 's'}",
+            {"kind": what, "limit": str(most), "yours": str(yours).lower()},
+        )
 
     @contextmanager
     def _conn(self) -> Iterator[Db]:

@@ -20,6 +20,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from ..auth import is_admin
 from ..billing import costs
+from ..billing.plans import Plan
 from ..catalog import Model
 from ..contract import (
     AiEdit,
@@ -110,6 +111,8 @@ class _Run:
     model: str
     # A video step's: the model its new nodes get, whose lengths they keep to.
     video_model: Model | None = None
+    # The owner's, who pays (None: billing is off).
+    owner_plan: Plan | None = None
 
 
 @router.post(
@@ -143,9 +146,13 @@ async def run_step(
     and for a video its length in seconds). Image and video nodes are only
     filled in: ``generateStep`` then generates them.
     """
-    run = await run_in_threadpool(_plan_run, store, catalog, project_id, step_key, body)
+    run = await run_in_threadpool(
+        _plan_run, store, catalog, spending, project_id, step_key, body
+    )
     cost = item(catalog.get(MediaKind.text, run.model))
-    charges = await run_in_threadpool(spending.charge, user.id, run.collection_id, [cost])
+    charges = await run_in_threadpool(
+        spending.charge, user.id, run.collection_id, [cost], run.owner_plan
+    )
     try:
         await run_in_threadpool(store.start_run, project_id, step_key, run.prompt, run.count)
     except BaseException:
@@ -304,10 +311,14 @@ def _zip_stream(store, entries: list[_ZipEntry]) -> Iterator[bytes]:
     yield pipe.take()
 
 
-def _plan_run(store, catalog, project_id: str, step_key: str, body: StepRunRequest) -> _Run:
+def _plan_run(
+    store, catalog, spending, project_id: str, step_key: str, body: StepRunRequest
+) -> _Run:
     project = store.get_project(project_id)
     step = _step_or_404(project, step_key)
     media = step.kind != MediaKind.text
+    owner_plan = spending.plan_of(project.collection_id)
+    allowed = spending.models_of(owner_plan)
     # The prompt is optional: the instructions, the step's description and
     # earlier steps may be enough.
     return _Run(
@@ -318,13 +329,19 @@ def _plan_run(store, catalog, project_id: str, step_key: str, body: StepRunReque
         body.count,
         media,
         catalog.get(MediaKind.text, body.text_model).id,
-        _video_model(store, catalog, project_id) if step.kind == MediaKind.video else None,
+        _video_model(store, catalog, project_id, allowed)
+        if step.kind == MediaKind.video
+        else None,
+        owner_plan,
     )
 
 
-def _video_model(store, catalog, project_id: str) -> Model | None:
+def _video_model(
+    store, catalog, project_id: str, allowed: frozenset[str] | None
+) -> Model | None:
     try:
-        return catalog.get(MediaKind.video, store.node_defaults(project_id).video.model)
+        wanted = store.node_defaults(project_id).video.model
+        return catalog.get(MediaKind.video, wanted, allowed)
     except ApiError:  # no longer offered: generating says so
         return None
 
@@ -458,9 +475,11 @@ def _generate_nodes(
     if not todo:
         return
     # All planned, then all paid for, before any is queued.
-    planned = [plan_generation(store, worker, node, admin) for node in todo]
+    owner_plan = spending.plan_of(collection_id)
+    allowed = spending.models_of(owner_plan)
+    planned = [plan_generation(store, worker, node, admin, allowed) for node in todo]
     spending.check_jobs(collection_id, len(todo))
-    charges = spending.charge(actor, collection_id, [cost for _, cost in planned])
+    charges = spending.charge(actor, collection_id, [cost for _, cost in planned], owner_plan)
     started = 0
     try:
         for node, (job_plan, _), charge in zip(todo, planned, charges, strict=True):

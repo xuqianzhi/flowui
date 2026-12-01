@@ -1,8 +1,8 @@
-"""Who counts as the same person, for one free trial each."""
+"""Who counts as the same person, for one free plan allowance each."""
 
 from __future__ import annotations
 
-# Throwaway mailbox services: no trial for these.
+# Throwaway mailbox services: no free credits for these.
 DISPOSABLE = frozenset(
     [
         "10minutemail.com",
@@ -26,7 +26,7 @@ DISPOSABLE = frozenset(
 
 def identities(email: str, phone: str) -> list[str]:
     """Keys for the person: their email without the usual ways of writing one
-    mailbox twice, and their phone number. None at all: no trial."""
+    mailbox twice, and their phone number. None at all: no free credits."""
     keys = [f"phone:{phone}"] if phone else []
     if email:
         local, _, domain = email.lower().partition("@")

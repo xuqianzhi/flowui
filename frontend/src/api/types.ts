@@ -47,6 +47,7 @@ export type Me = S["Me"];
 
 export type ModelInfo = S["ModelInfo"];
 export type BillingStatus = S["BillingStatus"];
+export type PlanRules = S["PlanRules"];
 export type PriceList = S["PriceList"];
 export type CreditLine = S["CreditLine"];
 export type CheckoutItem = S["CheckoutRequest"]["item"];

@@ -102,8 +102,8 @@ class Settings:
     stripe_tax: bool = True
     # Where Stripe sends people back, e.g. https://flowui.studio
     app_url: str = "http://localhost:5180"
-    # Free trials given per day (0: none).
-    trials_per_day: int = 50
+    # New accounts given the free plan per day (0: none).
+    new_free_per_day: int = 50
 
     @property
     def assets_dir(self) -> Path:
@@ -146,7 +146,7 @@ class Settings:
             stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET", ""),
             stripe_tax=_env("CANVAS_STRIPE_TAX", "1").lower() in ("1", "true", "yes"),
             app_url=_env("CANVAS_APP_URL", "http://localhost:5180").rstrip("/"),
-            trials_per_day=int(_env("CANVAS_TRIALS_PER_DAY", "50")),
+            new_free_per_day=int(_env("CANVAS_NEW_FREE_PER_DAY", "50")),
         )
 
     def check(self) -> None:

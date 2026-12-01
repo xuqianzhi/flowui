@@ -1,8 +1,8 @@
 // The landing page: what signed-out visitors see, and where the app's name
 // leads someone signed in. English only for now (as is the demo). "See how it
-// works" and "Explore the example" open the showcase; "Start free trial" opens
+// works" and "Explore the example" open the showcase; "Start free" opens
 // sign-up; "Sign in" opens the sign-in page. Signed in, "Dashboard" takes the
-// place of "Sign in" and "Start free trial".
+// place of "Sign in" and "Start free".
 import { useEffect } from "react";
 import { Compare } from "../landing/Compare";
 import { HeroDemo } from "../landing/HeroDemo";
@@ -29,7 +29,7 @@ export function Landing({
   onSignUp,
 }: {
   signedIn?: boolean;
-  /** Signed out: "Start free trial". */
+  /** Signed out: "Start free". */
   onSignUp?: () => void;
   /** To the dashboard when signed in, else to the sign-in page. */
   onEnter: () => void;
@@ -60,7 +60,7 @@ export function Landing({
           className="landing__button landing__button--primary"
           onClick={signedIn ? onEnter : onSignUp}
         >
-          {signedIn ? "Dashboard" : "Start free trial"}
+          {signedIn ? "Dashboard" : "Start free"}
         </button>
       </SiteHeader>
 
@@ -123,12 +123,12 @@ export function Landing({
         <section className="landing__section">
           <h2>Pricing</h2>
           <p className="landing__lead">
-            Try it free with {prices.trial_credits} credits, no card needed. Plans renew monthly;
-            cancel any time. Subscribing gives you a discounted top-up price.
+            Free plan: {prices.plans.find((p) => p.id === "free")?.credits} credits every month, no card needed. Paid plans
+            renew monthly; cancel any time. Subscribing gives you a discounted top-up price.
           </p>
           <Pricing
                 prices={prices}
-                startLabel={signedIn ? "Dashboard" : "Start free trial"}
+                startLabel={signedIn ? "Dashboard" : "Start free"}
                 onStart={(signedIn ? onEnter : onSignUp) ?? onShowcase}
               />
         </section>

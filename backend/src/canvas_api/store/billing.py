@@ -5,10 +5,10 @@ reads the balance and takes from it without another charge in between."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from ..billing import plans
+from ..billing import identity, plans
 from ..contract import ErrorCode, MediaKind
 from ..errors import ApiError
 from ..ids import new_id
@@ -24,8 +24,8 @@ class Item:
     credits: int
     # May use the plan's free daily allowance.
     free: bool = False
-    # Trial credits can't pay for it (premium model or higher resolution).
-    paid_only: bool = False
+    # A video's resolution ("": not a video). A plan may not allow it.
+    resolution: str = ""
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,7 @@ def _next_month() -> datetime:
 
 class BillingMixin:
     admin_emails: frozenset[str]  # StoreBase
+    new_free_per_day: int  # StoreBase
 
     # --- admins ------------------------------------------------------------------
 
@@ -80,25 +81,122 @@ class BillingMixin:
         """The same credits again, until the end of the month."""
         self.grant_credits(user_id, "admin", plans.ADMIN_PLAN.credits, _next_month())
 
+    # --- the plan ----------------------------------------------------------------
+
+    def account_plan(self, user_id: str) -> plans.Plan:
+        """What someone's account gets and allows: the plan of an active
+        subscription; without one, an admin's, or while bought or granted
+        credits last, ``CREDITS_ONLY_PLAN``'s models and limits, or the free
+        plan. Admins have no limits on models, collections or projects."""
+        sub = self.subscription(user_id)
+        plan = plans.PLANS.get(sub.plan) if sub and sub.active else None
+        admin = self.is_admin_account(user_id)
+        if plan is None and admin:
+            plan = plans.ADMIN_PLAN
+        elif plan is None:
+            plan = plans.FREE
+            marks = ", ".join("?" for _ in plans.CREDITS_ONLY_SOURCES)
+            if self._one(
+                "SELECT 1 AS x FROM credit_grants WHERE user_id = ? "
+                f"AND source IN ({marks}) AND remaining > 0 AND expires_at > ?",
+                user_id,
+                *plans.CREDITS_ONLY_SOURCES,
+                _ts(now()),
+            ):
+                plan = replace(
+                    plans.CREDITS_ONLY_PLAN, free_text_per_day=0, free_images_per_day=0
+                )
+        if admin:
+            plan = replace(plan, models=None, resolutions=None, collections=None, projects=None)
+        return plan
+
+    def grant_free_month(self, user_id: str) -> None:
+        """Someone without an active subscription gets the free plan's credits
+        each calendar month (UTC), the first time they're needed, until its
+        end: once per email and per phone number, so a second account (or a
+        deleted one made again) gets nothing more. At most
+        ``new_free_per_day`` people start each day."""
+        sub = self.subscription(user_id)
+        if (sub and sub.active) or self.is_admin_account(user_id):
+            return
+        row = self._one("SELECT email, phone FROM users WHERE id = ?", user_id)
+        who = identity.identities(row["email"], row["phone"]) if row else []
+        if not who:
+            return
+        month = f"{datetime.now(UTC):%Y-%m}"
+        marks = ", ".join("?" for _ in who)
+        had_sql = f"SELECT identity FROM free_months WHERE month = ? AND identity IN ({marks})"
+        # Asked often: nothing to write for most.
+        if {r["identity"] for r in self._all(had_sql, month, *who)}.issuperset(who):
+            return
+        with self._tx() as db:
+            had = db.execute(had_sql, (month, *who)).fetchall()
+            known = db.execute(
+                "SELECT created_at FROM trial_claims "
+                f"WHERE identity IN ({marks}) OR user_id = ? ORDER BY created_at",
+                (*who, user_id),
+            ).fetchall()
+            if not known:
+                today = db.execute(
+                    "SELECT COUNT(DISTINCT user_id) AS n FROM trial_claims "
+                    "WHERE created_at >= ?",
+                    (_ts(day_start()),),
+                ).fetchone()
+                if int(today["n"]) >= self.new_free_per_day:
+                    return
+            for one in who:
+                db.execute(
+                    "INSERT INTO trial_claims (identity, user_id, created_at) "
+                    "VALUES (?, ?, ?) ON CONFLICT (identity) DO NOTHING",
+                    (one, user_id, known[0]["created_at"] if known else _ts(now())),
+                )
+                db.execute(
+                    "INSERT INTO free_months (identity, month, user_id) VALUES (?, ?, ?) "
+                    "ON CONFLICT (identity, month) DO NOTHING",
+                    (one, month, user_id),
+                )
+            if not had:
+                # With the record, so one can't be written without the other.
+                self._grant(
+                    db,
+                    user_id,
+                    "free",
+                    plans.FREE.credits,
+                    _next_month(),
+                    ref=f"free:{user_id}:{month}",
+                )
+
+    def has_free_month(self, user_id: str) -> bool:
+        """Whether this month's free credits are this account's: not for one
+        the daily cap or a throwaway address left out."""
+        month = f"{datetime.now(UTC):%Y-%m}"
+        return (
+            self._one(
+                "SELECT 1 AS x FROM free_months WHERE user_id = ? AND month = ?", user_id, month
+            )
+            is not None
+        )
+
     # --- balance and free use ----------------------------------------------------
 
     @staticmethod
     def _grants(db: Db, user_id: str) -> list[dict]:
-        """Grants with credits left, in the order they're spent: trial first,
-        then the soonest to expire."""
+        """Grants with credits left, in the order they're spent: free ones
+        first, then the soonest to expire. ("trial": granted before the free
+        plan.)"""
         return db.execute(
             "SELECT id, source, remaining, expires_at FROM credit_grants "
             "WHERE user_id = ? AND remaining > 0 AND expires_at > ? "
-            "ORDER BY source <> 'trial', expires_at, created_at",
+            "ORDER BY source NOT IN ('free', 'trial'), expires_at, created_at",
             (user_id, _ts(now())),
         ).fetchall()
 
     def balance(self, user_id: str) -> tuple[int, int]:
-        """(credits left, of which trial credits)."""
+        """(credits left, of which free ones)."""
         with self._conn() as db:
             grants = self._grants(db, user_id)
         total = sum(g["remaining"] for g in grants)
-        return total, sum(g["remaining"] for g in grants if g["source"] == "trial")
+        return total, sum(g["remaining"] for g in grants if g["source"] in ("free", "trial"))
 
     @staticmethod
     def _free_used(db: Db, payer: str) -> dict[str, int]:
@@ -113,24 +211,17 @@ class BillingMixin:
         with self._conn() as db:
             return self._free_used(db, payer)
 
-    def free_allowance(self, payer: str) -> dict[str, int]:
-        """Free uses a day by kind: the plan's, while the subscription is
-        active; without one, an admin has ``ADMIN_PLAN``'s."""
-        sub = self.subscription(payer)
-        plan = plans.PLANS.get(sub.plan) if sub and sub.active else None
-        if plan is None and self.is_admin_account(payer):
-            plan = plans.ADMIN_PLAN
-        if plan is None:
-            return {"text": 0, "image": 0}
-        return {"text": plan.free_text_per_day, "image": plan.free_images_per_day}
-
     # --- paying ------------------------------------------------------------------
 
-    def take(self, payer: str, actor: str, items: list[Item]) -> list[str]:
-        """Pay for every item, or none (402): free use where the plan allows,
-        else credits. Returns a charge ID for each."""
+    def take(
+        self, payer: str, actor: str, items: list[Item], plan: plans.Plan | None = None
+    ) -> list[str]:
+        """Pay for every item, or none (402): free use where the plan (the
+        payer's, looked up unless given) allows, else credits. Returns a charge
+        ID for each."""
         self.grant_admin_month(payer)
-        allowance = self.free_allowance(payer)
+        self.grant_free_month(payer)
+        allowance = (plan or self.account_plan(payer)).free_per_day
         charges: list[str] = []
         with self._tx() as db:
             used = self._free_used(db, payer)
@@ -159,20 +250,18 @@ class BillingMixin:
                         _ts(now()),
                     ),
                 )
-                if self._spend(db, payer, charge, credits, item.paid_only, grants):
+                if self._spend(db, payer, charge, credits, grants):
                     # Raising undoes the whole batch.
-                    raise self._not_enough(payer, actor, item, items, grants, have)
+                    raise self._not_enough(payer, actor, items, have)
                 charges.append(charge)
         return charges
 
-    def _spend(self, db, payer, charge, credits, paid_only, grants) -> int:
+    def _spend(self, db, payer, charge, credits, grants) -> int:
         """Take `credits` from the grants; returns what they couldn't cover."""
         left = credits
         for grant in grants:
             if not left:
                 break
-            if paid_only and grant["source"] == "trial":
-                continue
             taken = min(left, grant["remaining"])
             if not taken:
                 continue
@@ -186,25 +275,14 @@ class BillingMixin:
         return left
 
     @staticmethod
-    def _not_enough(
-        payer: str, actor: str, item: Item, items: list[Item], grants: list[dict], have: int
-    ) -> ApiError:
+    def _not_enough(payer: str, actor: str, items: list[Item], have: int) -> ApiError:
         needed = sum(i.credits for i in items)
         whose = "you have" if payer == actor else "this collection's owner has"
-        trial = item.paid_only and any(
-            g["source"] == "trial" and g["remaining"] for g in grants
-        )
-        message = (
-            f"trial credits make {plans.TRIAL_RESOLUTION} video with standard models only; "
-            "buy credits or subscribe for this"
-            if trial
-            else f"not enough credits: this needs {needed} and {whose} {have}"
-        )
         return ApiError(
             402,
             ErrorCode.insufficient_credits,
-            message,
-            {"needed": str(needed), "trial_only": str(trial).lower()},
+            f"not enough credits: this needs {needed} and {whose} {have}",
+            {"needed": str(needed)},
         )
 
     @staticmethod
@@ -524,47 +602,4 @@ class BillingMixin:
                 "INSERT INTO stripe_events (id, created_at) VALUES (?, ?) "
                 "ON CONFLICT (id) DO NOTHING",
                 (event_id, _ts(now())),
-            )
-
-    # --- the free trial -------------------------------------------------------------
-
-    def claim_trial(self, user_id: str, identities: list[str], daily_cap: int) -> bool:
-        """Give the trial to a new person: once per email and per phone number,
-        and to at most `daily_cap` people a day. Someone who had it keeps
-        their later email or phone on record too, so neither gets it again."""
-        marks = ", ".join("?" for _ in identities)
-        had_sql = (
-            "SELECT identity, created_at FROM trial_claims "
-            f"WHERE identity IN ({marks}) OR user_id = ?"
-        )
-        # Asked at every sign-in: nothing to write for most.
-        known = {r["identity"] for r in self._all(had_sql, *identities, user_id)}
-        if known.issuperset(identities):
-            return False
-        with self._tx() as db:
-            had = db.execute(had_sql, (*identities, user_id)).fetchall()
-            if not had:
-                today = db.execute(
-                    "SELECT COUNT(DISTINCT user_id) AS n FROM trial_claims "
-                    "WHERE created_at >= ?",
-                    (_ts(day_start()),),
-                ).fetchone()
-                if int(today["n"]) >= daily_cap:
-                    return False
-            for identity in identities:
-                db.execute(
-                    "INSERT INTO trial_claims (identity, user_id, created_at) "
-                    "VALUES (?, ?, ?) ON CONFLICT (identity) DO NOTHING",
-                    (identity, user_id, had[0]["created_at"] if had else _ts(now())),
-                )
-            if had:
-                return False
-            # With the claim, so one can't be recorded without the other.
-            return self._grant(
-                db,
-                user_id,
-                "trial",
-                plans.TRIAL_CREDITS,
-                now() + timedelta(days=plans.TRIAL_DAYS),
-                ref=f"trial:{user_id}",
             )

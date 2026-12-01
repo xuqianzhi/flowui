@@ -137,7 +137,10 @@ more than a day ago is erased when the API starts.
 
 Every error is `{"error": {"code", "message", "context"}}`; see `ErrorCode`.
 Generating, running a step and AI edits answer 402 `insufficient_credits` when
-the collection's owner can't pay.
+the collection's owner can't pay. With billing on, they answer 403 `plan_limit`
+for a model or video resolution the owner's plan lacks, and so does creating a
+collection or project past the owner's limit. `GET /collections/{id}/plan` says
+what the owner's plan allows there.
 
 ## Routing (what generate calls)
 

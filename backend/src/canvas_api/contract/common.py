@@ -142,6 +142,9 @@ class ErrorCode(StrEnum):
     quota_exceeded = "quota_exceeded"
     # Not enough credits to pay for it (402).
     insufficient_credits = "insufficient_credits"
+    # The payer's plan lacks the model or resolution, or has no room for
+    # another collection or project (403).
+    plan_limit = "plan_limit"
     # Generation is turned off for now (503).
     generation_off = "generation_off"
     # Someone else (or your other tab) is editing the project (409).

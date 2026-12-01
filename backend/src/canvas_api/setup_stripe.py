@@ -21,33 +21,52 @@ from .billing.stripe import Stripe, StripeError
 TAX_CODE = "txcd_10105002"
 
 
-def wanted() -> list[tuple[str, str, int, bool]]:
-    """(lookup key, product name, US dollars, monthly)."""
+def wanted() -> list[tuple[str, str, int, bool, tuple[str, ...]]]:
+    """(lookup key, product name, US dollars, monthly, the lookup keys of its
+    earlier prices)."""
     items = [
-        (p.lookup_key, f"FlowUI {p.label}: {p.credits:,} credits a month", p.usd, True)
+        (
+            p.lookup_key,
+            f"FlowUI {p.label}: {p.credits:,} credits a month",
+            p.usd,
+            True,
+            p.old_lookup_keys,
+        )
         for p in plans.PLANS.values()
     ]
     name = f"FlowUI top-up: {plans.TOPUP_CREDITS:,} credits"
-    items.append((plans.TOPUP_KEY, name, plans.TOPUP_USD, False))
+    items.append((plans.TOPUP_KEY, name, plans.TOPUP_USD, False, ()))
     items.append(
         (
             plans.TOPUP_SUBSCRIBER_KEY,
             f"{name} (subscriber price)",
             plans.TOPUP_SUBSCRIBER_USD,
             False,
+            (),
         )
     )
     return items
 
 
+def _prices(stripe: Stripe, keys: list[str]) -> list[dict]:
+    return stripe.get("/prices", {"lookup_keys": keys, "active": True})["data"]
+
+
 def setup(stripe: Stripe) -> None:
-    for key, name, usd, monthly in wanted():
-        if stripe.get("/prices", {"lookup_keys": [key], "active": True})["data"]:
+    for key, name, usd, monthly, old_keys in wanted():
+        if _prices(stripe, [key]):
             print(f"  {key}: exists")
             continue
-        product = stripe.post("/products", {"name": name, "tax_code": TAX_CODE})
+        # A new price for a plan goes on the product it already has. The old
+        # price keeps its key: subscribers on it are known by it.
+        old = _prices(stripe, list(old_keys)) if old_keys else []
+        product = (
+            old[0]["product"]
+            if old
+            else stripe.post("/products", {"name": name, "tax_code": TAX_CODE})["id"]
+        )
         price = {
-            "product": product["id"],
+            "product": product,
             "currency": "usd",
             "unit_amount": usd * 100,
             "lookup_key": key,

@@ -89,11 +89,13 @@ def plan(
     refs: list[Reference],
     catalog: Catalog | None = None,
     admin: bool = False,
+    allowed: frozenset[str] | None = None,
 ) -> Plan:
     """Validate a generate request and decide what to run.
 
     `refs` holds each referenced node with its selected output; callers raise
     `missing_ref_output` for references without one before calling this.
+    `allowed` (the models of the owner's plan) picks a node's default.
     The wording the backend adds follows the prompt.
     """
     # Inputs go in the order the prompt first mentions their IDs, and each
@@ -112,7 +114,7 @@ def plan(
     video_refs = sum(r.output.kind == MediaKind.video for r in refs)
     operation = _route(node.kind, image_refs, video_refs)
     catalog = catalog or Catalog()
-    model = catalog.get(node.kind, node.params.model)
+    model = catalog.get(node.kind, node.params.model, allowed)
     if model.public_id and not admin:
         # An admin set it on the node: anyone else sees, and gets, this one.
         model = catalog.get(node.kind, model.public_id)

@@ -11,7 +11,6 @@ from fastapi import Depends, Request
 from fastapi.concurrency import run_in_threadpool
 
 from .auth import Authenticator, User
-from .billing import trial
 from .catalog import Catalog
 from .config import Settings
 from .contract import EDIT_SESSION_HEADER, ErrorCode, Role
@@ -64,13 +63,12 @@ _SEEN_EVERY_S = 600
 
 
 def _arrived(request: Request, user: User) -> None:
-    """Record the sign-in, and give a newcomer their free trial."""
+    """Record the sign-in, and give this month's free credits if due."""
     store: Store = request.app.state.store
     settings: Settings = request.app.state.settings
     store.ensure_user(user.id, user.email, user.phone)
-    who = trial.identities(user.email, user.phone)
-    if settings.billing and settings.trials_per_day and who:
-        store.claim_trial(user.id, who, settings.trials_per_day)
+    if settings.billing:
+        store.grant_free_month(user.id)
 
 
 async def _current_user(request: Request) -> User:

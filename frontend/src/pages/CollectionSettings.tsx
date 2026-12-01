@@ -6,6 +6,7 @@ import { api, unwrap } from "../api/client";
 import type { CollectionUpdate, NodeParams } from "../api/types";
 import { errorText, useT } from "../i18n";
 import { ParamFields } from "../node/NodeSettings";
+import { usePayer } from "../store/billing";
 import type { CollectionView } from "./HomePage";
 
 const KINDS = ["text", "image", "video"] as const;
@@ -16,6 +17,8 @@ export function CollectionSettings({ view }: { view: CollectionView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const defaults = collection.node_defaults;
+  // The model pickers go by the plan of whoever pays here.
+  usePayer(collection.id);
 
   const save = async (changes: Omit<CollectionUpdate, "version">) => {
     setBusy(true);

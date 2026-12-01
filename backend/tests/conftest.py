@@ -291,7 +291,7 @@ def billing_settings(data_dir: Path, database_url: str):
         billing=True,
         stripe_secret_key="sk_test_x",
         stripe_webhook_secret=SECRET,
-        trials_per_day=0,
+        new_free_per_day=0,
     )
 
 

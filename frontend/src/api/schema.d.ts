@@ -176,6 +176,7 @@ export interface paths {
          * Create Collection
          * @description A new collection, yours (its owner), with one workflow: ``workflow``
          *     if given (copy one from another collection), else the built-in one.
+         *     403 ``plan_limit`` if your plan has no room for another.
          */
         post: operations["createCollection"];
         delete?: never;
@@ -327,6 +328,26 @@ export interface paths {
         patch: operations["updateMember"];
         trace?: never;
     };
+    "/api/collections/{collection_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Collection Plan
+         * @description What the owner's plan allows here: they pay for what's generated.
+         */
+        get: operations["getCollectionPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/collections/{collection_id}/projects": {
         parameters: {
             query?: never;
@@ -345,7 +366,8 @@ export interface paths {
          * Create Project
          * @description Create a project. It runs on the collection's active workflow and
          *     starts with one uploaded node per collection asset, down the left side
-         *     of its canvas.
+         *     of its canvas. 403 ``plan_limit`` if the owner's plan has no room for
+         *     another.
          */
         post: operations["createProject"];
         delete?: never;
@@ -1239,10 +1261,14 @@ export interface components {
              * @default false
              */
             cancel_at_period_end: boolean;
+            /** Free Balance */
+            free_balance: number;
             /** Free Images Limit */
             free_images_limit: number;
             /** Free Images Used */
             free_images_used: number;
+            /** Free Monthly */
+            free_monthly: boolean;
             /** Free Text Limit */
             free_text_limit: number;
             /** Free Text Used */
@@ -1258,10 +1284,9 @@ export interface components {
             period_end: string | null;
             /** Plan */
             plan: string | null;
+            rules: components["schemas"]["PlanRules"];
             /** Status */
             status: string | null;
-            /** Trial Balance */
-            trial_balance: number;
         };
         /** Body_uploadCollectionAsset */
         Body_uploadCollectionAsset: {
@@ -1576,7 +1601,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "job_sent" | "provider_error" | "duplicate_name" | "no_id" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "insufficient_credits" | "generation_off" | "project_locked" | "edit_conflict";
+        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "job_sent" | "provider_error" | "duplicate_name" | "no_id" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "insufficient_credits" | "plan_limit" | "generation_off" | "project_locked" | "edit_conflict";
         /** ErrorDetail */
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
@@ -2071,8 +2096,14 @@ export interface components {
         };
         /** PlanInfo */
         PlanInfo: {
+            /** Ads */
+            ads: number;
+            /** Collections */
+            collections: number | null;
             /** Credits */
             credits: number;
+            /** Discount Pct */
+            discount_pct: number;
             /** Free Images Per Day */
             free_images_per_day: number;
             /** Free Text Per Day */
@@ -2081,8 +2112,30 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** Model Names */
+            model_names: {
+                [key: string]: string[];
+            } | null;
+            /** Projects */
+            projects: number | null;
+            /** Resolutions */
+            resolutions: string[] | null;
             /** Usd */
             usd: number;
+        };
+        /**
+         * PlanRules
+         * @description What the plan of whoever pays allows, and takes off prices.
+         */
+        PlanRules: {
+            /** Discount Pct */
+            discount_pct: number;
+            /** Id */
+            id: string;
+            /** Models */
+            models: string[] | null;
+            /** Resolutions */
+            resolutions: string[] | null;
         };
         /**
          * Position
@@ -2099,10 +2152,6 @@ export interface components {
          * @description What is sold, in US dollars. Model prices in credits: listModels.
          */
         PriceList: {
-            /** Ad Image Credits */
-            ad_image_credits: number;
-            /** Ad Video Credits */
-            ad_video_credits: number;
             /** Plans */
             plans: components["schemas"]["PlanInfo"][];
             /** Topup Credits */
@@ -2111,8 +2160,6 @@ export interface components {
             topup_subscriber_usd: number;
             /** Topup Usd */
             topup_usd: number;
-            /** Trial Credits */
-            trial_credits: number;
         };
         /** Project */
         Project: {
@@ -3118,6 +3165,15 @@ export interface operations {
                     "application/json": components["schemas"]["Collection"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -3690,6 +3746,46 @@ export interface operations {
             };
         };
     };
+    getCollectionPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRules"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listProjects: {
         parameters: {
             query?: never;
@@ -3752,6 +3848,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Not Found */

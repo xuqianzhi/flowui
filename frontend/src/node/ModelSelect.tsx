@@ -2,7 +2,15 @@
 import type { MediaKind, NodeParams } from "../api/types";
 import { ParamSelect } from "../canvas/ParamSelect";
 import { useT } from "../i18n";
-import { creditsFor, freeLeft, modelOf, useBilling } from "../store/billing";
+import { billingHref } from "../router";
+import {
+  allowsModel,
+  creditsFor,
+  freeLeft,
+  modelOf,
+  useBilling,
+  useRules,
+} from "../store/billing";
 
 export function ModelSelect({
   kind,
@@ -16,18 +24,35 @@ export function ModelSelect({
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
+  const rules = useRules();
+  const ownerPays = useBilling((s) => s.ownerPays);
   const options = models.filter((m) => m.kind === kind);
-  const chosen = modelOf(models, kind, value);
+  const chosen = modelOf(models, kind, value, rules);
   if (!chosen) return null;
+  const locked = options.some((m) => !allowsModel(rules, m.id));
   return (
-    <ParamSelect
-      className="model-select"
-      label={t("model")}
-      value={chosen.id}
-      options={options.map((m) => m.id)}
-      format={(id) => options.find((m) => m.id === id)?.label ?? id}
-      onChange={onChange}
-    />
+    <>
+      <ParamSelect
+        className="model-select"
+        label={t("model")}
+        value={chosen.id}
+        options={options.map((m) => m.id)}
+        format={(id) => {
+          const name = options.find((m) => m.id === id)?.label ?? id;
+          if (allowsModel(rules, id)) return name;
+          // Only whoever pays can upgrade.
+          return t(ownerPays ? "model_not_in_plan" : "model_locked", { model: name });
+        }}
+        disabled={(id) => !allowsModel(rules, id)}
+        onChange={onChange}
+      />
+      {/* Upgrading yourself wouldn't change an owner's plan. */}
+      {locked && !ownerPays && (
+        <a className="upgrade-link nodrag" href={billingHref}>
+          {t("upgrade")}
+        </a>
+      )}
+    </>
   );
 }
 
@@ -45,7 +70,8 @@ export function Cost({
   const models = useBilling((s) => s.models);
   const billing = useBilling((s) => s.billing);
   const ownerPays = useBilling((s) => s.ownerPays);
-  const model = modelOf(models, kind, value);
+  const rules = useRules();
+  const model = modelOf(models, kind, value, rules);
   if (!billing || !model) return null;
   // No price for what the model can't make (the card warns about it).
   if (params?.kind === "video" && !(params.resolution in model.credits_by_second)) {
@@ -55,7 +81,7 @@ export function Cost({
   const left = model.free && !ownerPays ? freeLeft(billing, kind) : 0;
   return (
     <span className="cost" title={ownerPays ? t("cost_owner") : undefined}>
-      {left > 0 ? t("cost_free", { n: left }) : t.n("cost_credits", creditsFor(model, params))}
+      {left > 0 ? t("cost_free", { n: left }) : t.n("cost_credits", creditsFor(model, params, rules))}
     </span>
   );
 }

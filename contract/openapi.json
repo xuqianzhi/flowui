@@ -198,6 +198,10 @@
             "title": "Cancel At Period End",
             "type": "boolean"
           },
+          "free_balance": {
+            "title": "Free Balance",
+            "type": "integer"
+          },
           "free_images_limit": {
             "title": "Free Images Limit",
             "type": "integer"
@@ -205,6 +209,10 @@
           "free_images_used": {
             "title": "Free Images Used",
             "type": "integer"
+          },
+          "free_monthly": {
+            "title": "Free Monthly",
+            "type": "boolean"
           },
           "free_text_limit": {
             "title": "Free Text Limit",
@@ -246,6 +254,9 @@
             ],
             "title": "Plan"
           },
+          "rules": {
+            "$ref": "#/components/schemas/PlanRules"
+          },
           "status": {
             "anyOf": [
               {
@@ -256,16 +267,14 @@
               }
             ],
             "title": "Status"
-          },
-          "trial_balance": {
-            "title": "Trial Balance",
-            "type": "integer"
           }
         },
         "required": [
           "payments",
           "balance",
-          "trial_balance",
+          "free_balance",
+          "free_monthly",
+          "rules",
           "plan",
           "status",
           "period_end",
@@ -1020,6 +1029,7 @@
           "forbidden",
           "quota_exceeded",
           "insufficient_credits",
+          "plan_limit",
           "generation_off",
           "project_locked",
           "edit_conflict"
@@ -2304,8 +2314,27 @@
       "PlanInfo": {
         "additionalProperties": false,
         "properties": {
+          "ads": {
+            "title": "Ads",
+            "type": "integer"
+          },
+          "collections": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections"
+          },
           "credits": {
             "title": "Credits",
+            "type": "integer"
+          },
+          "discount_pct": {
+            "title": "Discount Pct",
             "type": "integer"
           },
           "free_images_per_day": {
@@ -2324,6 +2353,48 @@
             "title": "Label",
             "type": "string"
           },
+          "model_names": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Names"
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projects"
+          },
+          "resolutions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolutions"
+          },
           "usd": {
             "title": "Usd",
             "type": "integer"
@@ -2335,9 +2406,65 @@
           "usd",
           "credits",
           "free_text_per_day",
-          "free_images_per_day"
+          "free_images_per_day",
+          "discount_pct",
+          "model_names",
+          "resolutions",
+          "collections",
+          "projects",
+          "ads"
         ],
         "title": "PlanInfo",
+        "type": "object"
+      },
+      "PlanRules": {
+        "additionalProperties": false,
+        "description": "What the plan of whoever pays allows, and takes off prices.",
+        "properties": {
+          "discount_pct": {
+            "title": "Discount Pct",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models"
+          },
+          "resolutions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolutions"
+          }
+        },
+        "required": [
+          "id",
+          "discount_pct",
+          "models",
+          "resolutions"
+        ],
+        "title": "PlanRules",
         "type": "object"
       },
       "Position": {
@@ -2364,14 +2491,6 @@
         "additionalProperties": false,
         "description": "What is sold, in US dollars. Model prices in credits: listModels.",
         "properties": {
-          "ad_image_credits": {
-            "title": "Ad Image Credits",
-            "type": "integer"
-          },
-          "ad_video_credits": {
-            "title": "Ad Video Credits",
-            "type": "integer"
-          },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/PlanInfo"
@@ -2390,20 +2509,13 @@
           "topup_usd": {
             "title": "Topup Usd",
             "type": "integer"
-          },
-          "trial_credits": {
-            "title": "Trial Credits",
-            "type": "integer"
           }
         },
         "required": [
           "plans",
           "topup_credits",
           "topup_usd",
-          "topup_subscriber_usd",
-          "trial_credits",
-          "ad_video_credits",
-          "ad_image_credits"
+          "topup_subscriber_usd"
         ],
         "title": "PriceList",
         "type": "object"
@@ -4089,7 +4201,7 @@
         ]
       },
       "post": {
-        "description": "A new collection, yours (its owner), with one workflow: ``workflow``\nif given (copy one from another collection), else the built-in one.",
+        "description": "A new collection, yours (its owner), with one workflow: ``workflow``\nif given (copy one from another collection), else the built-in one.\n403 ``plan_limit`` if your plan has no room for another.",
         "operationId": "createCollection",
         "requestBody": {
           "content": {
@@ -4111,6 +4223,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "422": {
             "content": {
@@ -4925,6 +5047,63 @@
         ]
       }
     },
+    "/api/collections/{collection_id}/plan": {
+      "get": {
+        "description": "What the owner's plan allows here: they pay for what's generated.",
+        "operationId": "getCollectionPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "col_k2m9"
+              ],
+              "pattern": "^col_[A-Za-z0-9]+$",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRules"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Collection Plan",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
     "/api/collections/{collection_id}/projects": {
       "get": {
         "description": "The collection's projects, most recently updated first, with counts,\na cover, and who else is editing each right now.",
@@ -4986,7 +5165,7 @@
         ]
       },
       "post": {
-        "description": "Create a project. It runs on the collection's active workflow and\nstarts with one uploaded node per collection asset, down the left side\nof its canvas.",
+        "description": "Create a project. It runs on the collection's active workflow and\nstarts with one uploaded node per collection asset, down the left side\nof its canvas. 403 ``plan_limit`` if the owner's plan has no room for\nanother.",
         "operationId": "createProject",
         "parameters": [
           {
@@ -5023,6 +5202,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {

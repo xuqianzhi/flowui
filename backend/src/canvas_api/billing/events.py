@@ -36,13 +36,18 @@ def _subscription(store: Store, stripe: Stripe, subscription_id: str) -> Subscri
     item = data["items"]["data"][0]
     # Newer API versions put the period on the item.
     end = item.get("current_period_end") or data.get("current_period_end")
+    # Set to end with this period: older subscriptions say so with a flag,
+    # newer ones (the portal's, too) with the time they end.
+    ending = data.get("cancel_at_period_end") or (
+        data.get("cancel_at") and end and data["cancel_at"] <= end
+    )
     sub = Subscription(
         user,
         data["id"],
-        (item["price"].get("lookup_key") or "").removesuffix("_monthly"),
+        plans.plan_of_price(item["price"].get("lookup_key") or ""),
         data["status"],
         datetime.fromtimestamp(end, UTC) if end else None,
-        bool(data.get("cancel_at_period_end")),
+        bool(ending),
     )
     store.save_subscription(sub)
     return sub

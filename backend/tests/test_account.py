@@ -52,12 +52,12 @@ def test_everything_of_theirs_goes_and_others_keep_theirs(client, settings):
         assert default_collection(again)
 
 
-def test_no_second_trial_after_deleting(data_dir, database_url):
+def test_no_second_free_allowance_after_deleting(data_dir, database_url):
     from .conftest import make_settings
 
-    settings = make_settings(data_dir, database_url, billing=True, trials_per_day=5)
+    settings = make_settings(data_dir, database_url, billing=True, new_free_per_day=5)
     with signed_in(create_app(settings)) as client:
-        assert client.get("/api/billing").json()["balance"] == 500
+        assert client.get("/api/billing").json()["balance"] == 300
         assert delete(client).status_code == 204
         assert client.get("/api/billing").json()["balance"] == 0
 

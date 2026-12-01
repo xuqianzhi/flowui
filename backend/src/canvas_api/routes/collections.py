@@ -21,6 +21,7 @@ from ..contract import (
     MediaKind,
     Member,
     MemberUpdate,
+    PlanRules,
     Project,
     ProjectCreate,
     ProjectSummary,
@@ -33,6 +34,7 @@ from ..deps import (
     AccessDep,
     CatalogDep,
     FilesDep,
+    SpendingDep,
     StoreDep,
     UserDep,
     WorkerDep,
@@ -40,6 +42,7 @@ from ..deps import (
 )
 from ..errors import ApiError, responses
 from ..files import delete_all
+from .billing import plan_rules
 
 router = APIRouter(tags=["collections"])
 owner_only = [Depends(require_owner)]
@@ -52,12 +55,16 @@ def list_collections(store: StoreDep, user: UserDep) -> list[CollectionSummary]:
 
 
 @router.post(
-    "/collections", status_code=201, operation_id="createCollection", responses=responses()
+    "/collections", status_code=201, operation_id="createCollection", responses=responses(403)
 )
-def create_collection(body: CollectionCreate, store: StoreDep, user: UserDep) -> Collection:
+def create_collection(
+    body: CollectionCreate, store: StoreDep, user: UserDep, spending: SpendingDep
+) -> Collection:
     """A new collection, yours (its owner), with one workflow: ``workflow``
-    if given (copy one from another collection), else the built-in one."""
-    return store.create_collection(user.id, body)
+    if given (copy one from another collection), else the built-in one.
+    403 ``plan_limit`` if your plan has no room for another."""
+    most = store.account_plan(user.id).collections if spending.billing else None
+    return store.create_collection(user.id, body, most)
 
 
 @router.get(
@@ -67,15 +74,18 @@ def get_collection(collection_id: CollectionId, store: StoreDep, user: UserDep) 
     return store.get_collection(collection_id, user.id)
 
 
-def _check_defaults(catalog, current: Collection, body: CollectionUpdate) -> None:
+def _check_defaults(
+    catalog, current: Collection, body: CollectionUpdate, allowed: frozenset[str] | None
+) -> None:
     """422 for default node settings that couldn't generate: a model this
-    server doesn't offer, or settings its video model can't make."""
+    server doesn't offer, or settings its video model can't make. `allowed`:
+    the models of the owner's plan, which pick the default ones."""
     defaults = body.node_defaults or current.node_defaults
     for kind in (MediaKind.text, MediaKind.image):
         catalog.get(kind, getattr(defaults, kind.value).model)
     ratio = body.default_video_ratio or current.default_video_ratio
     video = VideoParams(ratio=ratio, **defaults.video.model_dump())
-    catalog.check(catalog.get(MediaKind.video, video.model), video, 0, 0)
+    catalog.check(catalog.get(MediaKind.video, video.model, allowed), video, 0, 0)
 
 
 @router.patch(
@@ -89,9 +99,12 @@ def update_collection(
     store: StoreDep,
     user: UserDep,
     catalog: CatalogDep,
+    spending: SpendingDep,
 ) -> Collection:
     if body.node_defaults is not None or body.default_video_ratio is not None:
-        _check_defaults(catalog, store.get_collection(collection_id, user.id), body)
+        current = store.get_collection(collection_id, user.id)
+        allowed = spending.models_of(spending.plan_of(collection_id))
+        _check_defaults(catalog, current, body, allowed)
     return store.update_collection(collection_id, user.id, body)
 
 
@@ -135,15 +148,34 @@ def list_projects(
     "/collections/{collection_id}/projects",
     status_code=201,
     operation_id="createProject",
-    responses=responses(404),
+    responses=responses(403, 404),
 )
 def create_project(
-    collection_id: CollectionId, body: ProjectCreate, store: StoreDep
+    collection_id: CollectionId,
+    body: ProjectCreate,
+    store: StoreDep,
+    spending: SpendingDep,
+    access: AccessDep,
 ) -> Project:
     """Create a project. It runs on the collection's active workflow and
     starts with one uploaded node per collection asset, down the left side
-    of its canvas."""
-    return store.create_project(collection_id, body)
+    of its canvas. 403 ``plan_limit`` if the owner's plan has no room for
+    another."""
+    plan = spending.plan_of(collection_id)
+    most = plan.projects if plan else None
+    return store.create_project(collection_id, body, most, access.role == Role.owner)
+
+
+@router.get(
+    "/collections/{collection_id}/plan",
+    operation_id="getCollectionPlan",
+    responses=responses(404),
+)
+def get_collection_plan(
+    collection_id: CollectionId, spending: SpendingDep, catalog: CatalogDep
+) -> PlanRules:
+    """What the owner's plan allows here: they pay for what's generated."""
+    return plan_rules(spending.plan_of(collection_id), catalog)
 
 
 # --- members -------------------------------------------------------------------------

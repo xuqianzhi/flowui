@@ -105,13 +105,21 @@ class CollectionsMixin:
             raise _not_found("collection", collection_id)
         return self._collection(row)
 
-    def create_collection(self, user_id: str, body: CollectionCreate) -> Collection:
-        """A new collection, owned by `user_id`, with one (active) workflow."""
+    def create_collection(
+        self, user_id: str, body: CollectionCreate, most: int | None = None
+    ) -> Collection:
+        """A new collection, owned by `user_id`, with one (active) workflow.
+        403 ``plan_limit`` if they already own `most`."""
         collection_id, workflow_id, ts = new_id("col"), new_id("wfl"), _ts(now())
         definition = (body.workflow or builtin_workflow()).model_copy(
             update={"id": workflow_id, "version": 1}
         )
         with self._tx() as db:
+            # Counted with the insert, so two requests can't both pass.
+            self._check_room(
+                db, "SELECT COUNT(*) AS n FROM collections WHERE owner_id = ?", user_id,
+                most, "collection",
+            )
             db.execute(
                 "INSERT INTO collections (id, owner_id, name, instruction, active_workflow_id, "
                 "version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)",

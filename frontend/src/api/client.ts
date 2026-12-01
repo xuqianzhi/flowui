@@ -28,7 +28,7 @@ export function setDemo(value: Demo | null) {
 export const inDemo = () => demo !== null;
 
 // Set by store/billing.ts: what to do after a request that may have changed
-// the balance, and when one is refused for lack of credits.
+// the balance, and when one is refused for lack of credits or by the plan.
 export const billingHooks = {
   spent: () => {},
   outOfCredits: (_error: ErrorResponse["error"]) => {},
@@ -70,9 +70,15 @@ api.use({
   },
   async onResponse({ request, response }) {
     if (response.status === 401) signedOutByServer();
-    if (response.status === 402) {
-      const body = (await response.clone().json()) as ErrorResponse;
-      billingHooks.outOfCredits(body.error);
+    if (response.status === 402 || response.status === 403) {
+      // Null: not the API's own error (a proxy's page, say).
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as ErrorResponse | null;
+      if (body?.error && (response.status === 402 || body.error.code === "plan_limit")) {
+        billingHooks.outOfCredits(body.error);
+      }
     }
     if (request.method === "POST" && SPENDS.test(new URL(request.url).pathname)) {
       billingHooks.spent();

@@ -28,10 +28,17 @@ def input_video_seconds(outputs: list[Output]) -> float:
     )
 
 
-def plan_generation(store: Store, worker: Worker, node: Node, admin: bool) -> tuple[Plan, Item]:
-    """What generating `node` would run and cost (409 / 422 if it can't)."""
+def plan_generation(
+    store: Store,
+    worker: Worker,
+    node: Node,
+    admin: bool,
+    allowed: frozenset[str] | None = None,
+) -> tuple[Plan, Item]:
+    """What generating `node` would run and cost (409 / 422 if it can't).
+    `allowed`: the models of the payer's plan, which pick its default."""
     refs = [Reference(node=n, output=o) for n, o in store.node_inputs(node)]
-    planned = plan(node, refs, worker.catalog, admin)
+    planned = plan(node, refs, worker.catalog, admin, allowed)
     params = planned.job_input.params
     video_input_s = input_video_seconds([r.output for r in refs])
     return planned, item(worker.catalog.get(node.kind, params.model), params, video_input_s)
@@ -56,10 +63,13 @@ def queue_generation(
     store: Store, worker: Worker, node: Node, actor: str, spending: Spending, admin: bool
 ) -> Job:
     """Generate `node` for `actor`, charged once it is known to be valid."""
-    planned, cost = plan_generation(store, worker, node, admin)
     collection_id = store.collection_of(node.project_id)
+    owner_plan = spending.plan_of(collection_id)
+    planned, cost = plan_generation(
+        store, worker, node, admin, spending.models_of(owner_plan)
+    )
     spending.check_jobs(collection_id, 1)
-    (charge,) = spending.charge(actor, collection_id, [cost])
+    (charge,) = spending.charge(actor, collection_id, [cost], owner_plan)
     return start_job(store, worker, node, planned, charge)
 
 
