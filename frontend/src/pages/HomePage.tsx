@@ -121,7 +121,14 @@ export function HomePage({ route }: { route: HomeRoute }) {
   );
 }
 
-function HomeRail({ route, collection }: { route: HomeRoute; collection: Collection | null }) {
+/** Also shown by the guided demo (showcase/Showcase.tsx). */
+export function HomeRail({
+  route,
+  collection,
+}: {
+  route: HomeRoute;
+  collection: Pick<Collection, "id" | "name"> | null;
+}) {
   const t = useT();
   const item = (
     href: string,

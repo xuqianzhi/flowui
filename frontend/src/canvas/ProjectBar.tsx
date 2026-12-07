@@ -2,8 +2,8 @@ import { BalanceChip } from "../pages/OutOfCredits";
 import { useEffect, useState } from "react";
 import { collectionHref, homeHref } from "../router";
 import { UNDO_KEY, useCanvas } from "../store/canvas";
-import { useHasBasicView, useShownView } from "../projectView";
-import { useView, type ProjectView } from "../store/view";
+import { useHasBasicView, usePickedView, useShownView } from "../projectView";
+import type { ProjectView } from "../store/view";
 import { useT } from "../i18n";
 import { APP_NAME } from "../appName";
 
@@ -159,10 +159,9 @@ export function useUndoKeys() {
 }
 
 /** Basic | Canvas: how this project is shown (the same project either way). */
-function ViewSwitch() {
+export function ViewSwitch() {
   const t = useT();
-  const projectView = useView((s) => s.projectView);
-  const setProjectView = useView((s) => s.setProjectView);
+  const [projectView, setProjectView] = usePickedView();
   return (
     <div className="segmented topbar__views" role="group" aria-label={t("view_aria")}>
       {VIEWS.map(({ view, label, title }) => (

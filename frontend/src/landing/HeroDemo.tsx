@@ -12,10 +12,25 @@ const MADE_ALL = PER_TOPIC * EXAMPLES.length;
 /** Ticks the full shelf stays before starting over. */
 const HOLD = 6;
 
+const STEP_MS = 300;
+/** Extra once a topic is picked, before it enters the workflow. */
+const PICKED_MS = 500;
+/** Extra once its video is out. */
+const MADE_MS = 1000;
+
+/** How long a tick stays. */
+function tickMs(tick: number): number {
+  const at = tick % (MADE_ALL + HOLD);
+  const phase = at % PER_TOPIC;
+  if (at >= MADE_ALL) return STEP_MS;
+  if (phase === 0) return STEP_MS + PICKED_MS;
+  return phase === PER_TOPIC - 1 ? STEP_MS + MADE_MS : STEP_MS;
+}
+
 export function HeroDemo() {
   const reduced = useReducedMotion();
   const [ref, inView] = useInView<HTMLElement>();
-  const tick = useTick(900, inView && !reduced);
+  const tick = useTick(tickMs, inView && !reduced);
 
   const at = reduced ? MADE_ALL : tick % (MADE_ALL + HOLD);
   const finished = Math.floor((at + 1) / PER_TOPIC);

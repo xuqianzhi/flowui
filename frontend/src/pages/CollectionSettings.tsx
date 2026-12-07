@@ -1,7 +1,7 @@
-// A collection's Settings page: choices every project in it shares. Saved at
-// once (with the collection's version: saving over someone else's newer change
+// A collection's Settings page: its name, and choices every project in it
+// shares. Saved at once (with the collection's version: saving over someone else's newer change
 // is refused, and the page reloads to show theirs).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, unwrap } from "../api/client";
 import type { CollectionUpdate, NodeParams } from "../api/types";
 import { errorText, useT } from "../i18n";
@@ -23,6 +23,7 @@ export function CollectionSettings({ view }: { view: CollectionView }) {
   const save = async (changes: Omit<CollectionUpdate, "version">) => {
     setBusy(true);
     setError("");
+    let saved = true;
     try {
       unwrap(
         await api.PATCH("/api/collections/{collection_id}", {
@@ -32,9 +33,11 @@ export function CollectionSettings({ view }: { view: CollectionView }) {
       );
     } catch (e) {
       setError(t("save_error", { error: errorText(e) }));
+      saved = false;
     }
     await view.reload();
     setBusy(false);
+    return saved;
   };
 
   // What a new node of each kind starts with.
@@ -59,10 +62,38 @@ export function CollectionSettings({ view }: { view: CollectionView }) {
     }
   };
 
+  // The name is saved when leaving the field (Enter leaves it); blank or
+  // unchanged is put back.
+  const [name, setName] = useState(collection.name);
+  useEffect(() => setName(collection.name), [collection.name]);
+  const saveName = () => {
+    const next = name.trim();
+    if (!next || next === collection.name) setName(collection.name);
+    // Not saved: back to the name it has.
+    else void save({ name: next }).then((saved) => saved || setName(collection.name));
+  };
+
   return (
     <main className="home__page" aria-label={t("cs_title")}>
       <div className="home__inner">
         <h1 className="home__title">{t("cs_title")}</h1>
+        <section className="settings__row">
+          <label className="settings__label" htmlFor="collection-name">
+            {t("collection_name")}
+          </label>
+          <input
+            id="collection-name"
+            maxLength={200}
+            value={name}
+            disabled={busy}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setName(collection.name);
+            }}
+          />
+        </section>
         <p className="home__help">{t("cs_help")}</p>
         <p className="home__help">{t("cs_defaults_help")}</p>
         {KINDS.map((kind) => (

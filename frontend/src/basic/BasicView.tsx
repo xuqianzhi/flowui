@@ -187,6 +187,7 @@ const NodeCard = memo(function NodeCard({ node, stepKey }: { node: Node; stepKey
     <article
       ref={card}
       className={`basic-card${active ? " is-active" : ""}`}
+      data-node-id={node.id}
       // Working on a card makes it the step's current node (the canvas opens
       // on it too).
       onFocusCapture={() => !active && openStep(stepKey, node.id)}

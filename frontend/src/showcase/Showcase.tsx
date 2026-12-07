@@ -1,27 +1,36 @@
-// The guided demo, reached from the landing page: the real canvas on a published
-// product-ad project (GET /api/demos), run against a pretend API in the
+// The guided demo, reached from the landing page: the real app on a published
+// air-conditioner ad project (GET /api/demos), run against a pretend API in the
 // browser (demoServer.ts), with a guide pointing at the next thing to click
-// (Guide.tsx). Nothing else reaches the real API or costs anything; what the
-// demo doesn't do asks the visitor to sign up. English only, like the landing
-// page.
-import { ReactFlowProvider } from "@xyflow/react";
+// (Guide.tsx). It starts on the collection's Workflows page, then walks
+// through the project in the basic view; once it's done, the
+// canvas can be switched to. Nothing else reaches the real API or costs
+// anything; what the demo doesn't do asks the visitor to sign up. English
+// only, like the landing page.
+import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
 import { setDemo } from "../api/client";
-import type { ProjectGraph } from "../api/types";
+import type { Collection, ProjectGraph } from "../api/types";
+import { BasicView } from "../basic/BasicView";
 import { Canvas } from "../canvas/Canvas";
-import { useUndoKeys } from "../canvas/ProjectBar";
+import { useUndoKeys, ViewSwitch } from "../canvas/ProjectBar";
 import { Sidebar } from "../canvas/Sidebar";
+import { HomeRail } from "../pages/HomePage";
 import { Wordmark } from "../pages/Wordmark";
+import { WorkflowDesigner } from "../pages/WorkflowDesigner";
 import { Notice } from "../project/Notice";
+import { useShownView } from "../projectView";
 import { syncProject } from "../router";
+import { useBilling } from "../store/billing";
 import { useCanvas } from "../store/canvas";
+import { useView } from "../store/view";
 import { StepPanel } from "../workflow/StepPanel";
 import { WorkflowBar } from "../workflow/WorkflowBar";
-import { createDemoServer, DEMO_PROJECT_ID } from "./demoServer";
-import { Guide } from "./Guide";
+import { DEMO_MODELS } from "./demoModels";
+import { createDemoServer, DEMO_COLLECTION, DEMO_PROJECT_ID } from "./demoServer";
+import { Guide, useDemoDone } from "./Guide";
 
 /** Which published demo is shown. */
-const DEMO_SLUG = "product-ad";
+const DEMO_SLUG = "ac-ad";
 
 /** The demo's content (it needs no sign-in). */
 async function fetchDemo(): Promise<ProjectGraph> {
@@ -53,12 +62,22 @@ export function Showcase({
   const failed = fetchFailed || openFailed;
   const ready = useCanvas((s) => s.load.status === "ready" && s.project?.id === DEMO_PROJECT_ID);
   useUndoKeys();
+  const basic = useShownView() === "basic";
+  const done = useDemoDone();
+  // First the collection's Workflows page, then its project.
+  const [designing, setDesigning] = useState(true);
 
   // Leaving closes the demo project while the demo still answers (its lock
   // and polling stop), and only then lets requests reach the API again.
   useEffect(() => {
     let cancelled = false;
     setFetchFailed(false);
+    setDesigning(true);
+    useView.getState().setDemoView("basic");
+    useView.getState().setDemoStripCollapsed(true);
+    // The model pickers, where nothing has loaded them.
+    const models = useBilling.getState().models;
+    if (!models.length) useBilling.setState({ models: DEMO_MODELS });
     // Fetched afresh each time: its media links last a day or two.
     // Any open project of the visitor's own closes first, to the real API.
     const closed = syncProject({ page: "home" });
@@ -74,6 +93,7 @@ export function Showcase({
       });
     return () => {
       cancelled = true;
+      useBilling.setState({ models });
       leaving = started
         .then(() => useCanvas.getState().closeProject())
         .finally(() => setDemo(null));
@@ -94,8 +114,9 @@ export function Showcase({
           <button type="button" className="showcase__brand has-wordmark" onClick={onExit}>
             <Wordmark />
           </button>
-          <span className="showcase__label">Demo: a product ad from one photo</span>
+          <span className="showcase__label">Demo: an air conditioner ad, start to finish</span>
           <div className="showcase__actions">
+            {ready && !designing && (done || !basic) && <ViewSwitch />}
             <button type="button" className="button" onClick={restart}>
               Start over
             </button>
@@ -104,40 +125,91 @@ export function Showcase({
             </button>
           </div>
         </header>
-        {/* Laid out as a project's page is (App.tsx). */}
-        <div className="app__body">
-          {ready && (
-            <>
-              <Sidebar />
-              <WorkflowBar />
-            </>
-          )}
-          <main className="app__main">
-            {failed && (
-              <div className="app__notice app__notice--error">
-                <strong>The demo couldn't load.</strong>
-                <button type="button" className="button" onClick={restart}>
-                  Try again
-                </button>
-              </div>
-            )}
-            {!ready && !failed && <div className="app__notice">Loading the demo…</div>}
+        {ready && designing ? (
+          <DemoCollection onElsewhere={() => setAskSignUp(true)} />
+        ) : (
+          // Laid out as a project's page is (App.tsx).
+          <div className="app__body">
             {ready && (
               <>
-                <Canvas />
-                <StepPanel />
-                <Notice />
+                <Sidebar />
+                <WorkflowBar />
               </>
             )}
-          </main>
-        </div>
-        {ready && <Guide signedIn={signedIn} onSignUp={signUp} onRestart={restart} />}
+            <main className="app__main">
+              {failed && (
+                <div className="app__notice app__notice--error">
+                  <strong>The demo couldn't load.</strong>
+                  <button type="button" className="button" onClick={restart}>
+                    Try again
+                  </button>
+                </div>
+              )}
+              {!ready && !failed && <div className="app__notice">Loading the demo…</div>}
+              {ready && (
+                <>
+                  {basic ? (
+                    <BasicView />
+                  ) : (
+                    <>
+                      <Canvas />
+                      <StepPanel />
+                      <FitCanvas />
+                    </>
+                  )}
+                  <Notice />
+                </>
+              )}
+            </main>
+          </div>
+        )}
+        {ready && (
+          <Guide
+            designing={designing}
+            onDesigned={() => setDesigning(false)}
+            signedIn={signedIn}
+            onSignUp={signUp}
+            onRestart={restart}
+          />
+        )}
         {askSignUp && (
           <SignUpPrompt signedIn={signedIn} onSignUp={signUp} onClose={closeSignUp} />
         )}
       </div>
     </ReactFlowProvider>
   );
+}
+
+/** The demo collection's Workflows page. Its menu's links lead out of the
+    demo, so they ask for a sign-up instead. */
+function DemoCollection({ onElsewhere }: { onElsewhere: () => void }) {
+  return (
+    <div
+      className="home__body demo-collection"
+      onClickCapture={(e) => {
+        if (!(e.target as Element).closest("a")) return;
+        e.preventDefault();
+        onElsewhere();
+      }}
+    >
+      <HomeRail
+        route={{ page: "collection", collectionId: DEMO_COLLECTION.id, tab: "workflows" }}
+        collection={DEMO_COLLECTION}
+      />
+      <WorkflowDesigner view={{ collection: DEMO_COLLECTION as Collection, reload: async () => {} }} />
+    </div>
+  );
+}
+
+/** The canvas, switched to: the whole board, no step panel over it. */
+function FitCanvas() {
+  const flow = useReactFlow();
+  useEffect(() => {
+    useCanvas.getState().openStep(null);
+    const timer = setTimeout(() => void flow.fitView({ padding: 0.1, duration: 400 }), 300);
+    return () => clearTimeout(timer);
+  }, [flow]);
+  return null;
 }
 
 function SignUpPrompt({

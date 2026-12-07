@@ -22,10 +22,12 @@ Or by hand: `cd backend && docker compose up -d api`, then
 ## Using it
 
 - **Signed out:** visitors get a landing page. "See how it works" and
-  "Explore the example" open a guided demo that plays back a published project
-  in the browser (nothing is generated or paid for). "Start free" and
-  the demo's sign-up buttons open sign-up (Google, email and password, or
-  phone; locally, typing an email).
+  "Explore the example" open a guided demo that plays back a published
+  project in the browser (nothing is generated or paid for): it opens on the
+  finished ad over the collection's Workflows page, goes through the project
+  in the basic view, and ends on the canvas. "Start free" and the demo's
+  sign-up buttons open sign-up (Google, email and password, or phone;
+  locally, typing an email).
   The landing page lists the prices. These pages are English only.
 - **Deleting an account** is at the bottom of `#/billing` (`DeleteAccount.tsx`).
 - **Admins** (`CANVAS_ALLOWED_EMAILS`, local work included) have the
@@ -76,8 +78,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
       **Active** and every project runs on it. **Make active** switches all
       projects (steps the new one lacks are hidden, not deleted);
       **Copy from another collection…** brings one in.
-    - **Settings** (`/settings`): what new nodes in the collection start
-      with, however they're made: the **model** for text, image and video
+    - **Settings** (`/settings`): the collection's name (saved on leaving the
+      field), and what new nodes in the collection start with, however they're made: the **model** for text, image and video
       nodes, image size and quality, and video ratio (9:16 unless changed),
       length, resolution and sound. A workflow run's own video lengths win.
       Nodes already made keep their settings.
@@ -229,7 +231,9 @@ src/
               #/c/<id>[/<section>], #/project/<id>
   projectView.ts  which view a project is shown in
   showcase/   the guided demo for signed-out visitors: Showcase.tsx, Guide.tsx
-              (its tour, written for the product-ad demo), demoServer.ts (a
+              (its tour, written for the air-conditioner ad demo; it opens on
+              ac-ad.mp4, the finished ad), demoModels.ts (the models
+              its pickers offer, copied from the backend), demoServer.ts (a
               pretend API in the browser that plays back a published demo,
               GET /api/demos/{slug}; publishing: see DEPLOY.md)
   landing/    the signed-out landing page's animated parts: HeroDemo.tsx,

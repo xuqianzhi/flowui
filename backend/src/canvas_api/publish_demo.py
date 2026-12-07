@@ -9,7 +9,7 @@ Local (from this database to itself):
 
     cd backend
     docker compose exec api python -m canvas_api.publish_demo \\
-      --project prj_... --slug product-ad
+      --project prj_... --slug ac-ad
 
 To the deployed app, once its API is running this version: set
 TARGET_DATABASE_URL to the Supabase string and give --bucket, with Google
@@ -20,7 +20,7 @@ credentials as in copy_local_data.py:
       -v ../data:/app/data \\
       -e TARGET_DATABASE_URL -e GOOGLE_CLOUD_PROJECT=flowui-studio \\
       api python -m canvas_api.publish_demo --project prj_... \\
-        --slug product-ad --bucket flowui-studio.firebasestorage.app
+        --slug ac-ad --bucket flowui-studio.firebasestorage.app
 
 Add --dry-run to only see what it would publish.
 """
@@ -101,7 +101,7 @@ def publish(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--project", required=True, help="the finished project's id")
-    parser.add_argument("--slug", required=True, help="the demo's name, e.g. product-ad")
+    parser.add_argument("--slug", required=True, help="the demo's name, e.g. ac-ad")
     parser.add_argument("--bucket", default="", help="target bucket ('' = same files)")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)

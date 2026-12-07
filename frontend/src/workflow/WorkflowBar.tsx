@@ -5,9 +5,8 @@
 // underneath).
 import { StepResults } from "../basic/StepResults";
 import { useT, type Key } from "../i18n";
-import { useShownView } from "../projectView";
+import { useShownView, useStripCollapsed } from "../projectView";
 import { useCanvas } from "../store/canvas";
-import { useView } from "../store/view";
 import { useAboutStep, useStepViews } from "./StepRun";
 import { currentStepKey, type StepState } from "./status";
 
@@ -24,8 +23,7 @@ export function WorkflowBar() {
   const openStep = useCanvas((s) => s.openStep);
   const views = useStepViews();
   const about = useAboutStep();
-  const collapsed = useView((s) => s.stripCollapsed);
-  const setCollapsed = useView((s) => s.setStripCollapsed);
+  const [collapsed, setCollapsed] = useStripCollapsed();
   const basic = useShownView() === "basic";
   if (!project) return null;
   const current = currentStepKey(project.description, views);

@@ -6,17 +6,11 @@ import { useInView, useReducedMotion } from "./motion";
 
 type Plan = PriceList["plans"][number];
 
-const MOST_ADS = 30;
+const MOST_ADS = 100;
 
-/** The models a plan allows, a line each ("All models" for all). */
-function modelLines(plan: Plan): string[] {
-  if (!plan.model_names) return ["All models"];
-  const only = plan.resolutions ? ` (${plan.resolutions.join(", ")} only)` : "";
-  return [
-    `Text: ${plan.model_names.text?.join(", ")}`,
-    `Images: ${plan.model_names.image?.join(", ")}`,
-    `Video: ${plan.model_names.video?.join(", ")}${only}`,
-  ];
+/** About how many example ads a month: large counts to the nearest ten. */
+function adsFor(plan: Plan): number {
+  return plan.ads >= 50 ? Math.round(plan.ads / 10) * 10 : plan.ads;
 }
 
 /** "1 project", "10 projects", "Unlimited projects". */
@@ -64,8 +58,8 @@ export function Pricing({
   const plans = prices.plans;
   // The slider picks among the plans that can make the example ad.
   const paid = plans.filter((p) => p.ads > 0);
-  const fit = paid.find((p) => p.ads >= ads) ?? paid.at(-1)!;
-  const over = ads > fit.ads;
+  const fit = paid.find((p) => adsFor(p) >= ads) ?? paid.at(-1)!;
+  const over = ads > adsFor(fit);
 
   return (
     <div ref={ref} className={`pricing${shown || still ? " is-shown" : ""}`}>
@@ -130,7 +124,7 @@ function PlanCard({
   onStart: () => void;
 }) {
   const usd = useCountUp(plan.usd, shown, still);
-  const makes = plan.ads;
+  const makes = adsFor(plan);
   const used = makes ? Math.min(1, wanted / makes) : 0;
   return (
     <li
@@ -162,9 +156,7 @@ function PlanCard({
         {plan.discount_pct > 0 && <li>{plan.discount_pct}% off every generation</li>}
         {plan.free_text_per_day > 0 && <li>{plan.free_text_per_day} free text steps a day</li>}
         {plan.free_images_per_day > 0 && <li>{plan.free_images_per_day} free images a day</li>}
-        {modelLines(plan).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
+        <li>{plan.model_names ? "Limited model access" : "All models"}</li>
         <li>{howMany(plan.collections, "collection")}</li>
         <li>{howMany(plan.projects, "project")}</li>
       </ul>

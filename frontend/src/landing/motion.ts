@@ -30,14 +30,18 @@ export function useInView<T extends Element>() {
   return [ref, inView] as const;
 }
 
-/** Counts up every `ms` while `running`. */
-export function useTick(ms: number, running: boolean): number {
+/** Counts up every `ms` while `running`. A function gives each tick its own
+    length; keep it the same one between renders. */
+export function useTick(ms: number | ((tick: number) => number), running: boolean): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => setTick((n) => n + 1), ms);
-    return () => window.clearInterval(timer);
-  }, [ms, running]);
+    const timer = window.setTimeout(
+      () => setTick((n) => n + 1),
+      typeof ms === "number" ? ms : ms(tick),
+    );
+    return () => window.clearTimeout(timer);
+  }, [ms, running, tick]);
   return tick;
 }
 

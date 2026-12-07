@@ -55,8 +55,6 @@ function ProjectDescription({ className }: { className: string }) {
       </label>
       <textarea
         id={id}
-        // The demo's guide notes that it has been shown (showcase/Guide.tsx).
-        data-guide="description"
         className={`instruction-input ${className}`}
         aria-label={t("project_description_title")}
         placeholder={t("project_description_placeholder")}

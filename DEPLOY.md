@@ -87,7 +87,7 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
   finished project, after the API that reads it is deployed; everything in the
   project becomes public. Publishing the same name again replaces it. The
   commands are at the top of `backend/src/canvas_api/publish_demo.py`. The
-  site's tour shows the demo named `product-ad`. Until it's published, the
+  site's tour shows the demo named `ac-ad`. Until it's published, the
   demo shows an error, so the first time: `deploy/backend.sh`, then publish,
   then `deploy/frontend.sh`.
 - **Admins or limits:** edit `deploy/deploy.env`, then `deploy/backend.sh`.

@@ -43,6 +43,12 @@ interface ViewState {
   /** Basic unless this viewer picked the canvas. */
   projectView: ProjectView;
   setProjectView(view: ProjectView): void;
+  /** The guided demo's own: not the viewer's picks, and not remembered. Its
+      result lists start folded, to give the page the height. */
+  demoView: ProjectView;
+  setDemoView(view: ProjectView): void;
+  demoStripCollapsed: boolean;
+  setDemoStripCollapsed(collapsed: boolean): void;
   /** The basic view's workflow bar, without the steps' result lists. */
   stripCollapsed: boolean;
   setStripCollapsed(collapsed: boolean): void;
@@ -66,6 +72,14 @@ export const useView = create<ViewState>()((set) => ({
   setProjectView(projectView) {
     remember(CANVAS_VIEW_KEY, projectView === "canvas");
     set({ projectView });
+  },
+  demoView: "basic",
+  setDemoView(demoView) {
+    set({ demoView });
+  },
+  demoStripCollapsed: true,
+  setDemoStripCollapsed(demoStripCollapsed) {
+    set({ demoStripCollapsed });
   },
   stripCollapsed: remembered(STRIP_COLLAPSED_KEY, false),
   setStripCollapsed(stripCollapsed) {

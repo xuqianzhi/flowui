@@ -58,20 +58,7 @@ export function PlanCards({
             {plan.free_images_per_day > 0 && (
               <li>{t("plan_free_images", { n: plan.free_images_per_day })}</li>
             )}
-            {plan.model_names ? (
-              (["text", "image", "video"] as const).map((kind) => {
-                const only = kind === "video" && plan.resolutions;
-                const list = plan.model_names![kind]?.join(", ") ?? "";
-                return (
-                  <li key={kind}>
-                    {t(`plan_models_${kind}`, { list })}
-                    {only && ` (${t("plan_resolutions", { list: only.join(", ") })})`}
-                  </li>
-                );
-              })
-            ) : (
-              <li>{t("plan_all_models")}</li>
-            )}
+            <li>{t(plan.model_names ? "plan_limited_models" : "plan_all_models")}</li>
             <li>
               {t("plan_limits", {
                 collections: plan.collections ?? t("plan_unlimited"),

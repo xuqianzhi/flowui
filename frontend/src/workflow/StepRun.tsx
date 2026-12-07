@@ -89,6 +89,7 @@ export function DownloadAll({ view }: { view: StepView }) {
       )}
       <button
         className="button"
+        data-guide="download"
         disabled={busy}
         onClick={() => void download()}
         title={t("download_all_title")}
@@ -242,7 +243,7 @@ function RunForm({ view }: { view: StepView }) {
       )}
       <div className="step-panel__actions">
         <TextModelSelect />
-        <label className="run__count" data-guide="count">
+        <label className="run__count">
           <CountLabel text={t("run_count", { step: MARK })} step={view.step.name} />
           <input
             type="number"

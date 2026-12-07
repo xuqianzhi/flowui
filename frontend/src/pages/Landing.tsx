@@ -9,7 +9,7 @@ import { HeroDemo } from "../landing/HeroDemo";
 import { Pricing } from "../landing/Pricing";
 import { useReducedMotion, useReveal } from "../landing/motion";
 import { Steps } from "../landing/Steps";
-import { homeHref, landingHref } from "../router";
+import { billingHref, homeHref, landingHref } from "../router";
 import { usePrices } from "./Plans";
 import { SiteHeader } from "./SiteHeader";
 
@@ -67,12 +67,13 @@ export function Landing({
       <main>
         <section className="landing__hero">
           <h1>
-            Making the same AI video every day?
-            <span>Build it once, we handle every one after.</span>
+            One Setup,
+            <span>Endless Video</span>
           </h1>
           <p className="landing__lead">
-            Turn your video format into a reusable workflow. No more repetitive copy-pasting
-            prompts or clicking through the same steps.
+            Generate infinite videos in a single workflow, without creating them
+            <br />
+            one by one.
           </p>
           <button type="button" className="landing__button" onClick={onShowcase}>
             See how it works
@@ -129,7 +130,10 @@ export function Landing({
           <Pricing
                 prices={prices}
                 startLabel={signedIn ? "Dashboard" : "Start free"}
-                onStart={(signedIn ? onEnter : onSignUp) ?? onShowcase}
+                // Signed in: to their plan and credits, where the plans are bought.
+                onStart={
+                  signedIn ? () => (location.hash = billingHref) : (onSignUp ?? onShowcase)
+                }
               />
         </section>
       )}

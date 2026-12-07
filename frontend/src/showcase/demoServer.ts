@@ -6,11 +6,24 @@
 // text), and generating reveals their images or videos, after a short wait,
 // so the real canvas shows the real flow. Anything else gets no answer
 // (null): the caller asks the visitor to sign up.
-import type { Job, Node, Output, ProjectGraph, StepRun, WorkflowStep } from "../api/types";
+import type {
+  CollectionWorkflow,
+  Job,
+  Node,
+  Output,
+  ProjectGraph,
+  StepRun,
+  WorkflowStep,
+} from "../api/types";
 
 export const DEMO_PROJECT_ID = "prj_demo";
+/** The pretend collection the demo's project is in. */
+export const DEMO_COLLECTION = { id: "col_demo", name: "Product ads" };
 
 const RUN_MS = 1800;
+// Steps whose nodes arrive, prompts filled in, with the run of an earlier one:
+// the tour goes straight to generating them.
+const AHEAD: Record<string, string[]> = { scene: ["person", "keyframe"] };
 // A pretend generation takes between these.
 const JOB_MIN_MS = 2200;
 const JOB_MAX_MS = 4200;
@@ -34,10 +47,11 @@ export function createDemoServer(finished: ProjectGraph) {
   });
   const takeOf = (node: Node): Output | undefined =>
     source.outputs.find((o) => o.id === node.selected_output_id);
-  // It starts with what was uploaded: the workflow's nodes come with its runs.
+  // It starts with what was uploaded (if anything): the workflow's nodes come
+  // with its runs.
   const uploads = source.nodes.filter((n) => n.source === "upload" && !n.workflow_step);
   const graph: ProjectGraph = {
-    project: { ...source.project, id: DEMO_PROJECT_ID },
+    project: { ...source.project, id: DEMO_PROJECT_ID, collection_id: DEMO_COLLECTION.id },
     nodes: uploads.map(own),
     edges: [],
     outputs: uploads.flatMap((n) => takeOf(n) ?? []),
@@ -97,39 +111,48 @@ export function createDemoServer(finished: ProjectGraph) {
     setTimeout(() => {
       fill(step);
       setRun(key, "done", count, prompt);
+      for (const next of steps.filter((s) => AHEAD[key]?.includes(s.key))) {
+        fill(next);
+        setRun(next.key, "done", source.nodes.filter((n) => n.workflow_step === next.key).length);
+      }
     }, RUN_MS);
     return json(snapshot(), 202);
   }
 
-  /** Start a job for each of the step's nodes; each "finishes" a little
-      later with the finished image or video. */
+  /** A job for one node, which "finishes" a little later with the finished
+      image or video. */
+  function start(target: Node, kind: WorkflowStep["kind"]): Job {
+    const job: Job = {
+      id: newId("job"),
+      project_id: DEMO_PROJECT_ID,
+      node_id: target.id,
+      status: "running",
+      provider: kind === "video" ? "seedance" : "openai",
+      operation: kind === "video" ? "video_generate" : "image_generate",
+      input: { prompt: target.prompt, params: target.params, refs: [], system: "", language: "en" },
+      progress: null,
+      error: null,
+      output_id: null,
+      provider_task_id: null,
+      provider_seed: null,
+      created_at: now(),
+      started_at: now(),
+      finished_at: null,
+    };
+    jobs.set(job.id, job);
+    const wait = JOB_MIN_MS + Math.random() * (JOB_MAX_MS - JOB_MIN_MS);
+    setTimeout(() => finish(job), wait);
+    return job;
+  }
+
+  /** Start a job for each of the step's nodes still without a result (all of
+      them, once they all have one). */
   function generate(key: string): Response | null {
     const step = steps.find((s) => s.key === key);
     if (!step || step.kind === "text") return null;
-    const started: Job[] = [];
-    for (const target of graph.nodes.filter((n) => n.workflow_step === key)) {
-      const job: Job = {
-        id: newId("job"),
-        project_id: DEMO_PROJECT_ID,
-        node_id: target.id,
-        status: "running",
-        provider: step.kind === "video" ? "seedance" : "openai",
-        operation: step.kind === "video" ? "video_generate" : "image_generate",
-        input: { prompt: target.prompt, params: target.params, refs: [], system: "", language: "en" },
-        progress: null,
-        error: null,
-        output_id: null,
-        provider_task_id: null,
-        provider_seed: null,
-        created_at: now(),
-        started_at: now(),
-        finished_at: null,
-      };
-      jobs.set(job.id, job);
-      started.push(job);
-      const wait = JOB_MIN_MS + Math.random() * (JOB_MAX_MS - JOB_MIN_MS);
-      setTimeout(() => finish(job), wait);
-    }
+    const all = graph.nodes.filter((n) => n.workflow_step === key);
+    const empty = all.filter((n) => !n.selected_output_id);
+    const started = (empty.length ? empty : all).map((n) => start(n, step.kind));
     return json({ ...snapshot(), active_jobs: started });
   }
 
@@ -161,6 +184,19 @@ export function createDemoServer(finished: ProjectGraph) {
         Object.assign(graph.project, b);
         return json(graph.project);
       }
+    }
+    // The collection's Workflows page, where the demo starts.
+    if (path === `/api/collections/${DEMO_COLLECTION.id}/workflows` && method === "GET") {
+      const workflow: CollectionWorkflow = {
+        id: "wfl_demo",
+        collection_id: DEMO_COLLECTION.id,
+        active: true,
+        definition: graph.project.workflow,
+        created_at: source.project.created_at,
+        updated_at: source.project.updated_at,
+        updated_by_email: null,
+      };
+      return json([workflow]);
     }
     if (path === `/api/projects/${DEMO_PROJECT_ID}/materials` && method === "GET") return json([]);
     // The Assets panel lists the collection's too: the demo has none.
@@ -204,6 +240,9 @@ export function createDemoServer(finished: ProjectGraph) {
       if (parts.length === 3 && method === "PATCH") {
         Object.assign(target, b, { updated_at: now() });
         return json(target);
+      }
+      if (parts[3] === "generate" && method === "POST" && target.kind !== "text") {
+        return json(start(target, target.kind), 202);
       }
       if (parts[3] === "outputs" && method === "GET") {
         return json(graph.outputs.filter((o) => o.node_id === target.id));

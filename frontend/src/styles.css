@@ -3083,7 +3083,7 @@ a.rail-button {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-2);
-  transition: border-color 0.3s, background-color 0.3s, translate 0.3s, opacity 0.3s;
+  transition: border-color 0.1s, background-color 0.1s, translate 0.1s, opacity 0.1s;
 }
 
 .line__topics small {
@@ -3140,7 +3140,7 @@ a.rail-button {
   border-radius: 12px;
   background: var(--card);
   font-size: 13px;
-  transition: border-color 0.3s, box-shadow 0.3s;
+  transition: border-color 0.1s, box-shadow 0.1s;
 }
 
 .line__step.is-active {
@@ -3161,7 +3161,7 @@ a.rail-button {
 
 .landing--motion .line__text i,
 .landing--motion .line__pictures > span > * {
-  animation: landing-pop 0.4s ease;
+  animation: landing-pop 0.13s ease;
 }
 
 .line__text i {
@@ -3217,7 +3217,7 @@ a.rail-button {
 }
 
 .landing--motion .line__shelf li.is-in {
-  animation: landing-drop 0.6s ease;
+  animation: landing-drop 0.2s ease;
 }
 
 @keyframes landing-drop {
@@ -3417,43 +3417,43 @@ a.rail-button {
   gap: 8px;
 }
 
-.guide {
-  /* Soft lime: stands apart from the violet buttons it points at, without
-     fighting them. */
+/* The demo's guide (showcase/Guide.tsx). Soft lime: stands apart from the
+   violet buttons it points at, without fighting them. */
+.guide-note,
+.guide-dim,
+[data-guide-on] {
   --guide: #d6f28b;
   --guide-text: #14160f;
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  pointer-events: none;
 }
 
-.guide__ring {
-  position: absolute;
-  border: 3px solid var(--guide);
-  border-radius: 12px;
+/* Marked by the guide: on the thing itself, so it moves with it and stays
+   under whatever is over it. */
+[data-guide-on] {
+  outline: 3px solid var(--guide);
+  outline-offset: 4px;
   animation: guide-pulse 1.4s ease-out infinite;
 }
 
-.guide__ring.is-busy {
+[data-guide-on="busy"] {
+  outline-style: dashed;
   animation: none;
-  border-style: dashed;
 }
 
 @keyframes guide-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--guide) 60%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--guide) 90%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 14px transparent;
+    box-shadow: 0 0 0 18px transparent;
   }
 }
 
 .guide__bubble {
-  position: absolute;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: max-content;
   max-width: 288px;
   padding: 10px 14px;
   border-radius: 12px;
@@ -3470,7 +3470,6 @@ a.rail-button {
    surface would be dark under the bubble's dark text). */
 .guide__bubble .button {
   flex-shrink: 0;
-  pointer-events: auto;
   border-color: transparent;
   background: #ffffff;
   color: var(--guide-text);
@@ -3480,30 +3479,118 @@ a.rail-button {
   background: color-mix(in srgb, #ffffff 80%, var(--guide));
 }
 
-/* The opening message: in the middle, pointing at nothing. */
-.guide__bubble--intro {
+/* A bubble's own room in the page, by what it is about. */
+.guide-note {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 0 4px;
+  text-align: left;
+}
+
+.guide-note .guide__bubble {
+  max-width: min(320px, 100%);
+}
+
+/* The arrow: a small lime triangle on the side facing the target. */
+.guide-note .guide__bubble::before {
+  content: "";
+  position: absolute;
+  border: 8px solid transparent;
+}
+
+.guide-note--up .guide__bubble::before {
+  bottom: 100%;
+  left: var(--tip, 24px);
+  border-bottom-color: var(--guide);
+  translate: -50% 0;
+}
+
+.guide-note--down {
+  padding: 4px 10px 12px;
+}
+
+.guide-note--down .guide__bubble::before {
+  top: 100%;
+  left: var(--tip, 24px);
+  border-top-color: var(--guide);
+  translate: -50% 0;
+}
+
+.guide-note--right {
+  padding-right: 10px;
+}
+
+.guide-note--right .guide__bubble {
+  width: auto;
+}
+
+.guide-note--right .guide__bubble::before {
+  left: 100%;
   top: 50%;
-  left: 50%;
+  border-left-color: var(--guide);
+  translate: 0 -50%;
+}
+
+/* The opening message and the closing one: the page dimmed behind. */
+.guide-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.guide-dim--start {
+  cursor: pointer;
+}
+
+/* The opening: the finished ad above its message. */
+.guide-intro {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  max-width: 100%;
+}
+
+.guide-intro__video {
+  display: block;
+  max-width: 100%;
+  height: min(58vh, 560px);
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  background: #000;
+  box-shadow: var(--shadow);
+  object-fit: cover;
+}
+
+.guide__bubble--intro {
   gap: 14px;
-  max-width: none;
+  max-width: 100%;
   padding: 16px 18px 16px 22px;
   font-size: 18px;
-  transform: translate(-50%, -50%);
-  pointer-events: auto;
+}
+
+/* Ringed and flashing like what the guide points at. */
+.guide__bubble--intro::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border: 3px solid var(--guide);
+  border-radius: 18px;
+  animation: guide-pulse 1.4s ease-out infinite;
+  pointer-events: none;
 }
 
 .guide-done {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 40;
-  width: min(440px, calc(100% - 32px));
+  width: min(500px, 100%);
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
   box-shadow: var(--shadow);
-  transform: translateX(-50%);
 }
 
 .guide-done h2 {
@@ -3519,8 +3606,36 @@ a.rail-button {
 
 .guide-done__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* The demo's Workflows page on a narrow screen: the list of workflows above
+   the editor, not beside it. */
+@media (max-width: 760px) {
+  .demo-collection .designer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The steps are below the bubble here, not beside it. */
+  .guide-note--right {
+    padding: 4px 0 8px;
+  }
+
+  .guide-note--right .guide__bubble::before {
+    left: 24px;
+    top: 100%;
+    border-color: transparent;
+    border-top-color: var(--guide);
+    translate: -50% 0;
+  }
+
+  .demo-collection .designer__list {
+    position: static;
+    width: auto;
+  }
 }
 
 @media (max-width: 600px) {
@@ -4915,6 +5030,44 @@ a.rail-button {
   transition: height 0s linear 0.3s;
 }
 
+/* Its bubble floats, so no card moves or changes size. */
+.basic-card:has(> .guide-note) {
+  position: relative;
+}
+
+.basic-card > .guide-note {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+}
+
+.basic-card > .guide-note--right {
+  right: 100%;
+  left: auto;
+  width: 166px;
+  padding: 0 14px 0 0;
+}
+
+.basic-card > .guide-note--right .guide__bubble {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.basic-card > .guide-note--down {
+  padding: 0 0 12px;
+}
+
+.basic-card > .guide-note--up {
+  padding: 12px 0 0;
+}
+
+.basic-card > .guide-note--down .guide__bubble,
+.basic-card > .guide-note--up .guide__bubble {
+  max-width: 260px;
+}
+
+/* The demo's guide opens the card it is explaining. */
+.basic-card[data-explained] .gen-node__card .gen-node__prompt,
 .basic-card .mention-prompt:focus-within .gen-node__prompt {
   height: 160px;
   transition-delay: 0s;
