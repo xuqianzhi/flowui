@@ -76,8 +76,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
       its name to confirm).
     - **Assets** (`/assets`): named images and videos that every
       project in the collection gets, as uploaded nodes down the left side of
-      its canvas (oldest first): projects already made get each as it is
-      uploaded. **Upload** or drop files on the
+      its canvas (oldest first): projects already made get it when they're next
+      opened. One deleted from a canvas stays deleted. **Upload** or drop files on the
       page: each is added at once, named after its file (with "_2", "_3"… if
       that name is taken). Names are required and unique in the collection
       (ignoring case) and become the node's ID; click one to rename it, or

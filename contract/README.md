@@ -50,10 +50,10 @@ what it is for. (Older "character" nodes became image nodes whose prompt
 keeps their description and traits, the trait images as IDs.)
 
 The UI calls a project's materials **Assets**. **Collection assets** belong to
-a collection: each has a required name, unique in it, and `createProject` turns every
-one into an uploaded node (named after it, with its own copy of the file),
-down the left side of the new canvas. Uploading one also adds such a node to
-every project already there.
+a collection: each has a required name, unique in it, and every project has each
+one as an uploaded node (named after it, with its own copy of the file), down the
+left side of its canvas. The node is added when the project is next loaded
+(`getProject`); one deleted from a canvas is not added again.
 
 **Instructions** are plain text (up to 20,000 characters): a collection's
 `instruction`, shared by every project in it, and each project's own

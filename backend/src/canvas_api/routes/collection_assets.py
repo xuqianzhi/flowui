@@ -51,7 +51,7 @@ async def upload_collection_asset(
 
     Multipart fields ``file`` and ``name``. The name is required and unique
     in the collection (409 ``duplicate_name``). Every project in the
-    collection gets it as a node, and new ones start with it.
+    collection has it as a node, added when the project is next loaded.
     """
     data = await read_upload(file)
     try:

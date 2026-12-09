@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from canvas_api.contract import ASSET_NODE_STEP, ASSET_NODE_X, ASSET_NODE_Y
+from canvas_api.store.media import collection_key
 
 from .conftest import PNG
 from .helpers import VIDEO
@@ -90,7 +91,7 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
         assert take["asset"]["url"].startswith("/api/assets/")
     assert client.get(outputs[nodes[0]["selected_output_id"]]["asset"]["url"]).content == PNG
 
-    # A project made earlier got each one as it was uploaded, laid out the same.
+    # A project made earlier has them too, laid out the same.
     earlier = client.get(f"/api/projects/{before}").json()["nodes"]
     assert sorted((n["position"]["y"], n["name"]) for n in earlier) == [
         (n["position"]["y"], n["name"]) for n in nodes
@@ -107,6 +108,26 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
     )
     # And new projects start empty again.
     assert client.get(f"/api/projects/{new_project(client)}").json()["nodes"] == []
+
+
+def test_a_project_is_given_each_asset_once(client):
+    project = new_project(client)
+    client.get(f"/api/projects/{project}")  # opened before there was any
+    add_asset(client, "Logo")
+
+    def nodes() -> list[dict]:
+        return client.get(f"/api/projects/{project}").json()["nodes"]
+
+    [logo] = nodes()
+    assert [n["id"] for n in nodes()] == [logo["id"]]
+    # One made before it was recorded as given is not added twice, renamed too.
+    client.patch(f"/api/nodes/{logo['id']}", json={"name": "Brand"})
+    with client.app.state.store._tx() as db:
+        db.execute("DELETE FROM collection_asset_nodes")
+    assert [n["id"] for n in nodes()] == [logo["id"]]
+    # Deleted from the canvas, it stays deleted.
+    assert client.delete(f"/api/nodes/{logo['id']}").status_code == 204
+    assert nodes() == []
 
 
 def test_a_new_asset_links_the_prompts_already_naming_it(client):
@@ -131,3 +152,14 @@ def test_assets_belong_to_their_collection(client):
     in_school = new_project(client, "Lesson", collection=school)
     names = [n["name"] for n in client.get(f"/api/projects/{in_school}").json()["nodes"]]
     assert sorted(names) == ["Board", "Hero"]
+
+
+def test_an_asset_without_its_file_doesnt_stop_a_project_opening(client):
+    add_asset(client, "Logo")
+    store = client.app.state.store
+    [row] = store._all("SELECT filename FROM collection_assets")
+    store.files.delete(collection_key(row["filename"]))
+
+    response = client.get(f"/api/projects/{new_project(client)}")
+    assert response.status_code == 200, response.text
+    assert response.json()["nodes"] == []

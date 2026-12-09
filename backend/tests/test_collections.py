@@ -356,6 +356,7 @@ def test_deleting_a_collection_deletes_everything_in_it(client, bob, carol, data
     invite(client, collection, CAROL)
     add_asset(client, "Logo", collection=collection)
     project = new_project(client, "P", collection)
+    client.get(f"/api/projects/{project}")  # opening it adds the asset
     node = new_node(client, project)["id"]
     wait_for_job(client, generate(client, node).json()["id"])
     [take] = client.get(f"/api/nodes/{node}/outputs").json()

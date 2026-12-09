@@ -2,15 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import PurePath
-
 from ..contract import (
-    ASSET_NODE_STEP,
-    ASSET_NODE_X,
-    ASSET_NODE_Y,
     Language,
-    MediaKind,
-    Position,
     Project,
     ProjectCreate,
     ProjectGraph,
@@ -18,7 +11,6 @@ from ..contract import (
     ProjectUpdate,
     Viewport,
 )
-from ..files import delete_all
 from ..ids import new_id
 from .base import (
     ACTIVE,
@@ -29,7 +21,7 @@ from .base import (
     _ts,
     now,
 )
-from .media import asset_key, collection_key
+from .media import asset_key
 
 
 class ProjectsMixin:
@@ -85,69 +77,38 @@ class ProjectsMixin:
         most: int | None = None,
         by_owner: bool = True,
     ) -> Project:
-        """Create a project in a collection; every collection asset becomes an
-        uploaded node in it. 403 ``plan_limit`` if the collection's owner
-        already has `most`, in all their collections.
-
-        The nodes go down the left side of the canvas, oldest asset first,
-        each named after its asset and holding its own copy of the file.
-        """
+        """Create a project in a collection. 403 ``plan_limit`` if the
+        collection's owner already has `most`, in all their collections."""
         project_id, ts = new_id("prj"), _ts(now())
-        written: list[str] = []
-        try:
-            with self._tx() as db:
-                collection = db.execute(
-                    "SELECT owner_id FROM collections WHERE id = ?", (collection_id,)
-                ).fetchone()
-                if collection is None:
-                    raise _not_found("collection", collection_id)
-                self._check_room(
-                    db,
-                    "SELECT COUNT(*) AS n FROM projects p "
-                    "JOIN collections c ON c.id = p.collection_id WHERE c.owner_id = ?",
-                    collection["owner_id"],
-                    most,
-                    "project",
-                    by_owner,
-                )
-                description = body.description or ""
-                db.execute(
-                    "INSERT INTO projects (id, collection_id, name, viewport, created_at,"
-                    " updated_at, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        project_id,
-                        collection_id,
-                        body.name,
-                        Viewport().model_dump_json(),
-                        ts,
-                        ts,
-                        description,
-                    ),
-                )
-                rows = db.execute(
-                    "SELECT * FROM collection_assets WHERE collection_id = ? "
-                    "ORDER BY created_at, id",
-                    (collection_id,),
-                ).fetchall()
-                for i, row in enumerate(rows):
-                    _, key = self._insert_upload_node(
-                        db,
-                        project_id,
-                        MediaKind(row["kind"]),
-                        row["mime"],
-                        PurePath(row["filename"]).suffix.lstrip(".") or "bin",
-                        row["bytes"],
-                        row["width"],
-                        row["height"],
-                        row["duration_s"],
-                        name=row["name"],
-                        position=Position(x=ASSET_NODE_X, y=ASSET_NODE_Y + i * ASSET_NODE_STEP),
-                        copy_from=collection_key(row["filename"]),
-                    )
-                    written.append(key)
-        except BaseException:
-            delete_all(self.files, written)
-            raise
+        with self._tx() as db:
+            collection = db.execute(
+                "SELECT owner_id FROM collections WHERE id = ?", (collection_id,)
+            ).fetchone()
+            if collection is None:
+                raise _not_found("collection", collection_id)
+            self._check_room(
+                db,
+                "SELECT COUNT(*) AS n FROM projects p "
+                "JOIN collections c ON c.id = p.collection_id WHERE c.owner_id = ?",
+                collection["owner_id"],
+                most,
+                "project",
+                by_owner,
+            )
+            description = body.description or ""
+            db.execute(
+                "INSERT INTO projects (id, collection_id, name, viewport, created_at,"
+                " updated_at, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    project_id,
+                    collection_id,
+                    body.name,
+                    Viewport().model_dump_json(),
+                    ts,
+                    ts,
+                    description,
+                ),
+            )
         return self.get_project(project_id)
 
     def update_project(self, project_id: str, body: ProjectUpdate) -> Project:
@@ -205,6 +166,8 @@ class ProjectsMixin:
         return files, active
 
     def get_graph(self, project_id: str) -> ProjectGraph:
+        # The collection's assets it hasn't been given yet (all, the first time).
+        self.place_collection_assets(project_id)
         with self._snapshot():
             project = self.get_project(project_id)
             nodes = self._all(

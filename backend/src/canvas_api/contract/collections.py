@@ -11,8 +11,8 @@ still one video each, plus what its projects share:
 - an **instruction**: what every project in it shares (the AI follows it
   alongside each project's description); edited here, read live by its projects.
 - **assets**: named images and videos; every project has them as uploaded
-  nodes (its own copies): new ones start with them, and the rest get each as
-  it is uploaded.
+  nodes (its own copies): new ones start with them, and the rest get each
+  when next loaded.
 - **default node settings**: what new nodes in its projects start with
   (``node_defaults``: model, size, quality, length, resolution, sound; and
   ``default_video_ratio``). Changing a default model moves the nodes already

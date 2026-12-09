@@ -83,7 +83,7 @@ const en = {
   ga_delete_aria: "Delete asset {name}",
   ga_delete_title: "Delete (projects already made keep it)",
   ga_delete_confirm:
-    "Delete asset “{name}”?\n\nNew projects won't start with it any more. Projects already made keep their copy.",
+    "Delete asset “{name}”?\n\nIt won't be added to any more projects. Projects that already have its node keep it.",
   ga_load_error: "Can't load assets: {error}",
   upload_failed: "Couldn't upload {list}",
   ga_needs_id: "An asset needs an ID.",
@@ -688,7 +688,7 @@ const zh: Record<Key, string> = {
   ga_id_aria: "素材 ID",
   ga_delete_aria: "删除素材 {name}",
   ga_delete_title: "删除（已创建的项目会保留它）",
-  ga_delete_confirm: "删除素材“{name}”？\n\n新项目将不再包含它，已创建的项目会保留各自的副本。",
+  ga_delete_confirm: "删除素材“{name}”？\n\n之后不会再添加到任何项目。已有该节点的项目会保留它。",
   ga_load_error: "无法加载素材：{error}",
   upload_failed: "无法上传 {list}",
   ga_needs_id: "素材需要一个 ID。",

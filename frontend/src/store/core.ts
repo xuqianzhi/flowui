@@ -61,6 +61,8 @@ export const toFlowNode = (node: Node): GenFlowNode => ({
 export const promptTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export const pendingPrompts = new Map<string, string>();
 export const pollers = new Map<string, ReturnType<typeof setTimeout>>();
+// Nodes deleted in this tab, so reloading links doesn't bring them back.
+const removed = new Set<string>();
 export const undoStack: HistoryEntry[] = [];
 export const redoStack: HistoryEntry[] = [];
 export const HISTORY_LIMIT = 200;
@@ -168,6 +170,15 @@ export function createCore(set: SetState, get: GetState) {
       return; // a later change will refresh again
     }
     if (get().project?.id !== project.id) return;
+    // Collection assets the server made nodes of since this tab loaded (not
+    // ones just deleted here, which it may not have heard about yet).
+    const added = graph.nodes.filter(
+      (n) => n.source === "upload" && !get().nodes[n.id] && !removed.has(n.id),
+    );
+    if (added.length) {
+      const theirs = new Set(added.map((n) => n.id));
+      addLocal(added, [], graph.outputs.filter((o) => theirs.has(o.node_id)));
+    }
     set((s) => {
       const nodes = { ...s.nodes };
       for (const fresh of graph.nodes) {
@@ -299,6 +310,7 @@ export function createCore(set: SetState, get: GetState) {
     for (const timer of promptTimers.values()) clearTimeout(timer);
     promptTimers.clear();
     pendingPrompts.clear();
+    removed.clear();
     clearTimeout(session.viewportTimer);
     clearTimeout(session.renameTimer);
     clearTimeout(session.descriptionTimer);
@@ -450,6 +462,7 @@ export function createCore(set: SetState, get: GetState) {
   /** Remove nodes (and every edge touching them) and edges from local state. */
   function removeLocal(nodeIds: string[], edgeIds: string[]) {
     for (const id of nodeIds) {
+      removed.add(id);
       stopPolling(id);
       const timer = promptTimers.get(id);
       if (timer) clearTimeout(timer);
@@ -482,6 +495,7 @@ export function createCore(set: SetState, get: GetState) {
 
   /** Add nodes, edges and outputs (e.g. restored ones) to local state. */
   function addLocal(nodes: Node[], edges: Edge[], outputs: Output[]) {
+    for (const node of nodes) removed.delete(node.id);
     set((s) => {
       const known = new Set(s.flowNodes.map((n) => n.id));
       const allEdges = [...s.edges.filter((e) => !edges.some((x) => x.id === e.id)), ...edges]

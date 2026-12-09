@@ -495,6 +495,15 @@ ALTER TABLE users ADD COLUMN ad_fbc TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN ad_source TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN ad_signup_sent BOOLEAN NOT NULL DEFAULT FALSE;
 """,
+    # 24: which collection assets each project has been given as nodes, so one
+    # deleted from a canvas isn't added again.
+    """
+CREATE TABLE collection_asset_nodes (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    asset_id TEXT NOT NULL REFERENCES collection_assets(id) ON DELETE CASCADE,
+    PRIMARY KEY (project_id, asset_id)
+);
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data
@@ -528,4 +537,5 @@ TABLES = [
     "stripe_events",
     "trial_claims",
     "free_months",
+    "collection_asset_nodes",
 ]

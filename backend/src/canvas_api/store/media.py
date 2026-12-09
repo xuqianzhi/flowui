@@ -7,6 +7,7 @@ removed again if the row can't be written.
 
 from __future__ import annotations
 
+import logging
 from pathlib import PurePath
 
 from ..contract import (
@@ -31,7 +32,7 @@ from ..domain.mentions import (
     is_valid_id,
 )
 from ..errors import ApiError
-from ..files import delete_all
+from ..files import FileMissing, delete_all
 from ..ids import new_id
 from .base import (
     Db,
@@ -53,6 +54,9 @@ def collection_key(filename: str) -> str:
 
 def _ext(filename: str) -> str:
     return PurePath(filename).suffix.lstrip(".") or "bin"
+
+
+log = logging.getLogger(__name__)
 
 
 class MediaMixin:
@@ -82,17 +86,13 @@ class MediaMixin:
         *,
         data: bytes | None = None,
         copy_from: str | None = None,
-        copied: str | None = None,
     ) -> tuple[str, str]:
         """Store a file (`data`, or a copy of the file `copy_from`) and its
-        asset row; `copied` is the asset id of a copy already made (see
-        ``_copy_file``). Returns (asset id, the file's key)."""
-        asset_id = copied or new_id("ast")
+        asset row. Returns (asset id, the file's key)."""
+        asset_id = new_id("ast")
         filename = f"{asset_id}.{ext}"
         key = asset_key(filename)
-        if copied is not None:
-            pass
-        elif copy_from is not None:
+        if copy_from is not None:
             self.files.copy(copy_from, key)
         else:
             self.files.write(key, data or b"", mime)
@@ -112,13 +112,6 @@ class MediaMixin:
                 _ts(now()),
             ),
         )
-        return asset_id, key
-
-    def _copy_file(self, source: str, ext: str) -> tuple[str, str]:
-        """Copy a file for an asset row to come. Returns (asset id, key)."""
-        asset_id = new_id("ast")
-        key = asset_key(f"{asset_id}.{ext}")
-        self.files.copy(source, key)
         return asset_id, key
 
     def list_materials(self, project_id: str) -> list[Material]:
@@ -202,7 +195,6 @@ class MediaMixin:
         position: Position,
         data: bytes | None = None,
         copy_from: str | None = None,
-        copied: str | None = None,
     ) -> tuple[str, str]:
         """An uploaded node holding its own copy of the file as its one take,
         already selected. `name` is made unique in the project.
@@ -223,7 +215,6 @@ class MediaMixin:
             duration_s,
             data=data,
             copy_from=copy_from,
-            copied=copied,
         )
         db.execute(
             "INSERT INTO nodes (id, project_id, kind, title, position, size, prompt, "
@@ -352,22 +343,13 @@ class MediaMixin:
         height: int | None = None,
         duration_s: float | None = None,
     ) -> CollectionAsset:
-        """Add an asset to the collection, and to each of its projects as an
-        uploaded node holding its own copy of the file."""
         asset_id = new_id("cas")
         filename = f"{asset_id}.{ext}"
         key = collection_key(filename)
         with self._tx() as db:  # check the name before writing the file
             self._asset_name(db, collection_id, name, None)
         self.files.write(key, data, mime)
-        written = [key]
-        copies: dict[str, str] = {}  # project id -> asset id of its copy
-        projects_sql = "SELECT id FROM projects WHERE collection_id = ?"
         try:
-            # Copied before taking the write lock, so others' saves don't wait.
-            for project in self._all(projects_sql, collection_id):
-                copies[project["id"]], copy = self._copy_file(key, ext)
-                written.append(copy)
             with self._tx() as db:
                 cleaned = self._asset_name(db, collection_id, name, None)
                 db.execute(
@@ -388,30 +370,90 @@ class MediaMixin:
                         _ts(now()),
                     ),
                 )
-                for project in db.execute(projects_sql, (collection_id,)).fetchall():
-                    _, copy = self._insert_upload_node(
-                        db,
-                        project["id"],
-                        kind,
-                        mime,
-                        ext,
-                        len(data),
-                        width,
-                        height,
-                        duration_s,
-                        name=cleaned,
-                        position=self._next_asset_position(db, project["id"]),
-                        copy_from=key,  # for a project made since the copies
-                        copied=copies.pop(project["id"], None),
+        except BaseException:
+            delete_all(self.files, [key])
+            raise
+        return self.get_collection_asset(asset_id)
+
+    def place_collection_assets(self, project_id: str) -> None:
+        """Make each asset of the project's collection a node in it, down the
+        left side of the canvas: those it hasn't been given yet, so one
+        deleted from the canvas stays deleted.
+        """
+        missing = (
+            "SELECT a.* FROM collection_assets a "
+            "JOIN projects p ON p.collection_id = a.collection_id "
+            "WHERE p.id = ? AND NOT EXISTS (SELECT 1 FROM collection_asset_nodes g "
+            "WHERE g.project_id = p.id AND g.asset_id = a.id) "
+            "ORDER BY a.created_at, a.id"
+        )
+        if not self._all(missing, project_id):
+            return
+        written: list[str] = []
+        try:
+            with self._tx() as db:
+                for asset in db.execute(missing, (project_id,)).fetchall():
+                    if not self._has_copy(db, project_id, asset):
+                        try:
+                            written.append(self._add_asset_node(db, project_id, asset))
+                        except FileMissing:
+                            # Tried again next time; the project still opens.
+                            log.warning("collection asset %s has no file", asset["id"])
+                            continue
+                    db.execute(
+                        "INSERT INTO collection_asset_nodes (project_id, asset_id) "
+                        "VALUES (?, ?)",
+                        (project_id, asset["id"]),
                     )
-                    written.append(copy)
-                    self.sync_links(db, project["id"])  # prompts may name it
+                self.sync_links(db, project_id)  # prompts may name them
         except BaseException:
             delete_all(self.files, written)
             raise
-        # Copies for projects deleted meanwhile.
-        delete_all(self.files, [asset_key(f"{c}.{ext}") for c in copies.values()])
-        return self.get_collection_asset(asset_id)
+
+    def _add_asset_node(self, db: Db, project_id: str, asset: Row) -> str:
+        """An uploaded node named after a collection asset, with its own copy
+        of the file. Returns the key of the file written."""
+        _, key = self._insert_upload_node(
+            db,
+            project_id,
+            MediaKind(asset["kind"]),
+            asset["mime"],
+            PurePath(asset["filename"]).suffix.lstrip(".") or "bin",
+            asset["bytes"],
+            asset["width"],
+            asset["height"],
+            asset["duration_s"],
+            name=asset["name"],
+            position=self._next_asset_position(db, project_id),
+            copy_from=collection_key(asset["filename"]),
+        )
+        return key
+
+    def _has_copy(self, db: Db, project_id: str, asset: Row) -> bool:
+        """Whether the project already has (or had) a node of this asset's
+        file, uploaded since the asset was: one made before
+        ``collection_asset_nodes``. Where several assets share the file, the
+        node's name tells them apart."""
+        nodes = db.execute(
+            "SELECT n.title FROM nodes n JOIN outputs o ON o.node_id = n.id "
+            "JOIN assets s ON s.id = o.asset_id WHERE n.project_id = ? "
+            "AND n.source = ? AND n.created_at >= ? AND s.bytes = ? AND s.mime = ?",
+            (
+                project_id,
+                NodeSource.upload.value,
+                asset["created_at"],
+                asset["bytes"],
+                asset["mime"],
+            ),
+        ).fetchall()
+        sharing = db.execute(
+            "SELECT COUNT(*) AS n FROM collection_assets "
+            "WHERE collection_id = ? AND bytes = ? AND mime = ?",
+            (asset["collection_id"], asset["bytes"], asset["mime"]),
+        ).fetchone()["n"]
+        if sharing == 1:
+            return bool(nodes)
+        return any(name_key(r["title"]) == name_key(asset["name"]) for r in nodes)
 
     def _next_asset_position(self, db: Db, project_id: str) -> Position:
         """Under the lowest node in the canvas's left column, where assets go."""
