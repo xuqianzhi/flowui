@@ -104,6 +104,12 @@ class Settings:
     app_url: str = "http://localhost:5180"
     # New accounts given the free plan per day (0: none).
     new_free_per_day: int = 50
+    # Meta Conversions API (see ads.py): the pixel's ID and an access token
+    # made in Events Manager. Without both, nothing is sent to Meta. The test
+    # code (Events Manager > Test events) makes events show there only.
+    meta_pixel_id: str = ""
+    meta_capi_token: str = ""
+    meta_test_event_code: str = ""
 
     @property
     def assets_dir(self) -> Path:
@@ -147,6 +153,9 @@ class Settings:
             stripe_tax=_env("CANVAS_STRIPE_TAX", "1").lower() in ("1", "true", "yes"),
             app_url=_env("CANVAS_APP_URL", "http://localhost:5180").rstrip("/"),
             new_free_per_day=int(_env("CANVAS_NEW_FREE_PER_DAY", "50")),
+            meta_pixel_id=_env("META_PIXEL_ID", ""),
+            meta_capi_token=_env("META_CAPI_TOKEN", ""),
+            meta_test_event_code=_env("META_TEST_EVENT_CODE", ""),
         )
 
     def check(self) -> None:

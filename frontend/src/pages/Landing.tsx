@@ -67,15 +67,24 @@ export function Landing({
 
       <main>
         <section className="landing__hero">
-          <h1>Let Creativity Flow</h1>
+          <h1>Make AI videos from one reusable workflow</h1>
           <p className="landing__lead">
-            Generate infinite AI videos in a single workflow, without creating them
+            Design the steps once, then make a new video for every topic with a click, without
             <br />
-            one by one.
+            creating each one by hand.
           </p>
-          <button type="button" className="landing__button landing__button--dark" onClick={onShowcase}>
-            See how it works
-          </button>
+          <div className="landing__actions">
+            <button
+              type="button"
+              className="landing__button landing__button--primary"
+              onClick={signedIn ? onEnter : onSignUp}
+            >
+              {signedIn ? "Dashboard" : "Start free"}
+            </button>
+            <button type="button" className="landing__button" onClick={onShowcase}>
+              See how it works
+            </button>
+          </div>
           <HeroDemo />
         </section>
 

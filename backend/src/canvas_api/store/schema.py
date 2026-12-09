@@ -484,6 +484,17 @@ CREATE TABLE free_months (
     PRIMARY KEY (identity, month)
 );
 """,
+    # 23: what ads need about a visitor who accepted the ad cookies: that they
+    # did (nothing goes to Meta without it), the browser's Meta cookies, the
+    # campaign tags of the link they came by (JSON), and whether their signup
+    # was already reported.
+    """
+ALTER TABLE users ADD COLUMN ad_consent BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN ad_fbp TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN ad_fbc TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN ad_source TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN ad_signup_sent BOOLEAN NOT NULL DEFAULT FALSE;
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data

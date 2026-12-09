@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from ..contract import Role, UsageCounts, UsageLine
@@ -38,6 +39,16 @@ def _counts(by_kind: dict[str, int]) -> UsageCounts:
     )
 
 
+@dataclass(frozen=True)
+class AdProfile:
+    """What the server may tell Meta about someone who accepted ad cookies."""
+
+    email: str
+    phone: str
+    fbp: str
+    fbc: str
+
+
 class UsersMixin:
     def user_by_email(self, email: str) -> str | None:
         row = self._one(
@@ -63,6 +74,44 @@ class UsersMixin:
                     (email, phone, ts, user_id),
                 )
         return row is None
+
+    def set_ad_consent(
+        self, user_id: str, granted: bool, fbp: str = "", fbc: str = "", source: str = ""
+    ) -> None:
+        """Record whether this person accepted the ad cookies. Declining
+        forgets everything kept for ads."""
+        if not granted:
+            fbp = fbc = source = ""
+        with self._tx() as db:
+            db.execute(
+                "UPDATE users SET ad_consent = ?, ad_fbp = ?, ad_fbc = ?, ad_source = ? "
+                "WHERE id = ?",
+                (granted, fbp, fbc, source, user_id),
+            )
+
+    def claim_ad_signup(
+        self, user_id: str, fbp: str, fbc: str, source: str, since: datetime
+    ) -> bool:
+        """Mark a new account's signup as reported (once), with ads accepted.
+        False if it was reported already, or the account is older than `since`."""
+        with self._tx() as db:
+            row = db.execute(
+                "UPDATE users SET ad_consent = TRUE, ad_fbp = ?, ad_fbc = ?, ad_source = ?, "
+                "ad_signup_sent = TRUE WHERE id = ? AND NOT ad_signup_sent "
+                "AND created_at::timestamptz >= ?::timestamptz RETURNING id",
+                (fbp, fbc, source, user_id, _ts(since)),
+            ).fetchone()
+        return row is not None
+
+    def ad_profile(self, user_id: str) -> AdProfile | None:
+        """The person's details for ads, if they accepted the ad cookies."""
+        row = self._one(
+            "SELECT email, phone, ad_fbp, ad_fbc FROM users WHERE id = ? AND ad_consent",
+            user_id,
+        )
+        if row is None:
+            return None
+        return AdProfile(row["email"], row["phone"], row["ad_fbp"], row["ad_fbc"])
 
     def owned_collections(self, user_id: str) -> list[str]:
         rows = self._all("SELECT id FROM collections WHERE owner_id = ?", user_id)

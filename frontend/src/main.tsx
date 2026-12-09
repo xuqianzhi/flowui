@@ -7,11 +7,12 @@ import { App } from "./App";
 import { ConsentBanner } from "./ConsentBanner";
 import { startAuth } from "./auth";
 import { reportWindowPlacement } from "./devWindow";
-import { startPixel } from "./metaPixel";
+import { captureSource, startPixel } from "./metaPixel";
 import { reportErrors } from "./reportErrors";
 
 reportErrors();
 startAuth();
+captureSource();
 startPixel();
 reportWindowPlacement();
 

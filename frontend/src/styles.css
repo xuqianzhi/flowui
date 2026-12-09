@@ -2501,11 +2501,11 @@ a.rail-button {
   border-color: var(--accent);
 }
 
-.landing__button--dark,
-.landing__button--dark:hover {
-  border-color: var(--button-dark);
-  background: var(--button-dark);
-  color: var(--button-dark-text);
+.landing__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
 }
 
 .landing__button--primary {

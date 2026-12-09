@@ -399,6 +399,7 @@ function AdVideo() {
       poster={acPoster}
       loop
       playsInline
+      preload="metadata"
       controls
     />
   );

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
+from ..ads import Purchase
 from ..store import Store, now
 from ..store.billing import Subscription
 from . import plans
@@ -66,10 +67,17 @@ def _invoice_payment(stripe: Stripe, invoice: dict) -> str | None:
     return found[0]["payment"].get("payment_intent") if found else None
 
 
-def _checkout_done(store: Store, stripe: Stripe, session: dict) -> None:
+def _purchase(user: str, event_id: str | None, obj: dict, cents: int | None) -> Purchase | None:
+    """A paid payment, to report to Meta. Not test-mode ones, nor free ones."""
+    if obj.get("livemode") is False or not cents or not event_id:
+        return None
+    return Purchase(user, event_id, cents / 100, obj.get("currency") or "usd")
+
+
+def _checkout_done(store: Store, stripe: Stripe, session: dict) -> Purchase | None:
     user = _user_of(store, session)
     if user is None:
-        return
+        return None
     if session.get("customer"):
         store.save_customer(user, session["customer"])
     if session.get("mode") == "payment" and session.get("payment_status") == "paid":
@@ -81,30 +89,34 @@ def _checkout_done(store: Store, stripe: Stripe, session: dict) -> None:
             ref=session["id"],
             payment_ref=session.get("payment_intent"),
         )
+        return _purchase(
+            user,
+            session.get("payment_intent") or session["id"],
+            session,
+            session.get("amount_total"),
+        )
+    return None
 
 
-def _invoice_paid(store: Store, stripe: Stripe, invoice: dict) -> None:
+def _invoice_paid(store: Store, stripe: Stripe, invoice: dict) -> Purchase | None:
     subscription_id = _invoice_subscription(invoice)
     if not subscription_id:
-        return
+        return None
     sub = _subscription(store, stripe, subscription_id)
     if sub is None or not sub.active or sub.period_end is None:
-        return
+        return None
     plan = plans.PLANS.get(sub.plan)
     if plan is None:
         log.error("subscription %s is for no known plan: %r", subscription_id, sub.plan)
-        return
+        return None
     # A renewal grants the plan's credits; an upgrade part-way, the difference.
     due = plan.credits - store.plan_credits_granted(sub.user_id, sub.period_end)
+    payment = _invoice_payment(stripe, invoice)
     if due > 0:
         store.grant_credits(
-            sub.user_id,
-            "plan",
-            due,
-            sub.period_end,
-            ref=invoice["id"],
-            payment_ref=_invoice_payment(stripe, invoice),
+            sub.user_id, "plan", due, sub.period_end, ref=invoice["id"], payment_ref=payment
         )
+    return _purchase(sub.user_id, payment or invoice["id"], invoice, invoice.get("amount_paid"))
 
 
 def _invoice_failed(store: Store, stripe: Stripe, invoice: dict) -> None:
@@ -151,12 +163,14 @@ HANDLERS = {
 }
 
 
-def handle(store: Store, stripe: Stripe, event: dict) -> None:
+def handle(store: Store, stripe: Stripe, event: dict) -> Purchase | None:
+    """Do what the event means. Returns a payment to report as a purchase
+    (see ads.py), once: a repeated event returns nothing."""
     if store.event_seen(event["id"]):
-        return
+        return None
     handler = HANDLERS.get(event["type"])
     log.info("stripe event %s (%s)", event["type"], event["id"])
-    if handler is not None:
-        handler(store, stripe, event["data"]["object"])
+    purchase = handler(store, stripe, event["data"]["object"]) if handler is not None else None
     # Recorded after: a failure is retried by Stripe, and grants don't repeat.
     store.record_event(event["id"])
+    return purchase

@@ -175,10 +175,19 @@ Do these in order.
    an account cancels them), and read access to Invoices, Invoice Payments, Prices, Products and Charges.
 5. **Before deploying:** set the effective date in `terms.html`, `refunds.html`
    and `privacy.html` (in `frontend/public/`) to the day of the deploy, check
-   the privacy policy still matches (it names fal, Stripe and phone sign-up),
+   the privacy policy still matches (it names fal, Stripe, Meta and phone sign-up),
    and set the daily limits above 0.
 6. **Turn it on:** `deploy/push-secrets.sh`, then `deploy/backend.sh` (it
    attaches the Stripe secrets once both exist) and `deploy/frontend.sh`.
+
+**Meta Conversions API (optional).** Reports signups and purchases to Meta from
+the server, for people who accepted the ad cookies (the frontend also needs
+`VITE_META_PIXEL_ID`, see step 5). In Events Manager → the pixel → Settings →
+Conversions API, generate an access token and put it in `backend/.env` as
+`META_CAPI_TOKEN`; then `deploy/push-secrets.sh` and `deploy/backend.sh`.
+Without the secret nothing is sent from the server. To see events in Events
+Manager → Test events first, put that tab's code in `deploy/deploy.env` as
+`META_TEST_EVENT_CODE` before deploying, and empty it (and deploy again) when done.
 
 Jobs only advance while the instance is up, so `MIN_INSTANCES=1` (about $47 a
 month) lets a generation finish after its tab is closed.
@@ -199,6 +208,8 @@ month) lets a generation finish after its tab is closed.
 | `CANVAS_STRIPE_TAX`, `CANVAS_APP_URL` | `STRIPE_TAX`, `APP_URL` |
 | `FAL_KEY` | Secret Manager |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Secret Manager, once both are pushed |
+| `META_PIXEL_ID`, `META_TEST_EVENT_CODE` | the same names (default pixel: Flow UI Pixel; no test code) |
+| `META_CAPI_TOKEN` | Secret Manager, once pushed |
 | `CANVAS_LIMIT_*_PER_DAY`, `CANVAS_GENERATION_OFF` | `LIMIT_*`, `GENERATION_OFF` |
 
 Service shape: `--max-instances 1 --no-cpu-throttling` (CPU stays on while an

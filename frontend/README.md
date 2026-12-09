@@ -41,13 +41,17 @@ Or by hand: `cd backend && docker compose up -d api`, then
   refused generation offers credits. Models and resolutions the payer's plan
   lacks are listed as locked, with an upgrade link; a refusal by the plan
   (also a collection or project too many) offers the plans.
+- **Landing page:** "Start free" is the main button and "See how it works" opens the example.
+  The signed-in app and the example load only when needed (`SignedInApp.tsx`, `showcase/LazyShowcase.tsx`).
 - **Signed in:** the app opens at your collections. "FlowUI" at the top left
   goes back to the landing page (`#/home`), where "Dashboard" returns.
 - **Browser errors** are sent to the server log (`src/reportErrors.ts`).
 - **Ad pixel and consent:** `src/metaPixel.ts` loads Meta's pixel only when the build has
   `VITE_META_PIXEL_ID` *and* the visitor accepted it in `ConsentBanner.tsx` (their choice is kept in
   the browser; "Ad cookie settings" in the landing footer reopens it). Without an ID, nothing shows
-  and nothing loads.
+  and nothing loads. For signed-in visitors who accepted, it also tells the server their choice and
+  signup (`/api/track/*`, which reports to Meta's Conversions API: `backend/src/canvas_api/ads.py`),
+  with the `utm_*` and `fbclid` of the link they came by; declining sends nothing.
 - **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
   linked from the landing page, the sign-in page and the account page.
 - **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
@@ -251,7 +255,8 @@ src/
               Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx,
               SiteHeader.tsx (the header, with Logo.tsx: assets/logo.svg, and logo-dark.svg for dark mode)
   reportErrors.ts  sends browser errors to the server log
-  metaPixel.ts  Meta's ad pixel, loaded only after consent; ConsentBanner.tsx asks for it
+  metaPixel.ts  Meta's ad pixel and ad signup/consent calls, only after consent; ConsentBanner.tsx asks for it
+  SignedInApp.tsx  the signed-in app, loaded after sign-in (App.tsx is the sign-in gate)
   store/      billing.ts (models, balance, who pays); and the open project's
               state and every API call:
               canvas.ts (useCanvas: composes the parts), types.ts (the state's

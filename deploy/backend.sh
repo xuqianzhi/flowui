@@ -18,6 +18,8 @@ ENV_VARS+="|CANVAS_LIMIT_VIDEOS_PER_DAY=${LIMIT_VIDEOS_PER_DAY:-10}"
 ENV_VARS+="|CANVAS_GENERATION_OFF=${GENERATION_OFF:-0}"
 ENV_VARS+="|CANVAS_NEW_FREE_PER_DAY=${NEW_FREE_PER_DAY:-50}"
 ENV_VARS+="|CANVAS_WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-4}"
+ENV_VARS+="|META_PIXEL_ID=${META_PIXEL_ID:-1109153375489235}"
+ENV_VARS+="|META_TEST_EVENT_CODE=${META_TEST_EVENT_CODE:-}"
 ENV_VARS+="|CANVAS_STRIPE_TAX=${STRIPE_TAX:-1}|CANVAS_APP_URL=${APP_URL:-https://flowui.studio}"
 
 SECRETS="OPENAI_API_KEY=openai-api-key:latest,ARK_API_KEY=ark-api-key:latest"
@@ -31,6 +33,13 @@ if has_secret stripe-secret-key && has_secret stripe-webhook-secret; then
   SECRETS+=",STRIPE_WEBHOOK_SECRET=stripe-webhook-secret:latest"
 else
   echo "Note: no live Stripe secrets yet: nobody can buy credits."
+fi
+# Meta's Conversions API: signups and purchases reported from the server, for
+# people who accepted the ad cookies (backend/src/canvas_api/ads.py).
+if has_secret meta-capi-token; then
+  SECRETS+=",META_CAPI_TOKEN=meta-capi-token:latest"
+else
+  echo "Note: no meta-capi-token secret yet: nothing is sent to Meta from the server."
 fi
 
 gcloud run deploy "$SERVICE" \

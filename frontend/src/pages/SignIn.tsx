@@ -1,11 +1,11 @@
 // Signing in, and the gate in front of the app: nothing else renders (or
 // calls the API) until the backend has said this account may use it.
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, unwrap } from "../api/client";
 import { refreshSignIn, resendVerification, useAuth, USES_FIREBASE } from "../auth";
 import { errorText, useT } from "../i18n";
 import { homeHref, showcaseHref, useAt } from "../router";
-import { Showcase } from "../showcase/Showcase";
+import { Showcase } from "../showcase/LazyShowcase";
 import { authMessage } from "./authMessage";
 import { EmailForm } from "./EmailForm";
 import { Landing } from "./Landing";
@@ -61,7 +61,11 @@ export function SignInGate({ children }: { children: ReactNode }) {
       setSigningIn("up");
     };
     if (showcase) {
-      return <Showcase onExit={() => (location.hash = homeHref)} onSignUp={signUp} />;
+      return (
+        <Suspense fallback={null}>
+          <Showcase onExit={() => (location.hash = homeHref)} onSignUp={signUp} />
+        </Suspense>
+      );
     }
     return (
       <Landing

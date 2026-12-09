@@ -6,9 +6,10 @@ import logging
 import threading
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.concurrency import run_in_threadpool
 
+from ..ads import send_purchase
 from ..billing import events, plans
 from ..billing.stripe import Stripe, StripeError, verify_event
 from ..catalog import Catalog
@@ -259,7 +260,7 @@ def create_portal(
 
 
 @public.post("/stripe/webhook", include_in_schema=False)
-async def stripe_webhook(request: Request) -> dict[str, bool]:
+async def stripe_webhook(request: Request, background: BackgroundTasks) -> dict[str, bool]:
     stripe = _stripe(request)
     try:
         event = verify_event(
@@ -270,5 +271,15 @@ async def stripe_webhook(request: Request) -> dict[str, bool]:
     except ValueError as exc:
         raise ApiError(422, ErrorCode.validation_error, f"webhook refused: {exc}") from exc
     # A failure here is a 500, and Stripe sends the event again.
-    await run_in_threadpool(events.handle, request.app.state.store, stripe, event)
+    store = request.app.state.store
+    purchase = await run_in_threadpool(events.handle, store, stripe, event)
+    if purchase is not None:
+        # After Stripe has its answer: Meta being slow or down changes nothing.
+        background.add_task(
+            send_purchase,
+            store,
+            request.app.state.meta,
+            request.app.state.settings.app_url,
+            purchase,
+        )
     return {"received": True}

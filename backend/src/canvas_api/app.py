@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from . import __version__, errors, logs
+from .ads import MetaEvents
 from .auth import Authenticator
 from .billing.stripe import Stripe
 from .catalog import Catalog
@@ -39,6 +40,7 @@ from .routes import (
     models,
     nodes,
     projects,
+    track,
     workflow,
 )
 from .spending import Spending
@@ -157,6 +159,9 @@ def create_app(
             if resolved.billing and resolved.stripe_secret_key
             else None
         )
+        app.state.meta = MetaEvents(
+            resolved.meta_pixel_id, resolved.meta_capi_token, resolved.meta_test_event_code
+        )
         # Workflow runs finishing in the background (see routes/workflow.py).
         app.state.tasks = set()
         # Nodes an AI edit is running for: one at a time each.
@@ -213,6 +218,7 @@ def create_app(
         me,
         models,
         billing,
+        track,
     ):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=signed_in)
     return app

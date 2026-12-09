@@ -75,7 +75,7 @@ function auth(): Auth {
 /** Create an account and send its verification link. */
 export async function signUpWithEmail(email: string, password: string): Promise<void> {
   const made = await createUserWithEmailAndPassword(auth(), email, password);
-  trackSignup();
+  trackSignup(made.user.uid);
   await sendEmailVerification(made.user);
 }
 
@@ -140,7 +140,7 @@ export async function sendCode(
     return async (code) => {
       const result = await sent.confirm(code);
       // Linking a number to an existing account isn't a signup.
-      if (!link && getAdditionalUserInfo(result)?.isNewUser) trackSignup();
+      if (!link && getAdditionalUserInfo(result)?.isNewUser) trackSignup(result.user.uid);
     };
   } finally {
     verifier.clear();
@@ -156,7 +156,7 @@ export const useAuth = create<AuthStore>()((set, get) => ({
       try {
         const result = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
         // Google serves both "sign in" and "sign up": only a new account counts.
-        if (getAdditionalUserInfo(result)?.isNewUser) trackSignup();
+        if (getAdditionalUserInfo(result)?.isNewUser) trackSignup(result.user.uid);
       } catch (error) {
         const code = (error as { code?: string }).code ?? "";
         // Closing the popup isn't an error worth showing.
