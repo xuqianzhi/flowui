@@ -44,6 +44,10 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Signed in:** the app opens at your collections. "FlowUI" at the top left
   goes back to the landing page (`#/home`), where "Dashboard" returns.
 - **Browser errors** are sent to the server log (`src/reportErrors.ts`).
+- **Ad pixel and consent:** `src/metaPixel.ts` loads Meta's pixel only when the build has
+  `VITE_META_PIXEL_ID` *and* the visitor accepted it in `ConsentBanner.tsx` (their choice is kept in
+  the browser; "Ad cookie settings" in the landing footer reopens it). Without an ID, nothing shows
+  and nothing loads.
 - **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
   linked from the landing page, the sign-in page and the account page.
 - **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
@@ -244,8 +248,10 @@ src/
               CollectionSettings.tsx, Settings.tsx, DeleteAccount.tsx,
               LegalLinks.tsx, authMessage.ts, SignIn.tsx (sign-in page and the gate in front
               of the app; EmailForm.tsx, PhoneForm.tsx), Landing.tsx,
-              Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx
+              Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx,
+              SiteHeader.tsx (the header, with Logo.tsx: assets/logo.svg, and logo-dark.svg for dark mode)
   reportErrors.ts  sends browser errors to the server log
+  metaPixel.ts  Meta's ad pixel, loaded only after consent; ConsentBanner.tsx asks for it
   store/      billing.ts (models, balance, who pays); and the open project's
               state and every API call:
               canvas.ts (useCanvas: composes the parts), types.ts (the state's
@@ -268,7 +274,8 @@ src/
               StepRun.tsx (running a step, shared by both views),
               WorkflowBar.tsx, StepPanel.tsx,
               ManualForm.tsx (Provide my own), confirm.ts
-  styles.css  light/dark tokens
+  theme.css   every color, light and dark (the only place to change them)
+  styles.css  layout and components; colors only as var(--...) from theme.css
 public/              served as they are: terms.html, refunds.html,
                      privacy.html (with legal.css)
 bin/flowui           the launcher

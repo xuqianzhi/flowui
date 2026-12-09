@@ -9,6 +9,7 @@ import { HeroDemo } from "../landing/HeroDemo";
 import { Pricing } from "../landing/Pricing";
 import { useReducedMotion, useReveal } from "../landing/motion";
 import { Steps } from "../landing/Steps";
+import { askAgain, pixelEnabled } from "../metaPixel";
 import { billingHref, homeHref, landingHref } from "../router";
 import { usePrices } from "./Plans";
 import { SiteHeader } from "./SiteHeader";
@@ -66,16 +67,13 @@ export function Landing({
 
       <main>
         <section className="landing__hero">
-          <h1>
-            One Setup,
-            <span>Endless Video</span>
-          </h1>
+          <h1>Let Creativity Flow</h1>
           <p className="landing__lead">
-            Generate infinite videos in a single workflow, without creating them
+            Generate infinite AI videos in a single workflow, without creating them
             <br />
             one by one.
           </p>
-          <button type="button" className="landing__button" onClick={onShowcase}>
+          <button type="button" className="landing__button landing__button--dark" onClick={onShowcase}>
             See how it works
           </button>
           <HeroDemo />
@@ -148,6 +146,11 @@ export function Landing({
           <a href="/terms.html">Terms of service</a>
           <a href="/refunds.html">Refund policy</a>
           <a href="/privacy.html">Privacy policy</a>
+          {pixelEnabled && (
+            <button type="button" className="landing__legal-button" onClick={askAgain}>
+              Ad cookie settings
+            </button>
+          )}
         </nav>
       </footer>
     </div>

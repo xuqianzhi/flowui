@@ -15,7 +15,7 @@ import { Canvas } from "../canvas/Canvas";
 import { useUndoKeys, ViewSwitch } from "../canvas/ProjectBar";
 import { Sidebar } from "../canvas/Sidebar";
 import { HomeRail } from "../pages/HomePage";
-import { Wordmark } from "../pages/Wordmark";
+import { Logo } from "../pages/Logo";
 import { WorkflowDesigner } from "../pages/WorkflowDesigner";
 import { Notice } from "../project/Notice";
 import { useShownView } from "../projectView";
@@ -111,8 +111,8 @@ export function Showcase({
     <ReactFlowProvider>
       <div className="app">
         <header className="showcase__bar">
-          <button type="button" className="showcase__brand has-wordmark" onClick={onExit}>
-            <Wordmark />
+          <button type="button" className="showcase__brand" onClick={onExit}>
+            <Logo />
           </button>
           <span className="showcase__label">Demo: an air conditioner ad, start to finish</span>
           <div className="showcase__actions">

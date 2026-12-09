@@ -1,10 +1,9 @@
 // The landing page's examples: small copies of three product ads' keyframes
-// and videos. The water bottle's video is its five scene clips one after
+// and videos. The water bottle's video is its four scene clips one after
 // another; the other two are one clip each.
 import bottleVideo from "../assets/landing/ad.mp4";
 import hero from "../assets/landing/hero.webp";
 import hook from "../assets/landing/hook.webp";
-import melt from "../assets/landing/melt.webp";
 import mug1 from "../assets/landing/mug-1.webp";
 import mug2 from "../assets/landing/mug-2.webp";
 import mug3 from "../assets/landing/mug-3.webp";
@@ -28,7 +27,6 @@ export const TOPIC = "A bottle that keeps drinks ice-cold";
 
 export const SCENES = [
   { title: "The scorching heat", image: hook },
-  { title: "The melting ice cream", image: melt },
   { title: "The cold reveal", image: reveal },
   { title: "The first sip", image: sip },
   { title: "The hero shot", image: hero },

@@ -56,8 +56,9 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 
    It ends with a health check (`"status": "ok"`).
 
-5. **Frontend.** Builds with `frontend/.env.local` (the Firebase web config) and
-   publishes Hosting and the Storage rules:
+5. **Frontend.** Builds with `frontend/.env.local` (the Firebase web config, and
+   `VITE_META_PIXEL_ID` for the Meta ad pixel: without it the pixel is not in the
+   build) and publishes Hosting and the Storage rules:
 
    ```bash
    deploy/frontend.sh

@@ -15,6 +15,7 @@ import {
   RecaptchaVerifier,
   createUserWithEmailAndPassword,
   deleteUser,
+  getAdditionalUserInfo,
   getAuth,
   linkWithPhoneNumber,
   onIdTokenChanged,
@@ -29,6 +30,7 @@ import {
 } from "firebase/auth";
 import { create } from "zustand";
 import { APP_NAME } from "./appName";
+import { trackSignup } from "./metaPixel";
 
 const env = import.meta.env;
 const firebaseConfig = {
@@ -73,6 +75,7 @@ function auth(): Auth {
 /** Create an account and send its verification link. */
 export async function signUpWithEmail(email: string, password: string): Promise<void> {
   const made = await createUserWithEmailAndPassword(auth(), email, password);
+  trackSignup();
   await sendEmailVerification(made.user);
 }
 
@@ -135,7 +138,9 @@ export async function sendCode(
         ? await linkWithPhoneNumber(user, phone, verifier)
         : await signInWithPhoneNumber(auth(), phone, verifier);
     return async (code) => {
-      await sent.confirm(code);
+      const result = await sent.confirm(code);
+      // Linking a number to an existing account isn't a signup.
+      if (!link && getAdditionalUserInfo(result)?.isNewUser) trackSignup();
     };
   } finally {
     verifier.clear();
@@ -149,7 +154,9 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   async signIn(email) {
     if (firebaseAuth) {
       try {
-        await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+        const result = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+        // Google serves both "sign in" and "sign up": only a new account counts.
+        if (getAdditionalUserInfo(result)?.isNewUser) trackSignup();
       } catch (error) {
         const code = (error as { code?: string }).code ?? "";
         // Closing the popup isn't an error worth showing.
