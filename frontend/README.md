@@ -26,8 +26,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
   project in the browser (nothing is generated or paid for): it opens on the
   finished ad over the collection's Workflows page, goes through the project
   in the basic view, and ends on the canvas. "Start free" and the demo's
-  sign-up buttons open sign-up (Google, email and password, or phone;
-  locally, typing an email).
+  sign-up buttons open sign-up (Google, or a link emailed to you, with no
+  password; locally, typing an email). Signing in is the same, or with the
+  password set on **Account** (`PasswordRow.tsx`).
   The landing page lists the prices. These pages are English only.
 - **Deleting an account** is at the bottom of `#/billing` (`DeleteAccount.tsx`).
 - **Admins** (`CANVAS_ALLOWED_EMAILS`, local work included) have the
@@ -36,8 +37,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Shared collections:** its owner pays, so editors see prices without their
   own free uses, and running short tells them to ask the owner.
 - **Billing** (also linked from **Account**): your credits are in the header and lead to
-  `#/billing` (plan, top-ups, history, Stripe's billing page, adding an email
-  or phone). Nodes and the text-model picker show each use's price, and a
+  `#/billing` (plan, top-ups, history, Stripe's billing page; for an
+  account once made by phone number, adding an email). Nodes and the text-model picker show each use's price, and a
   refused generation offers credits. Models and resolutions the payer's plan
   lacks are listed as locked, with an upgrade link; a refusal by the plan
   (also a collection or project too many) offers the plans.
@@ -51,7 +52,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
   the browser; "Ad cookie settings" in the landing footer reopens it). Without an ID, nothing shows
   and nothing loads. For signed-in visitors who accepted, it also tells the server their choice and
   signup (`/api/track/*`, which reports to Meta's Conversions API: `backend/src/canvas_api/ads.py`),
-  with the `utm_*` and `fbclid` of the link they came by; declining sends nothing.
+  with the `utm_*` and `fbclid` of the link they came by; declining sends nothing. Those tags travel
+  inside the emailed sign-in link, which may open in another browser; a signup there is reported once
+  cookies are accepted.
 - **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
   linked from the landing page, the sign-in page and the account page.
 - **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
@@ -233,7 +236,7 @@ project in it runs on the active one. The default has five steps:
 ```
 src/
   api/        schema.d.ts (generated), types.ts, client.ts (typed fetch)
-  auth.ts     sign-in (Firebase: Google, email, phone; dev sign-in on `npm run dev`)
+  auth.ts     sign-in (Firebase: Google, emailed link, password; dev sign-in on `npm run dev`)
   i18n.ts     English/Chinese strings, the language setting, useT()
   router.ts   hash routes: #/ (collections), #/settings, #/billing,
               #/c/<id>[/<section>], #/project/<id>
@@ -251,7 +254,7 @@ src/
               CollectionInstruction.tsx, WorkflowDesigner.tsx, Share.tsx,
               CollectionSettings.tsx, Settings.tsx, DeleteAccount.tsx,
               LegalLinks.tsx, authMessage.ts, SignIn.tsx (sign-in page and the gate in front
-              of the app; EmailForm.tsx, PhoneForm.tsx), Landing.tsx,
+              of the app; EmailForm.tsx, GoogleButton.tsx), PasswordRow.tsx, Landing.tsx,
               Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx,
               SiteHeader.tsx (the header, with Logo.tsx: assets/logo.svg, and logo-dark.svg for dark mode)
   reportErrors.ts  sends browser errors to the server log

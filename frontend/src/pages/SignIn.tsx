@@ -2,15 +2,23 @@
 // calls the API) until the backend has said this account may use it.
 import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, unwrap } from "../api/client";
-import { refreshSignIn, resendVerification, useAuth, USES_FIREBASE } from "../auth";
-import { errorText, useT } from "../i18n";
+import {
+  dropLink,
+  finishLinkSignIn,
+  refreshSignIn,
+  resendVerification,
+  useAuth,
+  USES_FIREBASE,
+} from "../auth";
+import { errorText, useT, type Key } from "../i18n";
 import { homeHref, showcaseHref, useAt } from "../router";
 import { Showcase } from "../showcase/LazyShowcase";
 import { authMessage } from "./authMessage";
 import { EmailForm } from "./EmailForm";
+import { EmailInput } from "./EmailInput";
+import { GoogleButton } from "./GoogleButton";
 import { Landing } from "./Landing";
 import { LegalLinks } from "./LegalLinks";
-import { PhoneForm } from "./PhoneForm";
 import { SiteHeader } from "./SiteHeader";
 
 export function SignInGate({ children }: { children: ReactNode }) {
@@ -46,12 +54,20 @@ export function SignInGate({ children }: { children: ReactNode }) {
 
   if (state.status === "loading") return <Centered>{t("loading")}</Centered>;
   if (state.status === "signed_out") {
-    if (signingIn) {
+    if (signingIn || state.link) {
       return (
         <SignInPage
-          error={state.error}
+          error={state.link === "failed" ? t("auth_link_bad") : state.error}
+          confirming={state.link === "confirm"}
           creating={signingIn === "up"}
-          onBack={() => setSigningIn(null)}
+          onBack={() => {
+            if (state.link) dropLink();
+            setSigningIn(null);
+          }}
+          onCancelLink={() => {
+            dropLink();
+            setSigningIn("in");
+          }}
         />
       );
     }
@@ -106,18 +122,23 @@ function Centered({ children }: { children: ReactNode }) {
 function SignInPage({
   error,
   creating: startCreating,
+  confirming,
   onBack,
+  onCancelLink,
 }: {
   error?: string;
+  /** Opened by a sign-in link: only its email address is needed. */
+  confirming: boolean;
   creating: boolean;
   onBack: () => void;
+  /** Leave the sign-in link, for the ordinary sign-in. */
+  onCancelLink: () => void;
 }) {
   const t = useT();
   const signIn = useAuth((s) => s.signIn);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(startCreating);
-  const [method, setMethod] = useState<"email" | "phone">("email");
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -126,47 +147,31 @@ function SignInPage({
     setBusy(false);
   };
 
+  let helpKey: Key = creating ? "signup_help" : "signin_help";
+  let switchKey: Key = creating ? "have_account" : "no_account";
+  if (confirming) [helpKey, switchKey] = ["link_confirm", "link_cancel"];
+
   return (
     <div className="signin-page">
       <SiteHeader home={homeHref} onHome={onBack} />
       <Centered>
         <h1 className="signin__brand">FlowUI</h1>
-        <p className="signin__help">{creating ? t("signup_help") : t("signin_help")}</p>
-        {USES_FIREBASE ? (
+        <p className="signin__help">{t(helpKey)}</p>
+        {confirming ? (
+          <ConfirmEmail />
+        ) : USES_FIREBASE ? (
           <>
-            <button
-              className="button button--primary signin__google"
+            <GoogleButton
+              label={creating ? t("signup_google") : t("signin_google")}
               disabled={busy}
               onClick={() => void submit()}
-            >
-              {creating ? t("signup_google") : t("signin_google")}
-            </button>
-            <div className="mode-switch" role="tablist" aria-label={t("signin_method")}>
-              {(["email", "phone"] as const).map((m) => (
-                <button
-                  key={m}
-                  role="tab"
-                  aria-selected={method === m}
-                  className={method === m ? "is-active" : ""}
-                  onClick={() => setMethod(m)}
-                >
-                  {m === "email" ? t("method_email") : t("method_phone")}
-                </button>
-              ))}
-            </div>
-            {method === "email" ? <EmailForm creating={creating} /> : <PhoneForm />}
+            />
+            <div className="signin__or">{t("signin_or")}</div>
+            <EmailForm creating={creating} />
           </>
         ) : (
           <form className="signin__form" onSubmit={(e) => void submit(e)}>
-            <input
-              type="email"
-              required
-              autoFocus
-              value={email}
-              placeholder={t("signin_email_ph")}
-              aria-label={t("signin_email_ph")}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            <EmailInput autoFocus value={email} onChange={setEmail} />
             <button className="button button--primary" disabled={busy || !email.includes("@")}>
               {creating ? t("signup_create") : t("signin_dev")}
             </button>
@@ -178,14 +183,52 @@ function SignInPage({
             {error}
           </p>
         )}
-        {/* Google and a phone code make an account from either wording; this
-            words the page, and decides whether email and password do. */}
-        <button type="button" className="signin__link" onClick={() => setCreating(!creating)}>
-          {creating ? t("have_account") : t("no_account")}
+        {/* Google and the emailed link make an account from either wording;
+            this words the page, and offers a password to those signing in. */}
+        <button
+          type="button"
+          className="signin__link"
+          onClick={() => (confirming ? onCancelLink() : setCreating(!creating))}
+        >
+          {t(switchKey)}
         </button>
         <LegalLinks intro={t("legal_signup")} />
       </Centered>
     </div>
+  );
+}
+
+// A sign-in link opened where it wasn't asked for (another browser or device).
+function ConfirmEmail() {
+  const t = useT();
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await finishLinkSignIn(email.trim());
+    } catch (err) {
+      // Here a refused address means it isn't the one the link was sent to.
+      const other = (err as { code?: string }).code === "auth/invalid-email";
+      setError(other ? t("auth_link_email") : authMessage(err));
+    }
+    setBusy(false);
+  };
+  return (
+    <form className="signin__form" onSubmit={(e) => void submit(e)}>
+      <EmailInput autoFocus value={email} onChange={setEmail} />
+      <button className="button button--primary" disabled={busy}>
+        {t("signin_dev")}
+      </button>
+      {error && (
+        <p className="signin__error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 

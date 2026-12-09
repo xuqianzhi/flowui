@@ -4,7 +4,7 @@
 |---|---|
 | Frontend (static build) | Firebase Hosting: `https://flowui.studio` (`www` redirects to it; also `flowui-studio.web.app`) |
 | API (FastAPI + job worker) | Cloud Run service `flowui-api`, region `us-west1` |
-| Sign-in | Firebase Auth (Google, email and password, phone) |
+| Sign-in | Firebase Auth (Google, emailed link, optional password) |
 | Images and videos | Cloud Storage for Firebase, bucket `flowui-studio.firebasestorage.app` |
 | Database | Supabase Postgres (session pooler) |
 | Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `fal-api-key`; `stripe-secret-key` and `stripe-webhook-secret` once pushed |
@@ -65,11 +65,14 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
    ```
 
 6. **Sign-in methods** (once). Firebase console → Authentication → Sign-in
-   method: turn on **Google**, **Email/Password** and **Phone** (for phone, set
-   the allowed SMS regions).
+   method: turn on **Google** and **Email/Password**, and within the latter
+   **Email link (passwordless sign-in)**. Under Authentication → Settings →
+   Authorized domains, the app's domain must be listed (the sign-in link
+   returns to it). Leave **Phone** off.
 
 7. **Try it.** Open `https://flowui.studio`, sign in with Google (a
    verified account), create a project, run a step, generate an image.
+   Sign up with an emailed link too, using another address.
    Close the tab while a video generates, come back later, and check it
    finishes.
 
@@ -175,7 +178,7 @@ Do these in order.
    an account cancels them), and read access to Invoices, Invoice Payments, Prices, Products and Charges.
 5. **Before deploying:** set the effective date in `terms.html`, `refunds.html`
    and `privacy.html` (in `frontend/public/`) to the day of the deploy, check
-   the privacy policy still matches (it names fal, Stripe, Meta and phone sign-up),
+   the privacy policy still matches (it names fal, Stripe, Meta and the sign-in methods),
    and set the daily limits above 0.
 6. **Turn it on:** `deploy/push-secrets.sh`, then `deploy/backend.sh` (it
    attaches the Stripe secrets once both exist) and `deploy/frontend.sh`.

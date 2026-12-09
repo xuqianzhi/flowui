@@ -1,11 +1,12 @@
 """Who is calling: every API request carries `Authorization: Bearer <token>`.
 
-- Firebase ID tokens (the frontend signs in with Google, email or phone
+- Firebase ID tokens (the frontend signs in with Google or an emailed link
   through Firebase Auth) are checked against Google's published keys, for this project.
 - With CANVAS_DEV_AUTH=1 (local work and tests only), "dev:<email>" is
   accepted as that user, no password.
 
-Sign-up is open: anyone with a verified email or phone number gets in.
+Sign-up is open: anyone with a verified email gets in, as does an account that
+has only a phone number (the frontend offers no sign-in by phone).
 CANVAS_ALLOWED_EMAILS names the admins.
 """
 

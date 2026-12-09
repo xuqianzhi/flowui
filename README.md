@@ -80,7 +80,7 @@ media under `data/` locally or in Cloud Storage when deployed. Poll
 Every API route needs a sign-in, except `/api/health`, the published demos,
 `/api/prices` and Stripe's webhook: deployed, a Firebase ID token; locally,
 `dev:<email>` (the frontend's dev sign-in). Sign-up is open:
-anyone with a verified email (Google or password) or phone number gets in;
+anyone with a verified email (Google, or the link we email) gets in;
 `CANVAS_ALLOWED_EMAILS` names the admins. Each user sees only their own
 collections, within daily limits. Media links are signed instead.
 

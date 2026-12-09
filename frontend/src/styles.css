@@ -2383,9 +2383,60 @@ a.rail-button {
   line-height: 1.5;
 }
 
-.signin__google {
-  width: 100%;
+.google-button {
+  display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  border: 1px solid #747775;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px/20px Roboto, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.google-button:hover {
+  background: #f2f2f2;
+}
+
+.google-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (prefers-color-scheme: dark) {
+  .google-button {
+    border-color: #8e918f;
+    background: #131314;
+    color: #e3e3e3;
+  }
+
+  .google-button:hover {
+    background: #1f1f20;
+  }
+}
+
+.signin__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.signin__or::before,
+.signin__or::after {
+  flex: 1;
+  border-top: 1px solid var(--border);
+  content: "";
+}
+
+.settings__password {
+  width: min(240px, 100%);
 }
 
 .signin__form {

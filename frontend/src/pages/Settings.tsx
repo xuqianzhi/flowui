@@ -7,6 +7,7 @@ import type { Me } from "../api/types";
 import { useAuth } from "../auth";
 import { LANGUAGES, useLanguage, useT } from "../i18n";
 import { billingHref, homeHref } from "../router";
+import { PasswordRow } from "./PasswordRow";
 
 export function Settings() {
   const t = useT();
@@ -67,6 +68,7 @@ function Account() {
           {t("sign_out")}
         </button>
       </section>
+      <PasswordRow />
       <section className="settings__row">
         <h2 className="settings__label">{t("billing_title")}</h2>
         <a className="button" href={billingHref}>

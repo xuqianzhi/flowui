@@ -1,81 +1,82 @@
-// Email and password: signing in, creating an account, resetting a password.
+// Signing in or up with an emailed link, or, for an account that has set one,
+// with its password.
 import { useState, type FormEvent } from "react";
-import { resetPassword, signInWithEmail, signUpWithEmail } from "../auth";
-import { useT } from "../i18n";
+import { sendSignInLink, signInWithEmail } from "../auth";
+import { useLanguage, useT } from "../i18n";
 import { authMessage } from "./authMessage";
-
-/** The password rule set in the Firebase console. */
-const MIN_PASSWORD = 10;
+import { EmailInput } from "./EmailInput";
 
 export function EmailForm({ creating }: { creating: boolean }) {
   const t = useT();
+  const language = useLanguage((s) => s.language);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [wantsPassword, setWantsPassword] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [note, setNote] = useState("");
+  // A new account has no password yet.
+  const withPassword = wantsPassword && !creating;
 
-  const run = async (what: () => Promise<void>) => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
     setBusy(true);
     setError("");
-    setNote("");
     try {
-      await what();
+      if (withPassword) {
+        await signInWithEmail(email.trim(), password);
+      } else {
+        await sendSignInLink(email.trim(), language);
+        setSentTo(email.trim());
+      }
     } catch (err) {
       setError(authMessage(err));
     }
     setBusy(false);
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void run(() => (creating ? signUpWithEmail : signInWithEmail)(email.trim(), password));
-  };
-
+  if (sentTo) {
+    return (
+      <div className="signin__form">
+        <p className="signin__help" role="status">
+          {t("link_sent", { email: sentTo })}
+        </p>
+        <button type="button" className="signin__link" onClick={() => setSentTo("")}>
+          {t("link_again")}
+        </button>
+      </div>
+    );
+  }
   return (
-    <form className="signin__form" onSubmit={submit}>
-      <input
-        type="email"
-        autoComplete="email"
-        required
-        value={email}
-        placeholder={t("signin_email_ph")}
-        aria-label={t("signin_email_ph")}
-        onChange={(e) => setEmail(e.target.value)}
-      />
-      <input
-        type="password"
-        autoComplete={creating ? "new-password" : "current-password"}
-        required
-        minLength={creating ? MIN_PASSWORD : undefined}
-        value={password}
-        placeholder={t("password_ph")}
-        aria-label={t("password_ph")}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      {creating && (
-        <small className="signin__note">{t("password_rule", { n: MIN_PASSWORD })}</small>
+    <form className="signin__form" onSubmit={(e) => void submit(e)}>
+      <EmailInput value={email} onChange={setEmail} />
+      {withPassword && (
+        <input
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          placeholder={t("password_ph")}
+          aria-label={t("password_ph")}
+          onChange={(e) => setPassword(e.target.value)}
+        />
       )}
       <button className="button button--primary" disabled={busy}>
-        {creating ? t("signup_create") : t("signin_dev")}
+        {withPassword ? t("signin_dev") : t("link_send")}
       </button>
+      {!withPassword && <small className="signin__note">{t("link_note")}</small>}
       {!creating && (
         <button
           type="button"
           className="signin__link"
-          disabled={busy || !email.includes("@")}
-          onClick={() =>
-            void run(async () => {
-              await resetPassword(email.trim());
-              // The same whether or not the account exists.
-              setNote(t("reset_sent"));
-            })
-          }
+          onClick={() => {
+            setWantsPassword(!wantsPassword);
+            setError("");
+          }}
         >
-          {t("reset_password")}
+          {withPassword ? t("use_link") : t("use_password")}
         </button>
       )}
-      {note && <small className="signin__note">{note}</small>}
       {error && (
         <p className="signin__error" role="alert">
           {error}

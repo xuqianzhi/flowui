@@ -1,8 +1,9 @@
 // Who is signed in, and the token every API request carries.
 //
-// - With the Firebase web config set (VITE_FIREBASE_*), sign-in is Google,
-//   email and password, or a phone number, through Firebase Auth; requests
-//   carry the Firebase ID token, refreshed by the SDK as it nears expiry.
+// - With the Firebase web config set (VITE_FIREBASE_*), sign-in is Google or
+//   a link emailed to you (no password; one can be set afterwards on the
+//   Account page) through Firebase Auth; requests carry the Firebase ID
+//   token, refreshed by the SDK as it nears expiry.
 // - Without it, or on the dev server (see USES_FIREBASE), you sign in by
 //   typing an email: requests carry "dev:<email>", which only a backend
 //   with CANVAS_DEV_AUTH=1 (local only) accepts.
@@ -12,25 +13,24 @@
 import { initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
-  RecaptchaVerifier,
-  createUserWithEmailAndPassword,
   deleteUser,
   getAdditionalUserInfo,
   getAuth,
-  linkWithPhoneNumber,
+  isSignInWithEmailLink,
   onIdTokenChanged,
   sendEmailVerification,
-  sendPasswordResetEmail,
+  sendSignInLinkToEmail,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
+  signInWithEmailLink,
   signInWithPopup,
+  updatePassword,
   verifyBeforeUpdateEmail,
   signOut as firebaseSignOut,
   type Auth,
 } from "firebase/auth";
 import { create } from "zustand";
 import { APP_NAME } from "./appName";
-import { trackSignup } from "./metaPixel";
+import { sourceQuery, trackSignup } from "./metaPixel";
 
 const env = import.meta.env;
 const firebaseConfig = {
@@ -54,7 +54,9 @@ const DEV_KEY = "flowui.dev-email";
 export type AuthState =
   /** Finding out whether a sign-in is remembered. */
   | { status: "loading" }
-  | { status: "signed_out"; error?: string }
+  /** `link`: opened by a sign-in link that needs its email typed ("confirm")
+      or no longer works ("failed"). */
+  | { status: "signed_out"; error?: string; link?: "confirm" | "failed" }
   /** Signed in; `allowed` once /api/me has said yes (false: no access). */
   | { status: "signed_in"; email: string; allowed: boolean | null };
 
@@ -72,24 +74,56 @@ function auth(): Auth {
   return firebaseAuth;
 }
 
-/** Create an account and send its verification link. */
-export async function signUpWithEmail(email: string, password: string): Promise<void> {
-  const made = await createUserWithEmailAndPassword(auth(), email, password);
-  trackSignup(made.user.uid);
-  await sendEmailVerification(made.user);
+// The address a sign-in link was asked for in this browser, so clicking it
+// here needs no retyping.
+const LINK_EMAIL_KEY = "flowui.signInEmail";
+
+/** The sign-in link this page was opened with, until it is used or dropped. */
+let emailLink: string | null = null;
+
+/** Email a link that signs in, creating the account if there is none; the
+    email is written in `language`. */
+export async function sendSignInLink(email: string, language: string): Promise<void> {
+  // Firebase names Chinese by region.
+  auth().languageCode = language === "zh" ? "zh-CN" : language;
+  await sendSignInLinkToEmail(auth(), email, {
+    // The campaign tags go along: the link may open in another browser.
+    url: `${location.origin}/${sourceQuery()}`,
+    handleCodeInApp: true,
+  });
+  localStorage.setItem(LINK_EMAIL_KEY, email);
+}
+
+/** Sign in with the link this page was opened with, sent to `email`. */
+export async function finishLinkSignIn(email: string): Promise<void> {
+  if (!emailLink) return;
+  const result = await signInWithEmailLink(auth(), email, emailLink);
+  forgetLink();
+  if (getAdditionalUserInfo(result)?.isNewUser) trackSignup(result.user.uid);
+}
+
+/** Done with the link: take it out of the address bar. */
+function forgetLink(): void {
+  emailLink = null;
+  localStorage.removeItem(LINK_EMAIL_KEY);
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+
+/** Leave a sign-in link unused (back to the ordinary sign-in). */
+export function dropLink(): void {
+  forgetLink();
+  useAuth.setState({ state: { status: "signed_out" } });
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<void> {
   await signInWithEmailAndPassword(auth(), email, password);
 }
 
-export async function resetPassword(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth(), email);
-}
-
-/** The phone number already on the signed-in account ("": none). */
-export function linkedPhone(): string {
-  return firebaseAuth?.currentUser?.phoneNumber ?? "";
+/** Give the account a password (or a new one); Firebase asks for a recent
+    sign-in first. */
+export async function setPassword(password: string): Promise<void> {
+  const user = auth().currentUser;
+  if (user) await updatePassword(user, password);
 }
 
 export async function resendVerification(): Promise<void> {
@@ -113,40 +147,13 @@ export async function removeSignIn(): Promise<void> {
   if (user) await deleteUser(user);
 }
 
-/** Add an email to a phone account: it takes effect when its link is clicked. */
+/** Add an email to an account made by phone number: it takes effect when its
+    link is clicked. */
 export async function addEmail(email: string): Promise<void> {
   const user = auth().currentUser;
   if (user) await verifyBeforeUpdateEmail(user, email);
 }
 
-/** Text a code to `phone`; the returned function checks it. `link` adds the
-    number to the signed-in account instead of signing in with it. `button`
-    is what Firebase's invisible reCAPTCHA hangs on. */
-export async function sendCode(
-  phone: string,
-  button: HTMLElement,
-  link = false,
-): Promise<(code: string) => Promise<void>> {
-  // Each try needs a fresh holder: a reCAPTCHA can't be drawn twice.
-  const holder = document.createElement("div");
-  button.after(holder);
-  const verifier = new RecaptchaVerifier(auth(), holder, { size: "invisible" });
-  try {
-    const user = auth().currentUser;
-    const sent =
-      link && user
-        ? await linkWithPhoneNumber(user, phone, verifier)
-        : await signInWithPhoneNumber(auth(), phone, verifier);
-    return async (code) => {
-      const result = await sent.confirm(code);
-      // Linking a number to an existing account isn't a signup.
-      if (!link && getAdditionalUserInfo(result)?.isNewUser) trackSignup(result.user.uid);
-    };
-  } finally {
-    verifier.clear();
-    holder.remove();
-  }
-}
 let devEmail: string | null = null;
 
 export const useAuth = create<AuthStore>()((set, get) => ({
@@ -212,17 +219,40 @@ export function signedOutByServer(): void {
   void useAuth.getState().signOut();
 }
 
+async function openedByLink(): Promise<void> {
+  const confirm = () => useAuth.setState({ state: { status: "signed_out", link: "confirm" } });
+  const email = localStorage.getItem(LINK_EMAIL_KEY);
+  if (!email) return confirm();
+  try {
+    await finishLinkSignIn(email);
+  } catch (error) {
+    // Another address than the link was sent to: ask which.
+    if ((error as { code?: string }).code === "auth/invalid-email") return confirm();
+    forgetLink();
+    // Someone still signed in stays so.
+    if (!auth().currentUser) {
+      useAuth.setState({ state: { status: "signed_out", link: "failed" } });
+    }
+  }
+}
+
 /** Start listening for the remembered sign-in (once, before rendering). */
 export function startAuth(): void {
   if (USES_FIREBASE) {
     firebaseAuth = getAuth(initializeApp(firebaseConfig));
+    if (isSignInWithEmailLink(firebaseAuth, location.href)) {
+      emailLink = location.href;
+      void openedByLink();
+    }
     onIdTokenChanged(firebaseAuth, (user) => {
       const current = useAuth.getState().state;
       if (!user) {
+        // While a link is being used, it says what to show.
+        if (emailLink) return;
         useAuth.setState({ state: { status: "signed_out" } });
         return;
       }
-      // A phone account has no email until one is added.
+      // An account made by phone number has no email until one is added.
       const who = user.email ?? user.phoneNumber ?? "";
       if (current.status !== "signed_in" || current.email !== who) {
         useAuth.setState({ state: { status: "signed_in", email: who, allowed: null } });

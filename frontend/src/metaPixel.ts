@@ -69,6 +69,7 @@ export function setConsent(choice: "granted" | "denied"): void {
     window.fbq("consent", choice === "granted" ? "grant" : "revoke");
   else if (choice === "granted") startPixel();
   void syncConsent(true);
+  void sendPendingSignup();
   listeners.forEach((l) => l());
 }
 
@@ -132,6 +133,12 @@ function savedSource(): Record<string, string> {
   }
 }
 
+/** The saved tags as a query string ("" if none), to carry them in a link. */
+export function sourceQuery(): string {
+  const query = new URLSearchParams(savedSource()).toString();
+  return query ? `?${query}` : "";
+}
+
 function cookie(name: string): string {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return match?.[1] ? decodeURIComponent(match[1]) : "";
@@ -180,28 +187,29 @@ export async function syncConsent(force = false): Promise<void> {
   }
 }
 
-const PENDING_KEY = "flowui.adSignupPending";
+const PENDING_KEY = "flowui.adSignup";
 
-/** A new account was created (the "signup" Meta optimizes ads for). The same
- * event ID goes to the pixel and, from the server, to the Conversions API,
- * so Meta counts it once. */
+/** A new account was created (the "signup" Meta optimizes ads for). It is
+ * reported once the visitor has accepted: a sign-in link may open in a
+ * browser that hasn't asked yet. */
 export function trackSignup(uid: string): void {
-  if (consent() !== "granted") return;
-  const eventID = `signup-${uid}`;
-  window.fbq?.("track", "CompleteRegistration", {}, { eventID });
-  // An email account can't call the server until its link was clicked, so
-  // the call is kept and made once they are in (sendPendingSignup).
-  localStorage.setItem(PENDING_KEY, "1");
+  if (consent() === "denied") return;
+  localStorage.setItem(PENDING_KEY, uid);
   void sendPendingSignup();
 }
 
-/** Make the server call for a signup not yet reported. Call once signed in. */
+/** Report a signup not yet reported. The same event ID goes to the pixel and,
+ * from the server, to the Conversions API, so Meta counts it once (a retry
+ * included). Call once signed in. */
 export async function sendPendingSignup(): Promise<void> {
-  if (!localStorage.getItem(PENDING_KEY)) return;
-  if (consent() !== "granted") {
+  const uid = localStorage.getItem(PENDING_KEY);
+  const choice = consent();
+  if (!uid || choice === null) return;
+  if (choice === "denied") {
     localStorage.removeItem(PENDING_KEY);
     return;
   }
-  const body = { ...adContext(), url: location.href.split("#")[0] };
+  window.fbq?.("track", "CompleteRegistration", {}, { eventID: `signup-${uid}` });
+  const body = { ...adContext(), url: location.origin + location.pathname };
   if (await tellServer("signup", body)) localStorage.removeItem(PENDING_KEY);
 }
