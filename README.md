@@ -94,7 +94,7 @@ Needs Docker Desktop.
 cd backend
 make setup      # creates .env -- add OPENAI_API_KEY, and FAL_KEY or ARK_API_KEY
 make up         # Postgres + API on http://127.0.0.1:8788, docs at /docs
-make test       # tests in Docker (each test gets its own Postgres schema)
+make test       # tests in Docker, in parallel (each test gets its own Postgres schema)
 make down
 ```
 
