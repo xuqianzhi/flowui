@@ -256,20 +256,30 @@ export function MentionBox({
   );
 }
 
-/** IDs in this node's prompt that name a node but aren't linked (a link
-    would make a loop). Empty while typing hasn't been saved. */
-export function useUnlinkedMentions(nodeId: string): string[] {
+/** Names in this node's prompt that name a node but aren't linked: `pending`,
+    nodes of the same step with no output yet (linked once they have one);
+    `loop`, ones a link to which would make a loop. Both empty while typing
+    hasn't been saved. */
+export function useUnlinkedMentions(nodeId: string): { pending: string[]; loop: string[] } {
   const nodes = useCanvas((s) => s.nodes);
   const edges = useCanvas((s) => s.edges);
   const unsaved = useCanvas((s) => s.unsavedPrompts[nodeId]);
   return useMemo(() => {
+    const found = { pending: [] as string[], loop: [] as string[] };
     const node = nodes[nodeId];
-    if (!node || unsaved) return [];
+    if (!node || unsaved) return found;
     const linked = new Set(
       edges.filter((e) => e.target_node_id === nodeId && !e.workflow).map((e) => e.source_node_id),
     );
-    return mentionedIds(node.prompt, idMap(nodes))
-      .filter((id) => id !== nodeId && !linked.has(id))
-      .map((id) => nodes[id]?.name ?? "?");
+    for (const id of mentionedIds(node.prompt, idMap(nodes))) {
+      const source = nodes[id];
+      if (id === nodeId || linked.has(id)) continue;
+      const pending =
+        source?.workflow_step &&
+        source.workflow_step === node.workflow_step &&
+        !source.selected_output_id;
+      found[pending ? "pending" : "loop"].push(source?.name ?? "?");
+    }
+    return found;
   }, [nodes, edges, unsaved, nodeId]);
 }

@@ -8,7 +8,8 @@ Prompt mentions
 ---------------
 A prompt refers to another node by containing its ID (its ``name``), e.g.
 ``"the fox from fox_1 running through snow"``; links exist exactly when a
-prompt mentions their source (see contract/README.md). When generating, a
+prompt mentions their source (see contract/README.md), except that a node of
+the same workflow step is linked only once it has an output. When generating, a
 text input's mention is replaced by its text, and an image or video
 mention by whatever the provider calls it ("image 1", "图片1"...).
 """

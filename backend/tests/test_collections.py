@@ -14,6 +14,7 @@ from canvas_api.config import Limits
 from canvas_api.contract import Operation
 
 from .conftest import ALICE, BOB, PNG, auth, signed_in, wait_for_job
+from .helpers import graph_of
 from .test_api import (
     error_code,
     generate,
@@ -375,3 +376,36 @@ def test_deleting_a_collection_deletes_everything_in_it(client, bob, carol, data
     me = client.get("/api/me").json()
     assert me["used_today"]["image"] == 1
     assert me["breakdown"][0]["collection_id"] is None
+
+
+def test_a_new_default_model_moves_the_nodes_already_made(client):
+    project = new_project(client)
+    collection = graph_of(client, project)["project"]["collection_id"]
+    url = f"/api/collections/{collection}"
+    image = new_node(client, project, kind="image")["id"]
+    square = {"kind": "video", "ratio": "1:1", "duration_s": 11, "generate_audio": False}
+    body = {"kind": "video", "position": {"x": 0, "y": 0}, "params": square}
+    video = client.post(f"/api/projects/{project}/nodes", json=body).json()["id"]
+    elsewhere = new_node(client, new_project(client, collection=collection), kind="image")
+
+    current = client.get(url).json()
+    defaults = current["node_defaults"]
+    defaults["image"] |= {"model": "gpt-image-2.6-sunburst", "size": "1024x1024"}
+    defaults["video"] |= {"model": "veo-3.1", "resolution": "720p"}
+    saved = client.patch(url, json={"version": current["version"], "node_defaults": defaults})
+    assert saved.status_code == 200, saved.text
+
+    nodes = {n["id"]: n["params"] for n in graph_of(client, project)["nodes"]}
+    # The model moves; the size the user didn't pick for this node stays.
+    assert nodes[image]["model"] == "gpt-image-2.6-sunburst"
+    assert nodes[image]["size"] == "auto"
+    # Veo makes neither 480p, 1:1 nor 11 seconds; sound stays off.
+    assert nodes[video] == nodes[video] | {
+        "model": "veo-3.1",
+        "resolution": "720p",
+        "ratio": "9:16",
+        "duration_s": 8,
+        "generate_audio": False,
+    }
+    other = graph_of(client, elsewhere["project_id"])["nodes"]
+    assert other[0]["params"]["model"] == "gpt-image-2.6-sunburst"

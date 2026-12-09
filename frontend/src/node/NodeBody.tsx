@@ -91,17 +91,21 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
     }
   }
   const ready = Boolean(node.prompt.trim());
+  const names = (list: string[]) => ({ ids: list.map((id) => `“${id}”`).join(t("list_sep")) });
 
   return (
     <>
       <div className="gen-node__card">
         {error && <NodeAlert word={t("node_failed")} text={error} />}
         {!error && limit && <NodeAlert warn word={t("node_warning")} text={limit} />}
-        {!error && !limit && unlinked.length > 0 && (
+        {!error && !limit && unlinked.loop.length > 0 && (
+          <NodeAlert warn word={t("node_warning")} text={t("loop_warning", names(unlinked.loop))} />
+        )}
+        {!error && !limit && !unlinked.loop.length && unlinked.pending.length > 0 && (
           <NodeAlert
             warn
             word={t("node_warning")}
-            text={t("loop_warning", { ids: unlinked.map((id) => `“${id}”`).join(t("list_sep")) })}
+            text={t("pending_mention", names(unlinked.pending))}
           />
         )}
         {inputs.length > 0 && (

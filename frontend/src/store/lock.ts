@@ -7,6 +7,8 @@
 //   view-only: every 5 s the lock is checked and the project reloaded, so you
 //   watch their changes arrive; once it's free, "Start editing" takes it.
 // - Leaving the project (or closing the tab) releases it right away.
+// - Coming back to the tab while editing reloads the nodes' settings: a new
+//   default model, chosen elsewhere meanwhile, changes them.
 // - Losing it while editing (taken over by your other tab, or a change the
 //   server refused) drops this tab to view-only.
 import { api, ApiError, inDemo, unwrap } from "../api/client";
@@ -64,8 +66,14 @@ function onPageHide() {
   if (lockedProject) releaseNow(lockedProject, true);
 }
 
-export function createLock(set: SetState, get: GetState) {
+export function createLock(set: SetState, get: GetState, onReturn: () => Promise<void>) {
   const isOpen = (projectId: string) => get().project?.id === projectId;
+
+  function onVisible() {
+    if (document.visibilityState === "visible" && get().lock.status === "editing") {
+      void onReturn();
+    }
+  }
 
   function schedule(projectId: string) {
     clearInterval(timer);
@@ -114,6 +122,7 @@ export function createLock(set: SetState, get: GetState) {
         }
       });
       window.addEventListener("pagehide", onPageHide);
+      document.addEventListener("visibilitychange", onVisible);
       let lock: LockState;
       try {
         lock = await acquire(projectId, takeOver);
@@ -129,6 +138,7 @@ export function createLock(set: SetState, get: GetState) {
       timer = undefined;
       whenLockLost(null);
       window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisible);
       if (lockedProject && get().lock.status === "editing") releaseNow(lockedProject);
       lockedProject = null;
       set({ lock: { status: "checking" } });

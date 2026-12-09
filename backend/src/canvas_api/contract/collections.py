@@ -10,11 +10,13 @@ still one video each, plus what its projects share:
   deleted.
 - an **instruction**: what every project in it shares (the AI follows it
   alongside each project's description); edited here, read live by its projects.
-- **assets**: named images and videos; each new project starts with them
-  as uploaded nodes (its own copies).
+- **assets**: named images and videos; every project has them as uploaded
+  nodes (its own copies): new ones start with them, and the rest get each as
+  it is uploaded.
 - **default node settings**: what new nodes in its projects start with
   (``node_defaults``: model, size, quality, length, resolution, sound; and
-  ``default_video_ratio``).
+  ``default_video_ratio``). Changing a default model moves the nodes already
+  made to it too.
 
 **Members.** The person who creates a collection is its **owner**; they
 invite **editors** by email, who accept before they get in. Editors can do
@@ -120,8 +122,10 @@ class CollectionUpdate(ContractModel):
     version: int
     name: str | None = Field(default=None, min_length=1, max_length=200)
     instruction: str | None = Field(default=None, max_length=MAX_INSTRUCTION_CHARS)
-    # Nodes already made keep their own settings. ``node_defaults`` is saved
-    # whole; its model IDs must be ones the server offers (422).
+    # ``node_defaults`` is saved whole; its model IDs must be ones the server
+    # offers (422). A changed default model also moves every node of that kind
+    # in the collection's projects to it; nodes keep their other settings,
+    # except ones the new video model can't make.
     default_video_ratio: VideoRatio | None = None
     node_defaults: NodeDefaults | None = None
 

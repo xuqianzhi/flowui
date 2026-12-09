@@ -18,6 +18,7 @@ from ..files import delete_all
 from ..ids import new_id
 from .base import (
     ACTIVE,
+    Db,
     _not_found,
     _ts,
     now,
@@ -144,6 +145,14 @@ class JobsMixin:
         with self._tx() as db:
             db.execute("UPDATE jobs SET provider_task_id = ? WHERE id = ?", (task_id, job_id))
 
+    def _select_output(self, db: Db, project_id: str, node_id: str, output_id: str) -> None:
+        node = db.execute(
+            "SELECT selected_output_id FROM nodes WHERE id = ?", (node_id,)
+        ).fetchone()
+        db.execute("UPDATE nodes SET selected_output_id = ? WHERE id = ?", (output_id, node_id))
+        if node and node["selected_output_id"] is None:
+            self.sync_links(db, project_id)  # its step may be waiting to link it
+
     def complete_job(
         self,
         job_id: str,
@@ -207,10 +216,7 @@ class JobsMixin:
                         ts,
                     ),
                 )
-                db.execute(
-                    "UPDATE nodes SET selected_output_id = ? WHERE id = ?",
-                    (output_id, job.node_id),
-                )
+                self._select_output(db, job.project_id, job.node_id, output_id)
                 db.execute(
                     "UPDATE jobs SET status = ?, output_id = ?, progress = 1, "
                     "finished_at = ? WHERE id = ?",

@@ -4719,6 +4719,8 @@ a.rail-button {
   right: 0;
   z-index: 5;
   display: grid;
+  /* Never wider than the box, whatever a row inside would like to be. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -4766,8 +4768,14 @@ a.rail-button {
 
 .ai-edit__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   justify-content: flex-end;
+}
+
+.ai-edit__actions button {
+  white-space: nowrap;
 }
 
 

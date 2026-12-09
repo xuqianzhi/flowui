@@ -152,9 +152,9 @@ export function createCore(set: SetState, get: GetState) {
    * Reload links, and nodes' IDs and prompts, from the server. Links follow
    * prompts there ("@ID"), and renaming an ID rewrites other prompts, so
    * after any such change the server is the source of truth. Typing that is
-   * not saved yet is kept.
+   * not saved yet is kept. `settings`: nodes' settings too.
    */
-  async function refreshLinks() {
+  async function refreshLinks(settings = false) {
     const project = get().project;
     if (!project) return;
     let graph;
@@ -177,6 +177,7 @@ export function createCore(set: SetState, get: GetState) {
           ...local,
           name: fresh.name,
           prompt: pendingPrompts.get(fresh.id) ?? fresh.prompt,
+          params: settings ? fresh.params : local.params,
         };
       }
       const selected = new Set(s.flowEdges.filter((e) => e.selected).map((e) => e.id));
@@ -241,7 +242,14 @@ export function createCore(set: SetState, get: GetState) {
         set((s) => ({ jobs: { ...s.jobs, [nodeId]: job } }));
         if (isActive(job)) return poll(nodeId, jobId);
         pollers.delete(nodeId);
-        if (job.status === "succeeded") await loadOutputs(nodeId, job.output_id ?? null);
+        if (job.status === "succeeded") {
+          // A step node's first result: prompts of its step can link to it.
+          // The links load before the result shows, so they're never taken
+          // for ones that can't be made.
+          const node = get().nodes[nodeId];
+          if (node?.workflow_step && !node.selected_output_id) await refreshLinks();
+          await loadOutputs(nodeId, job.output_id ?? null);
+        }
       }, POLL_INTERVAL_MS),
     );
   }
@@ -370,7 +378,10 @@ export function createCore(set: SetState, get: GetState) {
       await refreshLinks();
       return { edge, promptBefore };
     } catch (error) {
-      get().showNotice(message(error));
+      const pending = error instanceof ApiError && error.code === "missing_ref_output";
+      get().showNotice(
+        pending ? t("link_pending", { id: get().nodes[source]?.name ?? "?" }) : message(error),
+      );
       return undefined;
     }
   }
@@ -658,7 +669,7 @@ export function createCore(set: SetState, get: GetState) {
     takeGraph,
     watchRuns,
     applyNode,
-    lock: createLock(set, get),
+    lock: createLock(set, get, () => refreshLinks(true)),
   };
 }
 

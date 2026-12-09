@@ -1,5 +1,5 @@
-// A collection's Assets page: named images and videos that every new project
-// in the collection starts with, as nodes down the left side of its canvas.
+// A collection's Assets page: named images and videos that every project
+// in the collection gets, as nodes down the left side of its canvas.
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { api, API_BASE, authedFetch, unwrap } from "../api/client";
 import { isValidId, nameKey, normalizeName, toValidId, type CollectionAsset } from "../api/types";

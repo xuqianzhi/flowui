@@ -4,6 +4,7 @@ one-tab-at-a-time lock on each project (see contract/collections.py)."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import timedelta
 
 from ..contract import (
@@ -19,12 +20,16 @@ from ..contract import (
     Invitation,
     Invite,
     InviteCreate,
+    MediaKind,
     Member,
     NodeDefaults,
+    NodeParams,
+    NodeSource,
     ProjectLock,
     Role,
     RunStatus,
     WorkflowDefinition,
+    default_params,
 )
 from ..domain.workflow import builtin_workflow
 from ..errors import ApiError
@@ -45,6 +50,10 @@ _WORKFLOW_SQL = (
     "FROM collection_workflows w JOIN collections c ON c.id = w.collection_id "
     "LEFT JOIN users u ON u.id = w.updated_by "
 )
+
+
+# A node's settings (and whether it has inputs) moved to another model.
+Switch = Callable[[NodeParams, bool], NodeParams]
 
 
 def _limits(r: Row) -> EditorLimits:
@@ -141,10 +150,15 @@ class CollectionsMixin:
         return self.get_collection(collection_id, user_id)
 
     def update_collection(
-        self, collection_id: str, user_id: str, body: CollectionUpdate
+        self,
+        collection_id: str,
+        user_id: str,
+        body: CollectionUpdate,
+        switches: dict[MediaKind, Switch],
     ) -> Collection:
         """Rename it, change its instruction or its settings; 409
-        ``edit_conflict`` if it changed since ``body.version``."""
+        ``edit_conflict`` if it changed since ``body.version``. `switches`
+        moves its projects' nodes of those kinds to a new default model."""
         with self._tx() as db:
             row = db.execute(
                 "SELECT c.*, u.email AS updated_by_email FROM collections c "
@@ -177,7 +191,26 @@ class CollectionsMixin:
                     collection_id,
                 ),
             )
+            for kind, switch in switches.items():
+                self._switch_models(db, collection_id, kind, switch)
         return self.get_collection(collection_id, user_id)
+
+    def _switch_models(
+        self, db: Db, collection_id: str, kind: MediaKind, switch: Switch
+    ) -> None:
+        rows = db.execute(
+            "SELECT n.id, n.params, EXISTS (SELECT 1 FROM edges e WHERE e.target_node_id "
+            "= n.id AND e.deleted_at IS NULL) AS has_inputs "
+            "FROM nodes n JOIN projects p ON p.id = n.project_id "
+            "WHERE p.collection_id = ? AND n.kind = ? AND n.source = ?",
+            (collection_id, kind.value, NodeSource.generate.value),
+        ).fetchall()
+        params_type = type(default_params(kind))
+        for r in rows:
+            params = switch(params_type.model_validate_json(r["params"]), r["has_inputs"])
+            db.execute(
+                "UPDATE nodes SET params = ? WHERE id = ?", (params.model_dump_json(), r["id"])
+            )
 
     def delete_collection(self, collection_id: str) -> tuple[list[str], list[str]]:
         """Delete it with every project in it (see DEPLOY/design notes).

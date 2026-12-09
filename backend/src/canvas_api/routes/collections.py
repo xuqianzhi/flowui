@@ -3,9 +3,12 @@ yours to accept), their workflows, and their projects."""
 
 from __future__ import annotations
 
+from functools import partial
+
 from fastapi import APIRouter, Depends, Response
 from fastapi.concurrency import run_in_threadpool
 
+from ..catalog import Model
 from ..contract import (
     Collection,
     CollectionCreate,
@@ -21,6 +24,8 @@ from ..contract import (
     MediaKind,
     Member,
     MemberUpdate,
+    NodeDefaults,
+    NodeParams,
     PlanRules,
     Project,
     ProjectCreate,
@@ -42,6 +47,7 @@ from ..deps import (
 )
 from ..errors import ApiError, responses
 from ..files import delete_all
+from ..store.collections import Switch
 from .billing import plan_rules
 
 router = APIRouter(tags=["collections"])
@@ -88,6 +94,48 @@ def _check_defaults(
     catalog.check(catalog.get(MediaKind.video, video.model, allowed), video, 0, 0)
 
 
+def _moved(
+    params: NodeParams,
+    has_inputs: bool,
+    *,
+    model: Model,
+    model_id: str,
+    defaults: NodeDefaults,
+    ratio: str,
+) -> NodeParams:
+    """A node's settings on another model (`model_id` as the node names it).
+    What a video model can't make comes from the defaults."""
+    update: dict = {"model": model_id}
+    if isinstance(params, VideoParams):
+        if model.by_resolution and params.resolution not in model.by_resolution:
+            update["resolution"] = defaults.video.resolution
+        if model.ratios and params.ratio not in model.ratios:
+            update["ratio"] = ratio
+        update["duration_s"] = model.fit_duration(params.duration_s, has_inputs)
+    return params.model_copy(update=update)
+
+
+def _model_switches(
+    catalog, current: Collection, body: CollectionUpdate, allowed: frozenset[str] | None
+) -> dict[MediaKind, Switch]:
+    """For each kind whose default model changes: how its nodes move to it."""
+    new = body.node_defaults
+    if new is None:
+        return {}
+    switches: dict[MediaKind, Switch] = {}
+    for kind in MediaKind:
+        model_id = getattr(new, kind.value).model
+        if model_id != getattr(current.node_defaults, kind.value).model:
+            switches[kind] = partial(
+                _moved,
+                model=catalog.get(kind, model_id, allowed),
+                model_id=model_id,
+                defaults=new,
+                ratio=body.default_video_ratio or current.default_video_ratio,
+            )
+    return switches
+
+
 @router.patch(
     "/collections/{collection_id}",
     operation_id="updateCollection",
@@ -101,11 +149,13 @@ def update_collection(
     catalog: CatalogDep,
     spending: SpendingDep,
 ) -> Collection:
+    switches = {}
     if body.node_defaults is not None or body.default_video_ratio is not None:
         current = store.get_collection(collection_id, user.id)
         allowed = spending.models_of(spending.plan_of(collection_id))
         _check_defaults(catalog, current, body, allowed)
-    return store.update_collection(collection_id, user.id, body)
+        switches = _model_switches(catalog, current, body, allowed)
+    return store.update_collection(collection_id, user.id, body, switches)
 
 
 @router.delete(

@@ -23,7 +23,7 @@ from canvas_api.providers.fake import FakeTextModel
 
 from .conftest import signed_in, wait_for_job
 from .helpers import graph_of, pipeline_template, run_step, step_nodes, wait_for_outputs
-from .test_api import error_code, new_collection, new_node, new_project
+from .test_api import connect, error_code, new_collection, new_node, new_project
 
 
 def mini() -> dict:
@@ -739,3 +739,36 @@ def test_column_layout_keeps_steps_left_to_right():
     # Later steps are pushed only as far as needed, keeping their spread.
     placed = {keys[2]: [1240, 1300], keys[3]: [5000]}
     assert column_layout(workflow, keys[1], placed) == (1240, {keys[2]: 560})
+
+
+def test_a_prompt_links_a_node_of_its_own_step_only_once_generated(
+    client, fake_text, fake_image
+):
+    project = new_project(client)
+    graph = run_step(client, project, "characters", "mascots", 2, generate=False).json()
+    first, second = step_nodes(graph, "characters")
+    client.patch(f"/api/nodes/{second['id']}", json={"prompt": f"{first['name']} from behind"})
+
+    def into_second():
+        edges = graph_of(client, project)["edges"]
+        return [e["source_node_id"] for e in edges if e["target_node_id"] == second["id"]]
+
+    # No output yet: the name is only text, and doesn't hold up generating.
+    assert into_second() == []
+    job = client.post(f"/api/nodes/{first['id']}/generate", json={})
+    assert job.status_code == 202, job.text
+    assert wait_for_job(client, job.json()["id"])["status"] == "succeeded"
+    assert into_second() == [first["id"]]
+
+
+def test_an_ungenerated_node_of_the_step_cant_be_linked_by_hand(client, fake_text, fake_image):
+    project = new_project(client)
+    graph = run_step(client, project, "characters", "mascots", 2, generate=False).json()
+    first, second = step_nodes(graph, "characters")
+    client.patch(f"/api/nodes/{second['id']}", json={"prompt": "a mascot"})
+
+    refused = connect(client, project, first["id"], second["id"])
+    assert (refused.status_code, error_code(refused)) == (409, "missing_ref_output")
+    after = graph_of(client, project)
+    assert after["edges"] == []
+    assert step_nodes(after, "characters")[1]["prompt"] == "a mascot"

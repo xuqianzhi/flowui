@@ -74,13 +74,15 @@ Or by hand: `cd backend && docker compose up -d api`, then
       who is editing each right now. **+ New project** creates one; the
       owner can hover a card for **Delete**, or **Delete collection** (type
       its name to confirm).
-    - **Assets** (`/assets`): named images and videos that every *new*
-      project in the collection starts with, as uploaded nodes down the left
-      side of its canvas (oldest first). **Upload** or drop files on the
+    - **Assets** (`/assets`): named images and videos that every
+      project in the collection gets, as uploaded nodes down the left side of
+      its canvas (oldest first): projects already made get each as it is
+      uploaded. **Upload** or drop files on the
       page: each is added at once, named after its file (with "_2", "_3"… if
       that name is taken). Names are required and unique in the collection
       (ignoring case) and become the node's ID; click one to rename it, or
-      hover a card for ×. Changes never touch projects already made.
+      hover a card for ×. Renaming or deleting one leaves the projects' nodes
+      as they are.
     - **Instruction** (`/instruction`): plain text every project in the
       collection shares (the AI follows it; projects show it read-only).
       Saved as you type; if someone else saved in between, it says so and
@@ -93,7 +95,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
       field), and what new nodes in the collection start with, however they're made: the **model** for text, image and video
       nodes, image size and quality, and video ratio (9:16 unless changed),
       length, resolution and sound. A workflow run's own video lengths win.
-      Nodes already made keep their settings.
+      Changing a default **model** also switches the nodes already in every
+      project of the collection; their other settings stay (except ones the
+      new video model can't make). Other changes leave existing nodes alone.
     - **Share** (`/share`): the people (owner and editors, with what each
       generated today), inviting an editor by email with daily limits
       (blank: no limit; the owner pays), pending invites, removing an

@@ -4500,7 +4500,7 @@
         ]
       },
       "post": {
-        "description": "Upload one image (PNG, JPEG, WebP) or video (MP4, MOV) with a name.\n\nMultipart fields ``file`` and ``name``. The name is required and unique\nin the collection (409 ``duplicate_name``). Every project created in the\ncollection from now on starts with it as a node.",
+        "description": "Upload one image (PNG, JPEG, WebP) or video (MP4, MOV) with a name.\n\nMultipart fields ``file`` and ``name``. The name is required and unique\nin the collection (409 ``duplicate_name``). Every project in the\ncollection gets it as a node, and new ones start with it.",
         "operationId": "uploadCollectionAsset",
         "parameters": [
           {

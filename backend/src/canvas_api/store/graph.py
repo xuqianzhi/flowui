@@ -43,6 +43,12 @@ from .base import (
 from .media import asset_key
 
 
+def _awaits_output(step: str | None, output_id: str | None, target_step: str | None) -> bool:
+    """Whether a node (`step`, `output_id`) can't be linked into one of
+    `target_step` yet: it is of that same step and has no output."""
+    return bool(step) and step == target_step and output_id is None
+
+
 class GraphMixin:
     """Nodes, their IDs, edges, links that follow prompts, delete and restore."""
 
@@ -285,6 +291,9 @@ class GraphMixin:
         - A generating node's links are exactly the nodes its prompt mentions by
           ID, minus any that would make a loop
           (those mentions stay unlinked; the UI says why).
+        - Nor is a node of the same workflow step linked until it has an
+          output: until then its name is only text (as in the step's
+          instruction), so it doesn't hold up generating.
         - Nothing may link out of a node without an ID: its links go.
 
         Links are soft-deleted and revived rather than re-created, so their
@@ -292,7 +301,7 @@ class GraphMixin:
         """
         ts = _ts(now())
         nodes = db.execute(
-            "SELECT id, title, prompt, source FROM nodes "
+            "SELECT id, title, prompt, source, workflow_step, selected_output_id FROM nodes "
             "WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
             (project_id,),
         ).fetchall()
@@ -315,12 +324,17 @@ class GraphMixin:
             if e["source_node_id"] in named or e["target_handle"] == WORKFLOW_HANDLE
         ]
 
+        by_id = {r["id"]: r for r in nodes}
         wanted: list[tuple[str, str]] = []
         for r in nodes:
             if r["source"] != NodeSource.generate.value:
                 continue
             for source in mentioned(r["prompt"], ids):
-                if source != r["id"]:
+                made = by_id[source]
+                waits = _awaits_output(
+                    made["workflow_step"], made["selected_output_id"], r["workflow_step"]
+                )
+                if source != r["id"] and not waits:
                     wanted.append((source, r["id"]))
         wanted_set = set(wanted)
 
@@ -365,18 +379,18 @@ class GraphMixin:
             kept.append((source, target))
             present.add((source, target))
 
-    def sync_all_links(self) -> None:
-        """Re-sync every project's links (on startup, e.g. after a migration
-        changed how prompts mention IDs)."""
-        projects = [r["id"] for r in self._all("SELECT id FROM projects")]
-        for project_id in projects:
-            with self._tx() as db:
-                self.sync_links(db, project_id)
-
     def link_by_mention(self, source_id: str, target_id: str) -> Edge:
         """Link into a main input the only way it can exist: by mentioning
         the source in the target's prompt (its ID appended)."""
         source, target = self.get_node(source_id), self.get_node(target_id)
+        if _awaits_output(
+            source.workflow_step, source.selected_output_id, target.workflow_step
+        ):
+            raise ApiError(
+                409,
+                ErrorCode.missing_ref_output,
+                f"{source.name} has no output yet; generate it first",
+            )
         with self._tx() as db:
             ids = self._id_map(db, target.project_id)
             if source_id not in mentioned(target.prompt, ids):

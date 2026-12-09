@@ -32,11 +32,13 @@ mentions a node by containing its ID -- no "@" (longest existing ID wins;
 Latin IDs only as whole words; Chinese needs no spaces). For every
 generating node, links exist **exactly** when the prompt mentions the
 source: the backend re-syncs links after every prompt, ID, delete or restore
-change, and on startup;
+change, and when a node gets its first output;
 creating such a link appends the ID to the target's prompt and deleting one
 removes the mentions.
 Nothing links out of a node without an ID (`no_id`); a mention that would
-make a loop stays unlinked.
+make a loop stays unlinked. So does a mention of a node of the same workflow
+step that has no output yet: it is linked once that node has one, and until
+then it is only text and doesn't hold up generating.
 
 A node may have a `name`: optional, unique in its project ignoring case and
 spacing (`duplicate_name` otherwise). A node's `source` is `generate` (a
@@ -47,10 +49,11 @@ Nodes have no subtypes: a node is text, image or video, and its prompt says
 what it is for. (Older "character" nodes became image nodes whose prompt
 keeps their description and traits, the trait images as IDs.)
 
-The UI calls a project's materials **Assets**. **Global assets** belong to no
-project: each has a required, unique name, and `createProject` turns every
+The UI calls a project's materials **Assets**. **Collection assets** belong to
+a collection: each has a required name, unique in it, and `createProject` turns every
 one into an uploaded node (named after it, with its own copy of the file),
-down the left side of the new canvas.
+down the left side of the new canvas. Uploading one also adds such a node to
+every project already there.
 
 **Instructions** are plain text (up to 20,000 characters): a collection's
 `instruction`, shared by every project in it, and each project's own
@@ -121,9 +124,9 @@ more than a day ago is erased when the API starts.
 | GET, POST | `/projects/{id}/materials` | list / upload (multipart `file`) materials |
 | DELETE | `/materials/{id}` | remove from the library (placed nodes keep a copy) |
 | POST | `/materials/{id}/place` | put a material on the canvas as an uploaded node |
-| GET, POST | `/global-assets` | list / upload (multipart `file` + `name`) global assets |
-| PATCH, DELETE | `/global-assets/{id}` | rename / delete a global asset |
-| GET | `/global-assets/{id}/content` | the file |
+| GET, POST | `/collections/{id}/assets` | list / upload (multipart `file` + `name`) a collection's assets |
+| PATCH, DELETE | `/collection-assets/{id}` | rename / delete a collection asset |
+| GET | `/collection-assets/{id}/content` | the file |
 | GET, PUT | `/settings` | the app's language (`en`, `zh`) |
 | GET, POST | `/collections/{id}/workflows` | a collection's workflows / add one |
 | PUT, DELETE | `/workflows/{id}` | replace (version + 1) / delete (not the active one) |

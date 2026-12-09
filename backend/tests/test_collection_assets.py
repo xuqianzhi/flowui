@@ -8,7 +8,7 @@ from canvas_api.contract import ASSET_NODE_STEP, ASSET_NODE_X, ASSET_NODE_Y
 
 from .conftest import PNG
 from .helpers import VIDEO
-from .test_api import default_collection, error_code, new_collection, new_project
+from .test_api import default_collection, error_code, new_collection, new_node, new_project
 
 
 def add_asset(
@@ -90,8 +90,12 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
         assert take["asset"]["url"].startswith("/api/assets/")
     assert client.get(outputs[nodes[0]["selected_output_id"]]["asset"]["url"]).content == PNG
 
-    # Projects made earlier are not changed.
-    assert client.get(f"/api/projects/{before}").json()["nodes"] == []
+    # A project made earlier got each one as it was uploaded, laid out the same.
+    earlier = client.get(f"/api/projects/{before}").json()["nodes"]
+    assert sorted((n["position"]["y"], n["name"]) for n in earlier) == [
+        (n["position"]["y"], n["name"]) for n in nodes
+    ]
+    assert all(n["selected_output_id"] for n in earlier)
 
     # Deleting or renaming an asset leaves existing projects alone.
     for g in assets(client):
@@ -103,6 +107,17 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
     )
     # And new projects start empty again.
     assert client.get(f"/api/projects/{new_project(client)}").json()["nodes"] == []
+
+
+def test_a_new_asset_links_the_prompts_already_naming_it(client):
+    project = new_project(client)
+    scene = new_node(client, project, prompt="a field with Mascot")["id"]
+    add_asset(client, "Mascot")
+    graph = client.get(f"/api/projects/{project}").json()
+    mascot = next(n for n in graph["nodes"] if n["name"] == "Mascot")
+    assert [(e["source_node_id"], e["target_node_id"]) for e in graph["edges"]] == [
+        (mascot["id"], scene)
+    ]
 
 
 def test_assets_belong_to_their_collection(client):

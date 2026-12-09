@@ -10,6 +10,9 @@ from __future__ import annotations
 from pathlib import PurePath
 
 from ..contract import (
+    ASSET_NODE_STEP,
+    ASSET_NODE_X,
+    ASSET_NODE_Y,
     Asset,
     CollectionAsset,
     ErrorCode,
@@ -79,13 +82,17 @@ class MediaMixin:
         *,
         data: bytes | None = None,
         copy_from: str | None = None,
+        copied: str | None = None,
     ) -> tuple[str, str]:
         """Store a file (`data`, or a copy of the file `copy_from`) and its
-        asset row. Returns (asset id, the file's key)."""
-        asset_id = new_id("ast")
+        asset row; `copied` is the asset id of a copy already made (see
+        ``_copy_file``). Returns (asset id, the file's key)."""
+        asset_id = copied or new_id("ast")
         filename = f"{asset_id}.{ext}"
         key = asset_key(filename)
-        if copy_from is not None:
+        if copied is not None:
+            pass
+        elif copy_from is not None:
             self.files.copy(copy_from, key)
         else:
             self.files.write(key, data or b"", mime)
@@ -105,6 +112,13 @@ class MediaMixin:
                 _ts(now()),
             ),
         )
+        return asset_id, key
+
+    def _copy_file(self, source: str, ext: str) -> tuple[str, str]:
+        """Copy a file for an asset row to come. Returns (asset id, key)."""
+        asset_id = new_id("ast")
+        key = asset_key(f"{asset_id}.{ext}")
+        self.files.copy(source, key)
         return asset_id, key
 
     def list_materials(self, project_id: str) -> list[Material]:
@@ -188,6 +202,7 @@ class MediaMixin:
         position: Position,
         data: bytes | None = None,
         copy_from: str | None = None,
+        copied: str | None = None,
     ) -> tuple[str, str]:
         """An uploaded node holding its own copy of the file as its one take,
         already selected. `name` is made unique in the project.
@@ -208,6 +223,7 @@ class MediaMixin:
             duration_s,
             data=data,
             copy_from=copy_from,
+            copied=copied,
         )
         db.execute(
             "INSERT INTO nodes (id, project_id, kind, title, position, size, prompt, "
@@ -336,13 +352,22 @@ class MediaMixin:
         height: int | None = None,
         duration_s: float | None = None,
     ) -> CollectionAsset:
+        """Add an asset to the collection, and to each of its projects as an
+        uploaded node holding its own copy of the file."""
         asset_id = new_id("cas")
         filename = f"{asset_id}.{ext}"
         key = collection_key(filename)
         with self._tx() as db:  # check the name before writing the file
             self._asset_name(db, collection_id, name, None)
         self.files.write(key, data, mime)
+        written = [key]
+        copies: dict[str, str] = {}  # project id -> asset id of its copy
+        projects_sql = "SELECT id FROM projects WHERE collection_id = ?"
         try:
+            # Copied before taking the write lock, so others' saves don't wait.
+            for project in self._all(projects_sql, collection_id):
+                copies[project["id"]], copy = self._copy_file(key, ext)
+                written.append(copy)
             with self._tx() as db:
                 cleaned = self._asset_name(db, collection_id, name, None)
                 db.execute(
@@ -363,10 +388,41 @@ class MediaMixin:
                         _ts(now()),
                     ),
                 )
+                for project in db.execute(projects_sql, (collection_id,)).fetchall():
+                    _, copy = self._insert_upload_node(
+                        db,
+                        project["id"],
+                        kind,
+                        mime,
+                        ext,
+                        len(data),
+                        width,
+                        height,
+                        duration_s,
+                        name=cleaned,
+                        position=self._next_asset_position(db, project["id"]),
+                        copy_from=key,  # for a project made since the copies
+                        copied=copies.pop(project["id"], None),
+                    )
+                    written.append(copy)
+                    self.sync_links(db, project["id"])  # prompts may name it
         except BaseException:
-            delete_all(self.files, [key])
+            delete_all(self.files, written)
             raise
+        # Copies for projects deleted meanwhile.
+        delete_all(self.files, [asset_key(f"{c}.{ext}") for c in copies.values()])
         return self.get_collection_asset(asset_id)
+
+    def _next_asset_position(self, db: Db, project_id: str) -> Position:
+        """Under the lowest node in the canvas's left column, where assets go."""
+        rows = db.execute(
+            "SELECT position FROM nodes WHERE project_id = ? AND deleted_at IS NULL",
+            (project_id,),
+        ).fetchall()
+        taken = [Position.model_validate_json(r["position"]) for r in rows]
+        column = [p.y for p in taken if abs(p.x - ASSET_NODE_X) < ASSET_NODE_STEP / 2]
+        y = max(column) + ASSET_NODE_STEP if column else ASSET_NODE_Y
+        return Position(x=ASSET_NODE_X, y=y)
 
     def rename_collection_asset(self, asset_id: str, name: str) -> CollectionAsset:
         asset = self.get_collection_asset(asset_id)
@@ -378,7 +434,7 @@ class MediaMixin:
         return self.get_collection_asset(asset_id)
 
     def delete_collection_asset(self, asset_id: str) -> str:
-        """Returns the file to remove. Projects made earlier keep their copies."""
+        """Returns the file to remove. Projects keep their copies."""
         _, key = self.collection_asset_file(asset_id)
         with self._tx() as db:
             db.execute("DELETE FROM collection_assets WHERE id = ?", (asset_id,))

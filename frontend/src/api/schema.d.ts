@@ -228,8 +228,8 @@ export interface paths {
          * @description Upload one image (PNG, JPEG, WebP) or video (MP4, MOV) with a name.
          *
          *     Multipart fields ``file`` and ``name``. The name is required and unique
-         *     in the collection (409 ``duplicate_name``). Every project created in the
-         *     collection from now on starts with it as a node.
+         *     in the collection (409 ``duplicate_name``). Every project in the
+         *     collection gets it as a node, and new ones start with it.
          */
         post: operations["uploadCollectionAsset"];
         delete?: never;
