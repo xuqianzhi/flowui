@@ -9,11 +9,11 @@ characters_2 dancing".
 Names are the user's own text, sent and shown as written in every language.
 
 A project runs on its collection's active workflow (``Project.workflow``).
-In a project, each step is **run** with a prompt and a count: the prompt,
-the project description, what earlier steps settled on and the nodes it
-mentions go to a text model, which writes that many results (a text step)
-or prompts (an image or video step, generated afterwards). Running a step
-again replaces its nodes.
+In a project, a step has as many nodes as its count (``setStepCount``). It is
+**run** with a prompt: that, the project description, what earlier steps
+settled on and the nodes it mentions go to a text model, which writes results
+(a text step) or prompts (an image or video step, generated afterwards) into
+the step's empty nodes, or anew in place of all of them.
 
 A step can also be **completed by hand** (``completeStep``): the user's own
 texts, images or videos become its nodes, exactly as a run's results would
@@ -23,7 +23,7 @@ texts, images or videos become its nodes, exactly as a run's results would
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -64,8 +64,8 @@ class WorkflowStep(CompleteModel):
     # AI edit of one of its nodes). Empty: nothing extra.
     description: str = Field(default="", max_length=MAX_STEP_DESCRIPTION)
     kind: MediaKind
-    # How many a run makes unless the project says otherwise (the run form
-    # starts with it). Null: no default, the project must say.
+    # How many empty nodes the step starts with in a project (placed when it's
+    # first opened). Null: none.
     count: int | None = Field(default=None, ge=1, le=MAX_ITEMS)
     # Which results later steps get by themselves (see Carry); not given:
     # "none".
@@ -129,12 +129,23 @@ class StepRun(CompleteModel):
 
 class StepRunRequest(ContractModel):
     """``prompt`` is optional (the instructions, the step's description and
-    earlier steps may be enough). ``count`` is required."""
+    earlier steps may be enough). ``count`` is required.
+
+    ``mode`` "all" replaces the step's nodes with ``count`` new ones; "empty"
+    only fills the nodes that have no prompt and no result, however many
+    there are (``count`` is then ignored)."""
 
     prompt: str = Field(default="", max_length=4000)
     count: int = Field(ge=1, le=MAX_ITEMS)
+    mode: Literal["all", "empty"] = "all"
     # The text model that writes the results or prompts ("": the default).
     text_model: str = Field(default="", max_length=60)
+
+
+class StepCountRequest(ContractModel):
+    """How many nodes the step is to have."""
+
+    count: int = Field(ge=0, le=MAX_ITEMS)
 
 
 class StepEntry(ContractModel):

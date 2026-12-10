@@ -16,19 +16,23 @@ def test_only_the_prompt_changes_and_nothing_is_saved(client, fake_text, fake_im
     made = new_node(client, project)
     wait_for_job(client, generate(client, made["id"]).json()["id"])
     other = made["name"]
-    node = new_node(client, project, prompt=f"a cat surfing on the ocean, like {other}")
+    node = new_node(
+        client, project, prompt=f"a cat surfing on the ocean, like {other} in image 1"
+    )
     response = ai_edit(client, node["id"], "a dog, not a cat")
     assert response.status_code == 200, response.text
     edit = response.json()
+    # The fake model answers with the prompt: the image's label comes back as its ID.
     assert edit == {
         "target": "prompt",
-        "text": f"a cat surfing on the ocean, like {other} (edited)",
+        "text": f"a cat surfing on the ocean, like {other} in {other} (edited)",
         "seconds": None,
     }
     call = fake_text.calls[-1]
     assert "smallest edit" in call["system"]
     assert "<change>\na dog, not a cat\n</change>" in call["messages"][0]["content"]
     assert f'<reference id="{other}">' in call["messages"][0]["content"]
+    assert len(call["images"]) == 1  # the model sees the mentioned picture
     # Not saved, not generated.
     graph = graph_of(client, project)
     saved = next(n for n in graph["nodes"] if n["id"] == node["id"])

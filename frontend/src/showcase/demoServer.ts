@@ -2,10 +2,10 @@
 // finished project's snapshot, from the API) in the browser: it answers the
 // requests the canvas makes while running the workflow -- opening the
 // project, running and generating steps, following jobs, saving prompts and
-// positions. A run reveals that step's nodes (a text step's with their
-// text), and generating reveals their images or videos, after a short wait,
-// so the real canvas shows the real flow. Anything else gets no answer
-// (null): the caller asks the visitor to sign up.
+// positions. Each step's nodes start empty; a run fills them (a text step's
+// with their text), and generating reveals their images or videos, after a
+// short wait, so the real canvas shows the real flow. Anything else gets no
+// answer (null): the caller asks the visitor to sign up.
 import type {
   CollectionWorkflow,
   Job,
@@ -47,12 +47,15 @@ export function createDemoServer(finished: ProjectGraph) {
   });
   const takeOf = (node: Node): Output | undefined =>
     source.outputs.find((o) => o.id === node.selected_output_id);
-  // It starts with what was uploaded (if anything): the workflow's nodes come
-  // with its runs.
+  // It starts with what was uploaded (if anything), and each step's nodes
+  // still empty: its runs fill them.
+  const blanks = source.nodes
+    .filter((n) => n.workflow_step)
+    .map((n) => ({ ...own(n), name: null, prompt: "", selected_output_id: null, edited: false }));
   const uploads = source.nodes.filter((n) => n.source === "upload" && !n.workflow_step);
   const graph: ProjectGraph = {
     project: { ...source.project, id: DEMO_PROJECT_ID, collection_id: DEMO_COLLECTION.id },
-    nodes: uploads.map(own),
+    nodes: [...uploads.map(own), ...blanks],
     edges: [],
     outputs: uploads.flatMap((n) => takeOf(n) ?? []),
     active_jobs: [],
@@ -66,7 +69,9 @@ export function createDemoServer(finished: ProjectGraph) {
 
   /** The links among the nodes there are. */
   function link() {
-    const present = new Set(graph.nodes.map((n) => n.id));
+    const present = new Set(
+      graph.nodes.filter((n) => n.prompt || n.selected_output_id).map((n) => n.id),
+    );
     graph.edges = source.edges
       .filter((e) => present.has(e.source_node_id) && present.has(e.target_node_id))
       .map(own);

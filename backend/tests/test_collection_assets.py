@@ -9,7 +9,14 @@ from canvas_api.store.media import collection_key
 
 from .conftest import PNG
 from .helpers import VIDEO
-from .test_api import default_collection, error_code, new_collection, new_node, new_project
+from .test_api import (
+    default_collection,
+    error_code,
+    free_nodes,
+    new_collection,
+    new_node,
+    new_project,
+)
 
 
 def add_asset(
@@ -75,7 +82,7 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
 
     project = new_project(client, "After")
     graph = client.get(f"/api/projects/{project}").json()
-    nodes = sorted(graph["nodes"], key=lambda n: n["position"]["y"])
+    nodes = sorted(free_nodes(graph), key=lambda n: n["position"]["y"])
     assert [(n["name"], n["kind"], n["source"]) for n in nodes] == [
         ("Logo", "image", "upload"),
         ("Intro_clip", "video", "upload"),
@@ -92,7 +99,7 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
     assert client.get(outputs[nodes[0]["selected_output_id"]]["asset"]["url"]).content == PNG
 
     # A project made earlier has them too, laid out the same.
-    earlier = client.get(f"/api/projects/{before}").json()["nodes"]
+    earlier = free_nodes(client.get(f"/api/projects/{before}").json())
     assert sorted((n["position"]["y"], n["name"]) for n in earlier) == [
         (n["position"]["y"], n["name"]) for n in nodes
     ]
@@ -102,12 +109,12 @@ def test_new_projects_start_with_the_collections_assets_down_the_left(client):
     for g in assets(client):
         client.delete(f"/api/collection-assets/{g['id']}")
     graph = client.get(f"/api/projects/{project}").json()
-    assert len(graph["nodes"]) == 3
+    assert len(free_nodes(graph)) == 3
     assert (
         client.get(outputs[nodes[0]["selected_output_id"]]["asset"]["url"]).status_code == 200
     )
     # And new projects start empty again.
-    assert client.get(f"/api/projects/{new_project(client)}").json()["nodes"] == []
+    assert free_nodes(client.get(f"/api/projects/{new_project(client)}").json()) == []
 
 
 def test_a_project_is_given_each_asset_once(client):
@@ -116,7 +123,7 @@ def test_a_project_is_given_each_asset_once(client):
     add_asset(client, "Logo")
 
     def nodes() -> list[dict]:
-        return client.get(f"/api/projects/{project}").json()["nodes"]
+        return free_nodes(client.get(f"/api/projects/{project}").json())
 
     [logo] = nodes()
     assert [n["id"] for n in nodes()] == [logo["id"]]
@@ -150,7 +157,7 @@ def test_assets_belong_to_their_collection(client):
     add_asset(client, "Board", collection=school)
     assert [a["name"] for a in assets(client, anime)] == ["Hero"]
     in_school = new_project(client, "Lesson", collection=school)
-    names = [n["name"] for n in client.get(f"/api/projects/{in_school}").json()["nodes"]]
+    names = [n["name"] for n in free_nodes(client.get(f"/api/projects/{in_school}").json())]
     assert sorted(names) == ["Board", "Hero"]
 
 
@@ -162,4 +169,4 @@ def test_an_asset_without_its_file_doesnt_stop_a_project_opening(client):
 
     response = client.get(f"/api/projects/{new_project(client)}")
     assert response.status_code == 200, response.text
-    assert response.json()["nodes"] == []
+    assert free_nodes(response.json()) == []

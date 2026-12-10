@@ -2298,22 +2298,60 @@ a.rail-button {
 }
 
 .run__count {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
 }
 
-.run__count input {
+.stepper {
+  display: inline-flex;
   flex: none;
-  width: 64px;
-  padding: 5px 8px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
+}
+
+.stepper button,
+.stepper input {
+  border: 0;
+  background: none;
   font: inherit;
   color: var(--text);
+  text-align: center;
+}
+
+.stepper button {
+  width: 30px;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepper input {
+  width: 40px;
+  padding: 5px 0;
+  border-inline: 1px solid var(--border);
+}
+
+/* Filling the empty nodes (70%) and replacing them all (30%). */
+.run__buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.run__buttons--two {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+}
+
+.run__buttons .spinner {
+  margin-right: 6px;
 }
 
 .designer__step--row {
@@ -3968,10 +4006,6 @@ a.rail-button {
   font: inherit;
   font-size: 13px;
   color: var(--text);
-}
-
-.run__count input.is-invalid {
-  border-color: var(--danger);
 }
 
 /* --- reordering workflow steps by drag and drop ----------------------------------- */

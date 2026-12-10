@@ -459,7 +459,7 @@ function NodeRow({
     >
       <span className={`node-row__kind node-row__kind--${node.kind}`}>{kind}</span>
       <NodeNameInput nodeId={nodeId} className="node-row__name" />
-      {!node.workflow_step && <DeleteNodeButton nodeId={nodeId} />}
+      <DeleteNodeButton nodeId={nodeId} />
     </li>
   );
 }

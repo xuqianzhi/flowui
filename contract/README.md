@@ -86,9 +86,17 @@ many items (strict JSON schema, one retry): a text step's nodes' takes (each
 node's prompt being what would make it), or an image or video step's
 prompts, each referring to the mentioned nodes it uses. Image and video
 nodes are only filled in; `generateStep` queues them. `completeStep` fills a
-step with results of your own. Running again replaces the step's nodes;
-`graph.runs` keeps each step's last prompt and count. Workflow nodes can't
-be deleted or retyped (409 `workflow_locked`).
+step with results of your own.
+
+A step's count is how many nodes it has. A step with a default `count`
+starts with that many empty nodes (no ID, prompt or result), placed when the
+project is first opened. `setStepCount` adds empty nodes or removes the last
+empty ones, never one with something in it (409 `workflow_blocked`).
+`runStep` with `mode: "empty"` fills only the empty ones (its `count` is
+ignored; the model is shown what the others hold); `mode: "all"`, the
+default, replaces the step's nodes. `graph.runs` keeps each step's last
+prompt and count. A workflow node can be deleted like any other, but not
+retyped (409 `workflow_locked`).
 
 Deleting a node or edge is soft: it disappears from every response but is
 kept (with its takes and files) so `restore` can undo it. Anything deleted
@@ -131,7 +139,8 @@ more than a day ago is erased when the API starts.
 | GET, POST | `/collections/{id}/workflows` | a collection's workflows / add one |
 | PUT, DELETE | `/workflows/{id}` | replace (version + 1) / delete (not the active one) |
 | POST | `/workflows/{id}/activate` | make it the one the collection's projects run on |
-| POST | `/projects/{id}/workflow/steps/{key}/run` | run a step with a prompt and a count (returns the graph) |
+| POST | `/projects/{id}/workflow/steps/{key}/run` | run a step with a prompt, into its empty nodes or in place of all (returns the graph) |
+| PUT | `/projects/{id}/workflow/steps/{key}/count` | add or remove a step's empty nodes (returns the graph) |
 | POST | `/nodes/{id}/takes` | a hand-written text take |
 | GET | `/jobs/{id}` | job status |
 | POST | `/jobs/{id}/cancel` | cancel while still waiting (409 `job_sent` once sent) |

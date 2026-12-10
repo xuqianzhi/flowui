@@ -151,7 +151,8 @@ def test_a_run_cut_off_by_a_restart_is_failed(settings, fake_image):
     store.start_run(project, "dishes", "soups", 2)
     store.close()
     with signed_in(create_app(settings, {Operation.image_generate: fake_image})) as client:
-        [run] = client.get(f"/api/projects/{project}").json()["runs"]
+        runs = client.get(f"/api/projects/{project}").json()["runs"]
+        run = next(r for r in runs if r["step"] == "dishes")
         assert run["status"] == "failed" and "restart" in run["error"]
 
 

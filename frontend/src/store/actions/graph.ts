@@ -21,6 +21,7 @@ import {
   PROMPT_SAVE_DELAY_MS,
   UNDO_KEY,
   session,
+  replacedSteps,
 } from "../core";
 import type { Core } from "../core";
 import { cleanUpMoves, type Move } from "../../canvas/grid";
@@ -261,19 +262,11 @@ export function graphActions(
   },
 
   async deleteElements(nodeIds, edgeIds) {
-    // Workflow nodes and connections belong to the workflow.
-    const { nodes: all, edges: allEdges } = get();
-    const locked = nodeIds.filter((id) => all[id]?.workflow_step);
-    nodeIds = nodeIds.filter((id) => !all[id]?.workflow_step);
+    // Workflow connections belong to the workflow.
+    const deleted = get();
+    const replacedAt = new Map(replacedSteps);
+    const { edges: allEdges } = deleted;
     edgeIds = edgeIds.filter((id) => !allEdges.find((e) => e.id === id)?.workflow);
-    if (locked.length) {
-      get().showNotice(
-        locked.length === nodeIds.length + locked.length && !edgeIds.length
-          ? t("workflow_cant_delete")
-          : t("workflow_skipped"),
-        "info",
-      );
-    }
     if (!nodeIds.length && !edgeIds.length) return;
     let removed: Awaited<ReturnType<typeof deleteNow>>;
     try {
@@ -282,16 +275,23 @@ export function graphActions(
       get().showNotice(t("delete_failed_notice", { error: message(error) }));
       return;
     }
+    // Not those whose step has been replaced since (see replacedSteps).
+    const { nodes: before } = deleted;
+    const stillWanted = () =>
+      nodeIds.filter((id) => {
+        const key = before[id]?.workflow_step;
+        return !key || replacedSteps.get(key) === replacedAt.get(key);
+      });
     record({
       label: "h_delete",
       undo: async () => {
-        await apiRestore(nodeIds, removed.all);
+        await apiRestore(stillWanted(), removed.all);
         // Deleted main-input links come back with their "@ID" mentions.
         for (const [targetId, prompt] of Object.entries(removed.prompts)) {
           if (get().nodes[targetId]) await applyNode(targetId, { prompt });
         }
       },
-      redo: async () => void (await deleteNow(nodeIds, removed.loose)),
+      redo: async () => void (await deleteNow(stillWanted(), removed.loose)),
     });
     const parts = [];
     if (nodeIds.length) parts.push(tn("count_node", nodeIds.length));

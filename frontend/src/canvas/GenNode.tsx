@@ -15,6 +15,7 @@ import { useCanvas, type GenFlowNode } from "../store/canvas";
 import { KindTabs } from "./KindTabs";
 import { OutputHandle } from "./OutputHandle";
 import { useT } from "../i18n";
+import { stepNumber } from "../workflow/status";
 
 function GenNodeView({ data, selected }: NodeProps<GenFlowNode>) {
   const { nodeId } = data;
@@ -26,6 +27,7 @@ function GenNodeView({ data, selected }: NodeProps<GenFlowNode>) {
   const updateNodeInternals = useUpdateNodeInternals();
   const steps = useCanvas((s) => s.project?.workflow.steps);
   const step = node?.workflow_step ? steps?.find((w) => w.key === node.workflow_step) : undefined;
+  const number = useCanvas((s) => (node?.workflow_step ? stepNumber(s.nodes, node) : 0));
   const t = useT();
   const openStep = useCanvas((s) => s.openStep);
   const kind = node?.kind;
@@ -58,29 +60,28 @@ function GenNodeView({ data, selected }: NodeProps<GenFlowNode>) {
         nameClass="gen-node__name"
         scrollable={selected}
         actions={
-          step ? (
-            // A workflow node: its step sets its kind, and it can't be
-            // deleted. Click to open the step; dragging it moves the node (a
-            // drag doesn't count as a click).
-            <button
-              className="wf-badge"
-              onClick={() => openStep(step.key, nodeId)}
-              title={t("open_step", { step: step.name })}
-            >
-              {step.name} · {node.workflow_item}
-            </button>
-          ) : (
-            <>
-              {!uploaded && (
+          <>
+            {step ? (
+              // A workflow node: its step sets its kind. Click to open the
+              // step; dragging it moves the node (a drag isn't a click).
+              <button
+                className="wf-badge"
+                onClick={() => openStep(step.key, nodeId)}
+                title={t("open_step", { step: step.name })}
+              >
+                {step.name} · {number}
+              </button>
+            ) : (
+              !uploaded && (
                 <KindTabs
                   shape={node.kind}
                   disabled={busy}
                   onPick={(next) => setShape(nodeId, next)}
                 />
-              )}
-              <DeleteNodeButton nodeId={nodeId} />
-            </>
-          )
+              )
+            )}
+            <DeleteNodeButton nodeId={nodeId} />
+          </>
         }
       />
     </div>

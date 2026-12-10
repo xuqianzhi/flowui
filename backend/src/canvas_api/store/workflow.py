@@ -18,6 +18,7 @@ from ..contract import (
     StepEntry,
     StepRun,
     WorkflowDefinition,
+    WorkflowStep,
     name_key,
 )
 from ..domain.mentions import (
@@ -25,6 +26,8 @@ from ..domain.mentions import (
     to_valid_id,
 )
 from ..domain.workflow import (
+    LAYOUT_DY,
+    RunItem,
     column_layout,
     row_y,
     step_by_key,
@@ -41,6 +44,11 @@ from .base import (
     now,
 )
 from .media import _ext
+
+
+def is_empty(node: Node) -> bool:
+    """Nothing in it yet: no prompt and no result. A step's run fills these."""
+    return not node.prompt.strip() and node.selected_output_id is None
 
 
 class WorkflowMixin:
@@ -106,6 +114,174 @@ class WorkflowMixin:
             key,
         )
         return [self._node(r) for r in rows]
+
+    def place_step_nodes(self, project_id: str) -> None:
+        """A step with a default count starts with that many empty nodes. Only
+        a step never run or counted gets them, so deleted ones stay deleted."""
+        workflow = self.get_project(project_id).workflow
+        counted = [step for step in workflow.steps if step.count]
+        if not counted:
+            return
+        started = {run.step for run in self.list_runs(project_id)}
+        for step in counted:
+            if step.key in started:
+                continue
+            # Not an edit of the project: opening it doesn't move it up the list.
+            with self._tx() as db:
+                if self._mark_step(db, project_id, step.key, step.count):
+                    self._add_empty_nodes(db, project_id, workflow, step, step.count)
+
+    def set_step_count(self, project_id: str, key: str, count: int) -> None:
+        """Give a step `count` nodes, by adding empty ones or removing its
+        last empty ones. Nodes with something in them are never removed here
+        (409 if `count` is fewer than those)."""
+        workflow = self.get_project(project_id).workflow
+        step = step_by_key(workflow, key)
+        if step is None:
+            raise _not_found("workflow step", key)
+        with self._tx() as db:
+            self._check_not_running(db, project_id, key)
+            nodes = self.step_nodes(project_id, key)
+            empty = [n.id for n in nodes if is_empty(n)]
+            if count < len(nodes) - len(empty):
+                raise ApiError(
+                    409,
+                    ErrorCode.workflow_blocked,
+                    "only empty nodes are removed this way; delete the others first",
+                )
+            self._mark_step(db, project_id, key, count)
+            if count > len(nodes):
+                self._add_empty_nodes(db, project_id, workflow, step, count - len(nodes))
+            elif count < len(nodes):
+                self._remove_workflow_nodes(db, empty[count - len(nodes) :])
+            self.sync_links(db, project_id)
+            self._touch_project(db, project_id)
+
+    @staticmethod
+    def _check_not_running(db: Db, project_id: str, key: str) -> None:
+        running = db.execute(
+            "SELECT 1 FROM step_runs WHERE project_id = ? AND step = ? AND status = ?",
+            (project_id, key, RunStatus.running.value),
+        ).fetchone()
+        if running:
+            raise ApiError(409, ErrorCode.workflow_locked, "this step is running")
+
+    @staticmethod
+    def _mark_step(db: Db, project_id: str, key: str, count: int) -> bool:
+        """Record that a step has been given nodes; False if it already was."""
+        row = db.execute(
+            "INSERT INTO step_runs (project_id, step, prompt, count, updated_at) "
+            "VALUES (?, ?, '', ?, ?) ON CONFLICT (project_id, step) DO NOTHING "
+            "RETURNING step",
+            (project_id, key, count, _ts(now())),
+        ).fetchone()
+        return row is not None
+
+    def _add_empty_nodes(
+        self,
+        db: Db,
+        project_id: str,
+        workflow: WorkflowDefinition,
+        step: WorkflowStep,
+        count: int,
+    ) -> None:
+        """`count` more nodes for a step, with no ID, prompt or result, under
+        the ones it has."""
+        placed = [n.position for n in self.step_nodes(project_id, step.key)]
+        if placed:
+            x, y = placed[0].x, max(p.y for p in placed) + LAYOUT_DY
+        else:
+            x, y = self._make_column(db, project_id, workflow, step.key), row_y(0)
+        # Past deleted nodes' numbers too, so undoing a delete doesn't tie.
+        last = db.execute(
+            "SELECT COALESCE(MAX(workflow_item), 0) AS last FROM nodes "
+            "WHERE project_id = ? AND workflow_step = ?",
+            (project_id, step.key),
+        ).fetchone()["last"]
+        [settings] = self._new_params(project_id, step.kind, None)
+        for index in range(count):
+            position = Position(x=x, y=y + index * LAYOUT_DY)
+            self._insert_step_node(db, project_id, step, last + index + 1, position, settings)
+
+    @staticmethod
+    def _insert_step_node(
+        db: Db,
+        project_id: str,
+        step: WorkflowStep,
+        item: int,
+        position: Position,
+        params: NodeParams,
+        name: str = "",
+        prompt: str = "",
+    ) -> str:
+        """A new node of a step, the `item`-th, without a take."""
+        node_id, ts = new_id("nod"), _ts(now())
+        db.execute(
+            "INSERT INTO nodes (id, project_id, kind, title, position, size, prompt, "
+            "params, selected_output_id, created_at, updated_at, workflow_step, "
+            "workflow_item) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)",
+            (
+                node_id,
+                project_id,
+                step.kind.value,
+                name,
+                position.model_dump_json(),
+                prompt,
+                params.model_dump_json(),
+                ts,
+                ts,
+                step.key,
+                item,
+            ),
+        )
+        return node_id
+
+    def fill_step_nodes(
+        self,
+        project_id: str,
+        key: str,
+        node_ids: list[str],
+        items: list[RunItem],
+    ) -> None:
+        """Finish a run of a step's empty nodes: one item into each of
+        `node_ids` that is still there and empty (a text step's as its take,
+        an image or video step's as its prompt). A node without an ID gets
+        the item's name, and a video's the item's length."""
+        step = step_by_key(self.get_project(project_id).workflow, key)
+        if step is None:
+            raise _not_found("workflow step", key)
+        text_step = step.kind == MediaKind.text
+        with self._tx() as db:
+            texts, names = [i.text for i in items], [i.name for i in items]
+            titles = self._step_names(db, project_id, key, texts, names, media=not text_step)
+            nodes = {n.id: n for n in self.step_nodes(project_id, key) if is_empty(n)}
+            for index, (node_id, item) in enumerate(zip(node_ids, items, strict=False)):
+                node = nodes.get(node_id)
+                if node is None:
+                    continue
+                params = node.params
+                if item.seconds is not None:
+                    params = params.model_copy(update={"duration_s": item.seconds})
+                db.execute(
+                    "UPDATE nodes SET title = ?, prompt = ?, params = ?, updated_at = ? "
+                    "WHERE id = ?",
+                    (
+                        node.name or titles[index],
+                        (item.prompt or "") if text_step else item.text,
+                        params.model_dump_json(),
+                        _ts(now()),
+                        node_id,
+                    ),
+                )
+                if text_step:
+                    self._insert_text_take(db, node_id, item.text)
+            db.execute(
+                "UPDATE step_runs SET status = ?, error = NULL, updated_at = ? "
+                "WHERE project_id = ? AND step = ?",
+                (RunStatus.done.value, _ts(now()), project_id, key),
+            )
+            self.sync_links(db, project_id)
+            self._touch_project(db, project_id)
 
     def node_inputs(self, node: Node) -> list[tuple[Node, Output]]:
         """What a node is generated from: the nodes its prompt mentions, and,
@@ -282,12 +458,7 @@ class WorkflowMixin:
             raise _not_found("workflow step", key)
         with self._tx() as db:
             if manual:
-                running = db.execute(
-                    "SELECT 1 FROM step_runs WHERE project_id = ? AND step = ? AND status = ?",
-                    (project_id, key, RunStatus.running.value),
-                ).fetchone()
-                if running:
-                    raise ApiError(409, ErrorCode.workflow_locked, "this step is running")
+                self._check_not_running(db, project_id, key)
             old = [
                 r["id"]
                 for r in db.execute(
@@ -304,35 +475,23 @@ class WorkflowMixin:
             given = [params[i] if params else None for i in range(len(items))]
             all_settings = self._new_params(project_id, step.kind, *given)
             for index, item in enumerate(items):
-                node_id, ts = new_id("nod"), _ts(now())
-                y = row_y(index)
-                name = titles[index]
                 text_step = step.kind == MediaKind.text
                 file = files[index] if files else None
-                settings = all_settings[index]
                 # A text node's prompt makes its result on its own; a media
                 # node's prompt is the item (unless it was given a file).
                 if text_step:
                     node_prompt = prompts[index] if prompts else ""
                 else:
                     node_prompt = "" if file else item
-                db.execute(
-                    "INSERT INTO nodes (id, project_id, kind, title, position, size, prompt, "
-                    "params, selected_output_id, created_at, updated_at, workflow_step, "
-                    "workflow_item) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)",
-                    (
-                        node_id,
-                        project_id,
-                        step.kind.value,
-                        name,
-                        Position(x=x, y=y).model_dump_json(),
-                        node_prompt,
-                        settings.model_dump_json(),
-                        ts,
-                        ts,
-                        key,
-                        index + 1,
-                    ),
+                node_id = self._insert_step_node(
+                    db,
+                    project_id,
+                    step,
+                    index + 1,
+                    Position(x=x, y=row_y(index)),
+                    all_settings[index],
+                    titles[index],
+                    node_prompt,
                 )
                 if text_step:
                     self._insert_text_take(db, node_id, item)

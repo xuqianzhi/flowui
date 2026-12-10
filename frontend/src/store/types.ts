@@ -153,9 +153,17 @@ export interface CanvasState {
   openStep(key: string | null, nodeId?: string | null): void;
   /** Each workflow step's last run, by step key. */
   runs: Record<string, StepRun>;
-  /** Run a step with a prompt and a count (its nodes are replaced).
-      Resolves to an error message, or null. */
-  runStep(key: string, prompt: string, count: number): Promise<string | null>;
+  /** Run a step with a prompt: "empty" fills its empty nodes, "all" replaces
+      its nodes with `count` new ones. Resolves to an error message, or null. */
+  runStep(
+    key: string,
+    prompt: string,
+    count: number,
+    mode: "all" | "empty",
+  ): Promise<string | null>;
+  /** Give a step `count` nodes, adding or removing empty ones. Resolves to an
+      error message, or null. */
+  setStepCount(key: string, count: number): Promise<string | null>;
   /** Complete a step by hand with these results (its nodes are replaced;
       nothing is generated). Resolves to an error message, or null. */
   completeStep(key: string, entries: StepEntry[]): Promise<string | null>;

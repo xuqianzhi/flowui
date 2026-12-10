@@ -165,7 +165,7 @@ def test_switching_workflows_hides_steps_without_deleting_them(client):
     client.post(f"/api/workflows/{builtin['id']}/activate")
     graph = graph_of(client, project)
     assert [n["id"] for n in step_nodes(graph, "dishes")] == dishes
-    assert [r["step"] for r in graph["runs"]] == ["dishes"]
+    assert [r["step"] for r in graph["runs"]] == ["dishes", "script"]
 
 
 def test_the_active_workflow_cant_change_while_a_step_runs(settings, fake_image):
@@ -492,8 +492,10 @@ def test_media_steps_are_filled_in_then_generated(client, fake_text, fake_image)
     blank = client.post(f"{url}/generate")
     assert (blank.status_code, error_code(blank)) == (409, "workflow_blocked")
     client.patch(f"/api/nodes/{nodes[1]['id']}", json={"prompt": "a grey fox"})
+    fake_image.gate.clear()  # else a job may finish before the graph is read
     graph = client.post(f"{url}/generate").json()
     assert len(graph["active_jobs"]) == 2
+    fake_image.gate.set()
     text = client.post(f"/api/projects/{project}/workflow/steps/dishes/generate")
     assert (text.status_code, error_code(text)) == (409, "not_generatable")
     wait_for_outputs(client, project, "characters")
@@ -514,19 +516,74 @@ def test_video_lengths_come_from_the_model(client, fake_text, fake_video):
     assert [i.seconds for i in parse_run(raw, 3)] == [15, 4, None]
 
 
-def test_workflow_nodes_are_locked_but_editable(client):
+def test_a_workflow_node_is_editable_but_keeps_its_kind(client):
     project = new_project(client)
     node = step_nodes(run_step(client, project, "characters", "a fox", 1).json(), "characters")[
         0
     ]
-    deleted = client.delete(f"/api/nodes/{node['id']}")
-    assert (deleted.status_code, error_code(deleted)) == (409, "workflow_locked")
     retyped = client.patch(f"/api/nodes/{node['id']}", json={"kind": "text"})
     assert (retyped.status_code, error_code(retyped)) == (409, "workflow_locked")
     assert (
         client.patch(f"/api/nodes/{node['id']}", json={"prompt": "a red fox"}).status_code
         == 200
     )
+
+
+def set_count(client, project: str, step: str, count: int):
+    url = f"/api/projects/{project}/workflow/steps/{step}/count"
+    return client.put(url, json={"count": count})
+
+
+def test_a_steps_count_is_its_nodes(client):
+    project = new_project(client)
+    # The default count (the script's: 1) is placed as empty nodes.
+    [script] = step_nodes(graph_of(client, project), "script")
+    assert (script["name"], script["prompt"], script["selected_output_id"]) == (None, "", None)
+    # Deleted, it stays deleted.
+    assert client.delete(f"/api/nodes/{script['id']}").status_code == 204
+    assert step_nodes(graph_of(client, project), "script") == []
+
+    made = step_nodes(set_count(client, project, "characters", 3).json(), "characters")
+    assert [n["position"]["y"] for n in made] == sorted({n["position"]["y"] for n in made})
+    first, second, third = (n["id"] for n in made)
+    client.patch(f"/api/nodes/{second}", json={"prompt": "a fox"})
+    # Fewer removes empty ones, from the end; never one with something in it.
+    left = step_nodes(set_count(client, project, "characters", 2).json(), "characters")
+    assert [n["id"] for n in left] == [first, second]
+    left = step_nodes(set_count(client, project, "characters", 1).json(), "characters")
+    assert [n["id"] for n in left] == [second]
+    refused = set_count(client, project, "characters", 0)
+    assert (refused.status_code, error_code(refused)) == (409, "workflow_blocked")
+    assert client.delete(f"/api/nodes/{second}").status_code == 204
+    assert step_nodes(set_count(client, project, "characters", 0).json(), "characters") == []
+
+
+def test_a_run_can_fill_only_the_empty_nodes(client, fake_text):
+    project = new_project(client)
+    [kept] = step_nodes(run_step(client, project, "dishes", "soups", 1).json(), "dishes")
+    set_count(client, project, "dishes", 3)
+
+    graph = run_step(client, project, "dishes", "soups", 1, mode="empty").json()
+    nodes = step_nodes(graph, "dishes")
+    assert nodes[0] == kept
+    assert all(n["selected_output_id"] and n["name"] for n in nodes)
+    assert len({n["name"] for n in nodes}) == 3
+    call = fake_text.calls[-1]
+    assert "Write exactly 2 separate results" in call["system"]
+    assert f'<existing id="{kept["name"]}">' in call["messages"][0]["content"]
+    full = run_step(client, project, "dishes", "soups", 1, mode="empty")
+    assert (full.status_code, error_code(full)) == (409, "workflow_blocked")
+
+
+def test_filling_empty_videos_gives_prompts_and_lengths(client):
+    project = pipeline_template(client, "text", "video")
+    mine, _, _ = step_nodes(set_count(client, project, "scenes", 3).json(), "scenes")
+    client.patch(f"/api/nodes/{mine['id']}", json={"prompt": "my own scene"})
+    graph = run_step(client, project, "scenes", "", 1, generate=False, mode="empty").json()
+    kept, *filled = step_nodes(graph, "scenes")
+    assert (kept["prompt"], kept["params"]["duration_s"]) == ("my own scene", 4)
+    assert [n["prompt"].split(":")[0] for n in filled] == ["Result 1", "Result 2"]
+    assert [n["params"]["duration_s"] for n in filled] == [5, 6]
 
 
 def test_takes_on_text_nodes(client):

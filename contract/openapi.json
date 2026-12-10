@@ -3030,6 +3030,23 @@
         "title": "StepCompleteRequest",
         "type": "object"
       },
+      "StepCountRequest": {
+        "additionalProperties": false,
+        "description": "How many nodes the step is to have.",
+        "properties": {
+          "count": {
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "StepCountRequest",
+        "type": "object"
+      },
       "StepEntry": {
         "additionalProperties": false,
         "description": "One result given by hand: ``text`` for a text step, or an uploaded\nfile (``material_id``, from ``uploadMaterial``) for an image or video\nstep. ``id`` names its node (cleaned and made unique, like a run's);\nblank: ``<step>_<n>``.",
@@ -3132,13 +3149,22 @@
       },
       "StepRunRequest": {
         "additionalProperties": false,
-        "description": "``prompt`` is optional (the instructions, the step's description and\nearlier steps may be enough). ``count`` is required.",
+        "description": "``prompt`` is optional (the instructions, the step's description and\nearlier steps may be enough). ``count`` is required.\n\n``mode`` \"all\" replaces the step's nodes with ``count`` new ones; \"empty\"\nonly fills the nodes that have no prompt and no result, however many\nthere are (``count`` is then ignored).",
         "properties": {
           "count": {
             "maximum": 20.0,
             "minimum": 1.0,
             "title": "Count",
             "type": "integer"
+          },
+          "mode": {
+            "default": "all",
+            "enum": [
+              "all",
+              "empty"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "prompt": {
             "default": "",
@@ -6134,7 +6160,7 @@
     },
     "/api/nodes/{node_id}": {
       "delete": {
-        "description": "Deletes the node and every edge touching it; cancels its running jobs.\n\nThe delete is soft: ``restoreDeleted`` brings the node back with its\ntakes (undo) until it is purged a day later. Downstream nodes keep their\nown outputs; prompts that mention its ID keep the text (unlinked).",
+        "description": "Deletes the node (a workflow step's too) and every edge touching it;\ncancels its running jobs.\n\nThe delete is soft: ``restoreDeleted`` brings the node back with its\ntakes (undo) until it is purged a day later. Downstream nodes keep their\nown outputs; prompts that mention its ID keep the text (unlinked).",
         "operationId": "deleteNode",
         "parameters": [
           {
@@ -7563,6 +7589,92 @@
         ]
       }
     },
+    "/api/projects/{project_id}/workflow/steps/{step_key}/count": {
+      "put": {
+        "description": "Give a step this many nodes: empty ones are added under it, or its\nlast empty ones removed. 409 while the step is running, or if the count\nis fewer than its nodes that hold a prompt or a result (delete those\nwith ``deleteNode``).",
+        "operationId": "setStepCount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "prj_8f2k1"
+              ],
+              "pattern": "^prj_[A-Za-z0-9]+$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_key",
+            "required": true,
+            "schema": {
+              "title": "Step Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepCountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Set Step Count",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
     "/api/projects/{project_id}/workflow/steps/{step_key}/download": {
       "get": {
         "description": "A zip of every result of a step: each node's chosen take, named by\nthe node's number (``<step>_01.png``, ``<step>_02.png``, ...; text as\n``.txt``). Nodes with no take yet are left out; 404 if none has one.\nThe zip is streamed as it's made (a step of videos can be large).",
@@ -7733,7 +7845,7 @@
     },
     "/api/projects/{project_id}/workflow/steps/{step_key}/run": {
       "post": {
-        "description": "Start running a step; returns the graph with the run ``running``.\n\nIt finishes in the background: poll ``getProjectGraph`` until the step's\nrun is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;\nthe old nodes are untouched). 409 if the step is already running.\n\nThe prompt, the instructions, what earlier steps settled on and the\nnodes the prompt mentions (by ID) go to a text model, which writes\n``count`` results (a text step: its nodes' text) or prompts (an image or\nvideo step: one node each, referring to the mentioned nodes it uses,\nand for a video its length in seconds). Image and video nodes are only\nfilled in: ``generateStep`` then generates them.",
+        "description": "Start running a step; returns the graph with the run ``running``.\n\nIt finishes in the background: poll ``getProjectGraph`` until the step's\nrun is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;\nthe old nodes are untouched). 409 if the step is already running.\n\nThe prompt, the instructions, what earlier steps settled on and the\nnodes the prompt mentions (by ID) go to a text model, which writes\n``count`` results (a text step: its nodes' text) or prompts (an image or\nvideo step: one node each, referring to the mentioned nodes it uses,\nand for a video its length in seconds). Image and video nodes are only\nfilled in: ``generateStep`` then generates them.\n\nWith ``mode`` \"empty\", the step's nodes stay: only those with no prompt\nand no result are filled, and the model is shown what the others hold.\n409 if none is empty.",
         "operationId": "runStep",
         "parameters": [
           {

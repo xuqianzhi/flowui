@@ -53,7 +53,6 @@ export const toFlowNode = (node: Node): GenFlowNode => ({
   position: node.position,
   data: { nodeId: node.id },
   // (Dragged by any part but the controls marked "nodrag"; see styles.css.)
-  ...(node.workflow_step ? { deletable: false } : {}),
 });
 
 // Per-node timers for debounced prompt saves and job polling. Kept outside
@@ -65,6 +64,11 @@ export const pollers = new Map<string, ReturnType<typeof setTimeout>>();
 const removed = new Set<string>();
 export const undoStack: HistoryEntry[] = [];
 export const redoStack: HistoryEntry[] = [];
+/** How many times each step's nodes have been replaced (a run of them all, or
+    by hand): a delete from before isn't undone into the new set. */
+export const replacedSteps = new Map<string, number>();
+export const stepReplaced = (key: string) =>
+  replacedSteps.set(key, (replacedSteps.get(key) ?? 0) + 1);
 export const HISTORY_LIMIT = 200;
 /** A node's prompt before the current run of typing (one undo step per run). */
 export const promptBefore = new Map<string, string>();

@@ -62,6 +62,12 @@ def list_projects(client: TestClient, collection: str | None = None) -> list[dic
 _ids = itertools.count(1)
 
 
+def free_nodes(graph: dict) -> list[dict]:
+    """The graph's nodes outside the workflow (its steps have their own, such
+    as the default workflow's empty script)."""
+    return [n for n in graph["nodes"] if not n["workflow_step"]]
+
+
 def new_node(
     client: TestClient,
     project_id: str,
@@ -156,7 +162,7 @@ def test_project_lifecycle(client):
 
     graph = client.get(f"/api/projects/{first}").json()
     assert graph["project"]["name"] == "Renamed"
-    assert graph["nodes"] == graph["edges"] == graph["outputs"] == graph["active_jobs"] == []
+    assert free_nodes(graph) == graph["edges"] == graph["outputs"] == graph["active_jobs"] == []
 
     assert client.delete(f"/api/projects/{first}").status_code == 204
     response = client.get(f"/api/projects/{first}")
@@ -261,7 +267,7 @@ def test_deleting_a_node_removes_its_edges(client):
     edge = connect(client, project, a, b).json()
     assert client.delete(f"/api/nodes/{a}").status_code == 204
     graph = client.get(f"/api/projects/{project}").json()
-    assert [n["id"] for n in graph["nodes"]] == [b]
+    assert [n["id"] for n in free_nodes(graph)] == [b]
     assert graph["edges"] == []
     assert client.delete(f"/api/edges/{edge['id']}").status_code == 404
 
@@ -648,7 +654,7 @@ def test_delete_then_restore_brings_back_takes_and_connections(client, data_dir)
 
     assert client.delete(f"/api/nodes/{b}").status_code == 204
     graph = client.get(f"/api/projects/{project}").json()
-    assert sorted(n["id"] for n in graph["nodes"]) == sorted([a, c])
+    assert sorted(n["id"] for n in free_nodes(graph)) == sorted([a, c])
     assert graph["edges"] == []
     assert [o["node_id"] for o in graph["outputs"]] == [a]  # none of b's takes
     assert client.get(f"/api/nodes/{b}/outputs").status_code == 404
@@ -662,7 +668,7 @@ def test_delete_then_restore_brings_back_takes_and_connections(client, data_dir)
     assert sorted(e["id"] for e in result["edges"]) == sorted([ab, bc])
     assert [o["id"] for o in result["outputs"]] == [take]
     graph = client.get(f"/api/projects/{project}").json()
-    assert len(graph["nodes"]) == 3 and len(graph["edges"]) == 2
+    assert len(free_nodes(graph)) == 3 and len(graph["edges"]) == 2
 
 
 def test_delete_and_restore_a_single_edge(client):

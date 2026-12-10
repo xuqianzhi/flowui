@@ -63,19 +63,13 @@ def update_node(node_id: NodeId, body: NodeUpdate, store: StoreDep) -> Node:
     responses=responses(404),
 )
 async def delete_node(node_id: NodeId, store: StoreDep, worker: WorkerDep) -> None:
-    """Deletes the node and every edge touching it; cancels its running jobs.
+    """Deletes the node (a workflow step's too) and every edge touching it;
+    cancels its running jobs.
 
     The delete is soft: ``restoreDeleted`` brings the node back with its
     takes (undo) until it is purged a day later. Downstream nodes keep their
     own outputs; prompts that mention its ID keep the text (unlinked).
     """
-    if store.get_node(node_id).workflow_step:
-        raise ApiError(
-            409,
-            ErrorCode.workflow_locked,
-            "a workflow node belongs to its step and can't be deleted",
-            {"node_id": node_id},
-        )
     _, active_jobs = store.delete_node(node_id)
     for job_id in active_jobs:
         worker.abort(job_id)

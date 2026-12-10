@@ -212,16 +212,21 @@ project in it runs on the active one. The default has five steps:
   steps**: *Automatic* (every later step is given its results) or *Only when
   @* (a later step sees one only if its prompt mentions it). Names are your
   own text and are never translated.
-- **Running a step**: write an instruction for it (optional) and how many
-  results you want. The collection's instruction, the project's description
+- **A step's count** is the number of nodes it has: **+** adds an empty one,
+  **−** removes one. It can't go below the nodes that hold a prompt or a
+  result; delete those on their cards. A step with a default count starts
+  with that many empty nodes.
+- **Running a step**: write an instruction for it (optional). The collection's instruction, the project's description
   and the nodes it mentions (their text; images are shown to the model) go
   to the text model:
-  - a text step: **Generate** makes that many results, one text node each;
-  - an image or video step takes two parts: **1 Fill in prompts** (one node
-    each, referring to the mentioned nodes it uses; check or edit them),
-    then **2 Generate** (videos ask first: each is a paid job).
-  Or **Provide my own**: type the texts, or upload the files, yourself.
-  Running a step again replaces its nodes.
+  - a text step: **Generate** writes a result into each empty node;
+  - an image or video step takes two parts: **1 Fill in prompts** (into the
+    empty nodes, referring to the mentioned nodes each uses; check or edit
+    them), then **2 Generate** (videos ask first: each is a paid job).
+  Once a node has content, **Regenerate all** / **Refill all** beside it
+  replaces every node of the step.
+  Or **Provide my own**: type the texts, or upload the files, yourself (this
+  replaces the step's nodes).
 - **Each node**: flip through versions; click a text result to type over it
   (saved as a new version when you click away); change its prompt (or a
   step's text result) with **Edit prompt with AI**; generate it again. A
@@ -232,8 +237,8 @@ project in it runs on the active one. The default has five steps:
   one shows in the other. It's optional, ✓ once there's a description, and
   where a project with nothing described or made yet opens.
 - **The workflow bar** shows each step (✓ once every node has an output,
-  with how many are made). Workflow nodes show their step and number, and
-  can't be deleted or switched to another kind.
+  with how many are made). Workflow nodes show their step and number, can be
+  deleted (and undone), and can't be switched to another kind.
 
 ## Layout
 

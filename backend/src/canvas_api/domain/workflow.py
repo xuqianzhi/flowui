@@ -191,6 +191,10 @@ W: dict[str, str] = {
         "IDs already in the project ({taken}). Don't write one result's `id` in another "
         "result's `content`."
     ),
+    "existing": (
+        "<existing> holds the results this step already has. Yours are added beside "
+        "them: don't repeat them, and stay consistent with them."
+    ),
     "no_request": (
         "There's no <request> this time: work from the instructions, this step's "
         "description and the <decisions>."
@@ -481,11 +485,13 @@ def run_messages(
     references: list[Piece],
     naming: Naming | None = None,
     decisions: list[Piece] | None = None,
+    existing: list[Piece] | None = None,
 ) -> tuple[str, str]:
     """(system, user) for running a step. `references` are the nodes the
     prompt mentions; `naming`, when results are to be named (see run_spec); `decisions`, what
-    earlier steps settled on (Store.carried_forward). The user's words are
-    tagged; the rest is W's English."""
+    earlier steps settled on (Store.carried_forward); `existing`, what the
+    step already has, when only its empty nodes are being filled. The user's
+    words are tagged; the rest is W's English."""
     parts = [W["base"], W["tags"], W["language_run"], *instructions.tagged()]
     if decisions:
         parts.append(W["decisions"])
@@ -501,6 +507,8 @@ def run_messages(
         task += " " + W["seconds"].format(low=MIN_SECONDS, high=MAX_SECONDS)
     if naming is not None:
         task += " " + W["name_items"].format(taken=_id_list(naming.taken))
+    if existing:
+        task += " " + W["existing"]
     if not prompt.strip():
         task += " " + W["no_request"]
     parts.append(_step_block(step, task))
@@ -508,6 +516,7 @@ def run_messages(
 
     user = [decisions_block(decisions)] if decisions else []
     user += [_tag("reference", _body(r), id=r.name or "") for r in references]
+    user += [_tag("existing", _body(e), id=e.name or "") for e in existing or []]
     if prompt.strip():
         user.append(_tag("request", prompt))
     return system, "\n\n".join(user)

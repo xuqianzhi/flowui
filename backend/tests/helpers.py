@@ -48,13 +48,14 @@ def run_step(
     prompt: str,
     count: int | None,
     generate: bool = True,
+    mode: str = "all",
 ):
     """Start a run and wait for it (it finishes in the background). An image
     or video step's run only fills in its nodes: with `generate`, they're
     then generated (generateStep)."""
     response = client.post(
         f"/api/projects/{project}/workflow/steps/{step}/run",
-        json={"prompt": prompt, "count": count},
+        json={"prompt": prompt, "count": count, "mode": mode},
     )
     if response.status_code != 202:
         return response

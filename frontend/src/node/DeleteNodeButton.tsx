@@ -1,6 +1,5 @@
-// Deleting a node, from its header on the canvas or its row in the menu (both
-// views): the same as Backspace on the canvas. It can be undone. Not for a
-// workflow node, which belongs to its step.
+// Deleting a node, from its header (on the canvas or the basic view's card) or
+// its row in the menu: the same as Backspace on the canvas. It can be undone.
 import { useT } from "../i18n";
 import { useCanvas } from "../store/canvas";
 

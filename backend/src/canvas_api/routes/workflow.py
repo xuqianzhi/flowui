@@ -38,6 +38,7 @@ from ..contract import (
     ProjectId,
     RunStatus,
     StepCompleteRequest,
+    StepCountRequest,
     StepRunRequest,
     TakeCreate,
     VideoParams,
@@ -78,6 +79,7 @@ from ..files import FileMissing
 from ..jobs.queue import plan_generation, ref_file, start_job
 from ..providers.base import ProviderError, RefFile
 from ..spending import item
+from ..store.workflow import is_empty
 
 router = APIRouter(tags=["workflow"])
 log = logging.getLogger(__name__)
@@ -113,6 +115,8 @@ class _Run:
     video_model: Model | None = None
     # The owner's, who pays (None: billing is off).
     owner_plan: Plan | None = None
+    # The empty nodes being filled; none: the step's nodes are replaced.
+    fill: tuple[str, ...] = ()
 
 
 @router.post(
@@ -145,6 +149,10 @@ async def run_step(
     video step: one node each, referring to the mentioned nodes it uses,
     and for a video its length in seconds). Image and video nodes are only
     filled in: ``generateStep`` then generates them.
+
+    With ``mode`` "empty", the step's nodes stay: only those with no prompt
+    and no result are filled, and the model is shown what the others hold.
+    409 if none is empty.
     """
     run = await run_in_threadpool(
         _plan_run, store, catalog, spending, project_id, step_key, body
@@ -163,6 +171,25 @@ async def run_step(
     tasks.add(task)
     task.add_done_callback(tasks.discard)
     return await run_in_threadpool(store.get_graph, project_id)
+
+
+@router.put(
+    "/projects/{project_id}/workflow/steps/{step_key}/count",
+    operation_id="setStepCount",
+    responses=responses(404, 409),
+)
+def set_step_count(
+    project_id: ProjectId,
+    step_key: str,
+    body: StepCountRequest,
+    store: StoreDep,
+) -> ProjectGraph:
+    """Give a step this many nodes: empty ones are added under it, or its
+    last empty ones removed. 409 while the step is running, or if the count
+    is fewer than its nodes that hold a prompt or a result (delete those
+    with ``deleteNode``)."""
+    store.set_step_count(project_id, step_key, body.count)
+    return store.get_graph(project_id)
 
 
 @router.post(
@@ -249,13 +276,14 @@ def _step_files(store, project_id: str, step_key: str) -> tuple[str, list[_ZipEn
     project = store.get_project(project_id)
     step = _step_or_404(project, step_key)
     nodes = store.step_nodes(project_id, step_key)
-    done = [n for n in nodes if n.selected_output_id]
+    # Numbered by place in the step, as the views show them.
+    done = [(i, n) for i, n in enumerate(nodes, start=1) if n.selected_output_id]
     if not done:
         raise ApiError(404, ErrorCode.not_found, f"{step.name} has no results to download yet")
-    width = max(2, len(str(max(n.workflow_item or 0 for n in nodes))))
+    width = max(2, len(str(len(nodes))))
     entries = []
-    for i, node in enumerate(done, start=1):
-        stem = f"{step_key}_{(node.workflow_item or i):0{width}d}"
+    for number, node in done:
+        stem = f"{step_key}_{number:0{width}d}"
         output = store.get_output(node.selected_output_id)
         if output.asset is None:
             entries.append(_ZipEntry(f"{stem}.txt", text=output.text or ""))
@@ -319,6 +347,12 @@ def _plan_run(
     media = step.kind != MediaKind.text
     owner_plan = spending.plan_of(project.collection_id)
     allowed = spending.models_of(owner_plan)
+    count, fill = body.count, ()
+    if body.mode == "empty":
+        fill = tuple(n.id for n in store.step_nodes(project_id, step_key) if is_empty(n))
+        if not fill:
+            raise ApiError(409, ErrorCode.workflow_blocked, "this step has no empty node")
+        count = len(fill)
     # The prompt is optional: the instructions, the step's description and
     # earlier steps may be enough.
     return _Run(
@@ -326,13 +360,14 @@ def _plan_run(
         project.collection_id,
         step,
         body.prompt.strip(),
-        body.count,
+        count,
         media,
         catalog.get(MediaKind.text, body.text_model).id,
         _video_model(store, catalog, project_id, allowed)
         if step.kind == MediaKind.video
         else None,
         owner_plan,
+        fill,
     )
 
 
@@ -405,7 +440,15 @@ def _record_cost(store, charges: list[str], usage: costs.Usage) -> None:
         log.exception("could not record a cost")
 
 
-def _save_run(store, run: _Run, items: list[RunItem], ids: list[str]):
+def _save_run(store, run: _Run, items: list[RunItem], ids: list[str]) -> list[str]:
+    """Put a run's results in its nodes; returns the jobs canceled with the
+    ones replaced."""
+    if run.fill:
+        # A video's length, moved to one the video model makes (see _params).
+        fitted = [(i, _params(run, i, ids)) for i in items]
+        items = [replace(i, seconds=p.duration_s if p else None) for i, p in fitted]
+        store.fill_step_nodes(run.project_id, run.step.key, list(run.fill), items)
+        return []
     return store.replace_step_nodes(
         run.project_id,
         run.step.key,
@@ -538,9 +581,12 @@ def _ask_for_run(store, run: _Run) -> _Asked:
     ]
     references, decisions, files = _context(store, project, run.step, mentioned)
     # The model names the results, afresh each run (the step's current IDs
-    # are free to use again, not kept).
-    current = [n.name for n in store.step_nodes(project.id, run.step.key) if n.name]
-    taken = [name for name in store.node_names(project.id) if name not in current]
+    # are free to use again, not kept). Filling the empty ones, the others
+    # stay: the model is shown what they hold, and their IDs are taken.
+    nodes = store.step_nodes(project.id, run.step.key)
+    replaced = [] if run.fill else [n.name for n in nodes if n.name]
+    taken = [name for name in store.node_names(project.id) if name not in replaced]
+    existing = _existing(store, run, nodes) if run.fill else []
     system, user = run_messages(
         run.step,
         run.prompt,
@@ -549,6 +595,7 @@ def _ask_for_run(store, run: _Run) -> _Asked:
         references,
         Naming(taken=taken),
         decisions,
+        existing,
     )
     return _Asked(
         system,
@@ -557,6 +604,21 @@ def _ask_for_run(store, run: _Run) -> _Asked:
         [*decisions, *references],
         [n.name for n, _ in mentioned if n.name],
     )
+
+
+def _existing(store, run: _Run, nodes: list[Node]) -> list[Piece]:
+    """What a step's filled nodes hold: a text step's results, an image or
+    video step's prompts."""
+    if run.step.kind != MediaKind.text:
+        return [
+            Piece(kind="text", text=n.prompt, name=n.name) for n in nodes if n.prompt.strip()
+        ]
+    chosen = [n for n in nodes if n.selected_output_id]
+    outputs = store.outputs_by_id([n.selected_output_id for n in chosen])
+    return [
+        Piece(kind="text", text=outputs[n.selected_output_id].text or "", name=n.name)
+        for n in chosen
+    ]
 
 
 async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
@@ -669,9 +731,11 @@ async def _ask_edit(text_model, edit: _EditAsk) -> AiEdit:
                 edit.system,
                 [{"role": "user", "content": edit.user}],
                 edit_spec(edit.video),
-                model=edit.model,
+                edit.images,
+                edit.model,
             )
             text, seconds = parse_edit(answer)
+            [text] = name_images([text], edit.references)
         except ProviderError as exc:
             raise _provider_error(exc) from exc
         except RunFormatError:
@@ -686,6 +750,9 @@ class _EditAsk:
 
     system: str
     user: str
+    # The mentioned images, sent along, and what names them.
+    images: list
+    references: list[Piece]
     target: EditTarget
     video: bool
     model: str
@@ -715,7 +782,11 @@ def _prepare_edit(
     mentioned = [
         (n, o) for n, o in store.mentioned_nodes(project.id, current) if n.id != node.id
     ]
-    references, decisions, _ = _context(store, project, step, mentioned)
+    references, decisions, files = _context(store, project, step, mentioned)
+    try:
+        images = [f.load() for f in files]  # before anything is charged
+    except ProviderError as exc:
+        raise _provider_error(exc) from exc
     system, user = edit_messages(
         Instructions.of(project),
         step,
@@ -727,7 +798,7 @@ def _prepare_edit(
         node.params.duration_s if video else None,
     )
     charges = spending.charge(actor, project.collection_id, [item(model)])
-    return _EditAsk(system, user, target, video, model.id, charges)
+    return _EditAsk(system, user, images, references, target, video, model.id, charges)
 
 
 # --- settings --------------------------------------------------------------------------

@@ -680,7 +680,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Node
-         * @description Deletes the node and every edge touching it; cancels its running jobs.
+         * @description Deletes the node (a workflow step's too) and every edge touching it;
+         *     cancels its running jobs.
          *
          *     The delete is soft: ``restoreDeleted`` brings the node back with its
          *     takes (undo) until it is purged a day later. Downstream nodes keep their
@@ -1013,6 +1014,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/workflow/steps/{step_key}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Step Count
+         * @description Give a step this many nodes: empty ones are added under it, or its
+         *     last empty ones removed. 409 while the step is running, or if the count
+         *     is fewer than its nodes that hold a prompt or a result (delete those
+         *     with ``deleteNode``).
+         */
+        put: operations["setStepCount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/workflow/steps/{step_key}/download": {
         parameters: {
             query?: never;
@@ -1082,6 +1106,10 @@ export interface paths {
          *     video step: one node each, referring to the mentioned nodes it uses,
          *     and for a video its length in seconds). Image and video nodes are only
          *     filled in: ``generateStep`` then generates them.
+         *
+         *     With ``mode`` "empty", the step's nodes stay: only those with no prompt
+         *     and no result are filled, and the model is shown what the others hold.
+         *     409 if none is empty.
          */
         post: operations["runStep"];
         delete?: never;
@@ -2385,6 +2413,14 @@ export interface components {
             entries: components["schemas"]["StepEntry"][];
         };
         /**
+         * StepCountRequest
+         * @description How many nodes the step is to have.
+         */
+        StepCountRequest: {
+            /** Count */
+            count: number;
+        };
+        /**
          * StepEntry
          * @description One result given by hand: ``text`` for a text step, or an uploaded
          *     file (``material_id``, from ``uploadMaterial``) for an image or video
@@ -2430,10 +2466,20 @@ export interface components {
          * StepRunRequest
          * @description ``prompt`` is optional (the instructions, the step's description and
          *     earlier steps may be enough). ``count`` is required.
+         *
+         *     ``mode`` "all" replaces the step's nodes with ``count`` new ones; "empty"
+         *     only fills the nodes that have no prompt and no result, however many
+         *     there are (``count`` is then ignored).
          */
         StepRunRequest: {
             /** Count */
             count: number;
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode?: "all" | "empty";
             /**
              * Prompt
              * @default
@@ -5477,6 +5523,60 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StepCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGraph"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setStepCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                step_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepCountRequest"];
             };
         };
         responses: {

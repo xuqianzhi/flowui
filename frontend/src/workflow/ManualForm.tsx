@@ -8,6 +8,7 @@ import type { Material, StepEntry } from "../api/types";
 import { useT } from "../i18n";
 import { useCanvas } from "../store/canvas";
 import { confirmReplace } from "./confirm";
+import { isEmpty } from "./status";
 import type { StepView } from "./status";
 
 interface Entry {
@@ -95,8 +96,8 @@ export function ManualForm({ view }: { view: StepView }) {
 
   return (
     <section className="manual" aria-label={t("manual_title")}>
-      {view.run?.manual && view.nodes.length > 0 && (
-        <p className="step-panel__muted">{t("manual_done", { n: view.nodes.length })}</p>
+      {view.run?.manual && view.state !== "ready" && (
+        <p className="step-panel__muted">{t("manual_done", { n: view.nodes.filter((n) => !isEmpty(n)).length })}</p>
       )}
       <ol className="manual__list">
         {entries.map((row, index) => (

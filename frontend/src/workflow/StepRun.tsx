@@ -8,7 +8,6 @@ import {
   nodeLabel,
   idMap,
   mentionedIds,
-  parseCount,
   type ErrorResponse,
 } from "../api/types";
 import { ApiError, authedFetch } from "../api/client";
@@ -22,6 +21,7 @@ import {
   ABOUT_STEP,
   aboutState,
   carriedForward,
+  isEmpty,
   stepViews,
   type StepState,
   type StepView,
@@ -194,31 +194,31 @@ function CountLabel({ text, step }: { text: string; step: string }) {
   );
 }
 
-/** The step's prompt and count, and the button that runs it. An image or
-    video step goes in two parts: (1) the AI fills in each node's prompt
-    (and each video's length), to check and edit; then (2) they're
-    generated. */
+/** The step's prompt, how many nodes it has, and the buttons that run it:
+    one fills the empty nodes, the other replaces them all. An image or video
+    step goes in two parts: (1) the AI fills in each node's prompt (and each
+    video's length), to check and edit; then (2) they're generated. */
 function RunForm({ view }: { view: StepView }) {
   const t = useT();
   const runStep = useCanvas((s) => s.runStep);
   const [prompt, setPrompt] = useState(view.run?.prompt ?? "");
-  // The last run's count, else the workflow's default for the step; none:
-  // the field starts empty and asks for one.
-  const [count, setCount] = useState<number | null>(view.run?.count ?? view.step.count ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The run happens on the server: it may still be going after a reload.
   const running = busy || view.run?.status === "running";
   const runError = error || (view.run?.status === "failed" ? (view.run.error ?? "") : "");
-  const kind = view.step.kind;
-  const media = kind !== "text";
+  const media = view.step.kind !== "text";
   const { hasOutput, unused, carried } = useRunMentions(prompt, view.step.key);
+  const total = view.nodes.length;
+  const empty = view.nodes.filter(isEmpty).length;
+  const filled = total - empty;
 
-  const run = async () => {
-    if (count === null || running) return;
-    if (!confirmReplace(view.nodes)) return;
+  const run = async (mode: "all" | "empty") => {
+    const count = mode === "all" ? Math.min(total, MAX_RUN_ITEMS) : empty;
+    if (!count || running) return;
+    if (mode === "all" && !confirmReplace(view.nodes)) return;
     setBusy(true);
-    setError((await runStep(view.step.key, prompt.trim(), count)) ?? "");
+    setError((await runStep(view.step.key, prompt.trim(), count, mode)) ?? "");
     setBusy(false);
   };
 
@@ -236,36 +236,37 @@ function RunForm({ view }: { view: StepView }) {
         placeholder=""
         onChange={setPrompt}
         isLinked={hasOutput}
-        onSubmit={() => void run()}
+        onSubmit={() => void run(empty ? "empty" : "all")}
       />
       {unused.length > 0 && (
         <p className="step-panel__muted">{t("run_mention_unused", { ids: unused.join(", ") })}</p>
       )}
       <div className="step-panel__actions">
         <TextModelSelect />
-        <label className="run__count">
-          <CountLabel text={t("run_count", { step: MARK })} step={view.step.name} />
-          <input
-            type="number"
-            min={1}
-            max={MAX_RUN_ITEMS}
-            value={count ?? ""}
-            aria-invalid={count === null}
-            className={count === null ? "is-invalid" : undefined}
-            onChange={(e) => setCount(parseCount(e.target.value))}
-          />
-        </label>
-        <button
-          // A media step's run only fills in: its part 1 (part 2 generates).
-          className={`button${media && view.nodes.length ? "" : " button--primary"}`}
-          data-guide="run"
-          disabled={count === null || running}
-          onClick={() => void run()}
-        >
-          {media && <span className="run__part">1</span>}
-          {runLabel(t, { running, media, count, hasNodes: view.nodes.length > 0 })}
-        </button>
-        {running && <span className="spinner" />}
+        <CountStepper
+          view={view}
+          min={filled}
+          disabled={running}
+          onError={setError}
+        />
+        <div className={`run__buttons${filled ? " run__buttons--two" : ""}`}>
+          <button
+            // A media step's run only fills in: its part 1 (part 2 generates).
+            className={`button${empty ? " button--primary" : ""}`}
+            data-guide="run"
+            disabled={!empty || running}
+            onClick={() => void run("empty")}
+          >
+            {media && <span className="run__part">1</span>}
+            {running && <span className="spinner" />}
+            {runLabel(t, { running, media, n: empty })}
+          </button>
+          {filled > 0 && (
+            <button className="button" disabled={running} onClick={() => void run("all")}>
+              {media ? t("run_refill_all") : t("run_regenerate_all")}
+            </button>
+          )}
+        </div>
       </div>
       {media && <GenerateStep view={view} filling={running} />}
       {carried.length > 0 && (
@@ -273,11 +274,7 @@ function RunForm({ view }: { view: StepView }) {
           {t("run_carried", { names: carried.join(", ") })}
         </p>
       )}
-      {count === null && (
-        <p className="step-panel__error" role="alert">
-          {t("run_count_missing")}
-        </p>
-      )}
+      {total === 0 && <p className="step-panel__muted">{t("run_count_missing")}</p>}
       {runError && !running && (
         <p className="step-panel__error" role="alert">
           {runError}
@@ -287,16 +284,88 @@ function RunForm({ view }: { view: StepView }) {
   );
 }
 
-/** The run button's text. */
+/** How many nodes the step has: a step up adds an empty one, a step down
+    removes one. It can't go under `min`, the nodes with something in them
+    (those are deleted one by one, on the node). A typed number applies on
+    Enter or on leaving the field, so "12" never passes through 1. */
+function CountStepper({
+  view,
+  min,
+  disabled,
+  onError,
+}: {
+  view: StepView;
+  min: number;
+  disabled: boolean;
+  onError: (error: string) => void;
+}) {
+  const t = useT();
+  const setStepCount = useCanvas((s) => s.setStepCount);
+  const count = view.nodes.length;
+  const [typed, setTyped] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const set = async (wanted: number) => {
+    setTyped(null);
+    const next = Math.max(min, Math.min(MAX_RUN_ITEMS, wanted));
+    if (next === count || saving || disabled) return;
+    setSaving(true);
+    onError((await setStepCount(view.step.key, next)) ?? "");
+    setSaving(false);
+  };
+  const commit = () => {
+    if (typed === null) return;
+    if (typed === "") setTyped(null);
+    else void set(Number(typed));
+  };
+
+  return (
+    <div className="run__count">
+      <CountLabel text={t("run_count", { step: MARK })} step={view.step.name} />
+      <span className="stepper">
+        <button
+          type="button"
+          aria-label={t("count_less")}
+          title={min > 0 && count <= min ? t("count_at_min") : t("count_less")}
+          disabled={disabled || saving || count <= min}
+          onClick={() => void set(count - 1)}
+        >
+          −
+        </button>
+        <input
+          inputMode="numeric"
+          aria-label={t("run_count", { step: view.step.name })}
+          value={typed ?? count}
+          disabled={disabled}
+          onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 2))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") setTyped(null);
+          }}
+        />
+        <button
+          type="button"
+          aria-label={t("count_more")}
+          title={t("count_more")}
+          disabled={disabled || saving || count >= MAX_RUN_ITEMS}
+          onClick={() => void set(count + 1)}
+        >
+          +
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The fill button's text. */
 function runLabel(
   t: ReturnType<typeof useT>,
-  o: { running: boolean; media: boolean; count: number | null; hasNodes: boolean },
+  o: { running: boolean; media: boolean; n: number },
 ): string {
   if (o.running) return o.media ? t("run_filling") : t("generating");
-  if (o.count === null) return o.media ? t("run_fill_plain") : t("run_go_plain");
-  const n = o.count;
-  if (o.media) return o.hasNodes ? t("run_refill", { n }) : t("run_fill", { n });
-  return o.hasNodes ? t("run_again", { n }) : t("run_go", { n });
+  if (!o.n) return o.media ? t("run_fill_plain") : t("run_go_plain");
+  return o.media ? t("run_fill", { n: o.n }) : t("run_go", { n: o.n });
 }
 
 /** Part 2 of a media step: generate the filled-in nodes. */
@@ -339,7 +408,7 @@ function GenerateStep({
     <>
       <div className="step-panel__actions">
         <button
-          className={`button${nodes.length && !filling ? " button--primary" : ""}`}
+          className={`button${ready ? " button--primary" : ""}`}
           data-guide="generate"
           disabled={!ready}
           onClick={() => void go()}
@@ -362,9 +431,13 @@ function GenerateStep({
           </button>
         )}
       </div>
-      {!filling && (
+      {!filling && nodes.length > 0 && (
         <p className="step-panel__muted">
-          {!nodes.length ? t("gen_fill_first") : blank ? t("gen_blank", { n: blank }) : null}
+          {view.state === "ready"
+            ? t("gen_fill_first")
+            : blank
+              ? t("gen_blank", { n: blank })
+              : null}
         </p>
       )}
       {error && (
@@ -382,7 +455,7 @@ export function NodePicker({ view, current }: { view: StepView; current: string 
   const jobs = useCanvas((s) => s.jobs);
   return (
     <div className="items__list" role="listbox" aria-label={view.step.name}>
-      {view.nodes.map((n) => {
+      {view.nodes.map((n, index) => {
         const busy = isActive(jobs[n.id]);
         const state = n.selected_output_id ? "done" : "draft";
         return (
@@ -394,7 +467,7 @@ export function NodePicker({ view, current }: { view: StepView; current: string 
             onClick={() => jumpToNode(view.step.key, n.id)}
           >
             {busy ? "… " : ""}
-            {n.workflow_item}
+            {index + 1}
           </button>
         );
       })}

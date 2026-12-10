@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isActive } from "../api/types";
 import { useCanvas } from "../store/canvas";
+import { isEmpty } from "../workflow/status";
 import { useView } from "../store/view";
 import type { CanvasState } from "../store/types";
 import acAd from "./ac-ad.mp4";
@@ -111,7 +112,8 @@ function promptSelector(s: CanvasState, name: string): string {
 function done(s: CanvasState, action: Action): boolean {
   const nodes = stepNodes(s, action.step);
   if (!nodes.length) return false;
-  return action.button === "run" || nodes.every((n) => n.selected_output_id);
+  if (action.button === "run") return nodes.every((n) => !isEmpty(n));
+  return nodes.every((n) => n.selected_output_id);
 }
 
 /** Whether the demo has been walked through. */

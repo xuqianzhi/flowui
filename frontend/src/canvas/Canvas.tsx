@@ -126,11 +126,8 @@ export function Canvas() {
   const canConnect = useCanvas((s) => s.canConnect);
   const connect = useCanvas((s) => s.connect);
   const deleteElements = useCanvas((s) => s.deleteElements);
-  // Workflow nodes can't be deleted, so they don't count as a deletable selection.
   const selectedNodeIds = useCanvas(
-    useShallow((s) =>
-      s.flowNodes.filter((n) => n.selected && !s.nodes[n.id]?.workflow_step).map((n) => n.id),
-    ),
+    useShallow((s) => s.flowNodes.filter((n) => n.selected).map((n) => n.id)),
   );
   const selectedEdgeIds = useCanvas(
     useShallow((s) => s.flowEdges.filter((e) => e.selected).map((e) => e.id)),

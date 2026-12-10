@@ -8,12 +8,14 @@
 import { memo, useEffect, useRef } from "react";
 import type { Node } from "../api/types";
 import { useT } from "../i18n";
+import { DeleteNodeButton } from "../node/DeleteNodeButton";
 import { NodeParts } from "../node/NodeParts";
 import { AboutVideo } from "../project/Instruction";
 import { useCanvas } from "../store/canvas";
 import {
   ABOUT_STEP,
   currentStepKey,
+  stepNumber,
   type StepState,
   type StepView,
 } from "../workflow/status";
@@ -175,6 +177,7 @@ const NodeCard = memo(function NodeCard({ node, stepKey }: { node: Node; stepKey
   const active = useCanvas((s) => s.activeNodeId === node.id);
   const openStep = useCanvas((s) => s.openStep);
   const card = useRef<HTMLElement>(null);
+  const number = useCanvas((s) => stepNumber(s.nodes, node));
   // Scrolled to when picked in the selector, and when the page opens on it;
   // not on a click in the card, which would move it under the pointer.
   const jump = useCanvas((s) => s.jump);
@@ -197,12 +200,8 @@ const NodeCard = memo(function NodeCard({ node, stepKey }: { node: Node; stepKey
         node={node}
         headerClass="basic-card__head"
         nameClass="basic-card__name"
-        lead={
-          node.kind === "video" &&
-          node.workflow_item !== null && (
-            <span className="basic-card__number">{node.workflow_item}</span>
-          )
-        }
+        lead={node.kind === "video" && <span className="basic-card__number">{number}</span>}
+        actions={<DeleteNodeButton nodeId={node.id} />}
         mediaClass={`basic-card__media${node.kind === "text" ? " basic-card__media--text" : ""}`}
         scrollable
       />

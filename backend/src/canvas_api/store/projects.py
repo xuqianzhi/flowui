@@ -168,6 +168,7 @@ class ProjectsMixin:
     def get_graph(self, project_id: str) -> ProjectGraph:
         # The collection's assets it hasn't been given yet (all, the first time).
         self.place_collection_assets(project_id)
+        self.place_step_nodes(project_id)  # a step's default count, the first time
         with self._snapshot():
             project = self.get_project(project_id)
             nodes = self._all(

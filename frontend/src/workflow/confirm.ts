@@ -2,10 +2,12 @@
 import { inDemo } from "../api/client";
 import type { MediaKind, Node } from "../api/types";
 import { t } from "../i18n";
+import { isEmpty } from "./status";
 
 /** Before a run (or hand completion) replaces a step's nodes: says how many
     of them were edited since (those edits are lost too). */
-export function confirmReplace(nodes: Node[]): boolean {
+export function confirmReplace(all: Node[]): boolean {
+  const nodes = all.filter((n) => !isEmpty(n)); // empty ones lose nothing
   if (!nodes.length) return true;
   const edited = nodes.filter((n) => n.edited).length;
   return window.confirm(

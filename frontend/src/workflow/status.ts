@@ -1,6 +1,6 @@
 // Where a project stands in its workflow, worked out from its runs and
-// nodes. A step is "done" once it has been run and all its nodes have an
-// output; nothing here is stored.
+// nodes. A step is "done" once it has nodes and all of them have an output;
+// nothing here is stored.
 import {
   type Node,
   type StepRun,
@@ -9,7 +9,7 @@ import {
 } from "../api/types";
 
 export type StepState =
-  /** Not run yet. */
+  /** Nothing in it yet: no nodes, or only empty ones. */
   | "ready"
   /** Run; some nodes still have no output. */
   | "in_progress"
@@ -44,6 +44,23 @@ export function stepNodes(nodes: Record<string, Node>, key: string): Node[] {
     .sort((a, b) => (a.workflow_item ?? 0) - (b.workflow_item ?? 0));
 }
 
+/** Nothing in it yet: no prompt and no result. A step's run fills these, and
+    lowering its count removes them (mirrors the backend's is_empty). */
+export function isEmpty(node: Node): boolean {
+  return !node.prompt.trim() && !node.selected_output_id;
+}
+
+/** A step node's number: its place among its step's nodes, from 1. */
+export function stepNumber(nodes: Record<string, Node>, node: Node): number {
+  const item = node.workflow_item ?? 0;
+  // Counted, not sorted: every node on screen asks on each change of the store.
+  let before = 0;
+  for (const other of Object.values(nodes)) {
+    if (other.workflow_step === node.workflow_step && (other.workflow_item ?? 0) < item) before++;
+  }
+  return before + 1;
+}
+
 export function stepViews(
   workflow: WorkflowDefinition,
   nodes: Record<string, Node>,
@@ -52,7 +69,7 @@ export function stepViews(
   return workflow.steps.map((step, index) => {
     const own = stepNodes(nodes, step.key);
     const made = own.filter((n) => n.selected_output_id).length;
-    const state: StepState = !own.length
+    const state: StepState = own.every(isEmpty)
       ? "ready"
       : made === own.length
         ? "done"
