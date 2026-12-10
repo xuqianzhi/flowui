@@ -86,7 +86,7 @@ export function workflowActions(
     }
   },
 
-  async generateStep(key) {
+  async generateStep(key, mode) {
     const project = get().project;
     if (!project) return t("node_gone");
     // Prompts and lengths being typed are saved first: they're what's generated.
@@ -95,6 +95,7 @@ export function workflowActions(
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/generate", {
           params: { path: { project_id: project.id, step_key: key } },
+          body: { mode },
         }),
       );
       if (get().project?.id !== project.id) return null;

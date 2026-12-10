@@ -1,5 +1,6 @@
 // "Edit prompt with AI" on one node: say what to change ("a dog, not a cat") and
-// the AI rewrites the prompt with only that changed. The suggestion shows
+// the AI rewrites the prompt with only that changed; say nothing and it writes
+// a new one from the context. The suggestion shows
 // first (the changed words marked); Apply saves it like typing would (so
 // Undo takes it back). Nothing is generated. A workflow text node has no
 // prompt: its result is edited instead, and applied as a new take.
@@ -50,7 +51,7 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
       : null;
 
   const ask = async () => {
-    if (!instruction.trim() || busy) return;
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -91,7 +92,7 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
     <div className="ai-edit nodrag nowheel">
       <textarea
         className="ai-edit__input"
-        rows={2}
+        rows={3}
         autoFocus
         maxLength={4000}
         value={instruction}
@@ -141,7 +142,7 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
         ) : (
           <button
             className="button button--small button--primary"
-            disabled={!instruction.trim() || busy}
+            disabled={busy}
             onClick={() => void ask()}
           >
             {t("ai_edit_go")}

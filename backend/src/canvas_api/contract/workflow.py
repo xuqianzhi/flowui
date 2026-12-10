@@ -148,6 +148,13 @@ class StepCountRequest(ContractModel):
     count: int = Field(ge=0, le=MAX_ITEMS)
 
 
+class StepGenerateRequest(ContractModel):
+    """``mode`` "all" generates every node of the step; "empty" only those
+    with no result yet."""
+
+    mode: Literal["all", "empty"] = "all"
+
+
 class StepEntry(ContractModel):
     """One result given by hand: ``text`` for a text step, or an uploaded
     file (``material_id``, from ``uploadMaterial``) for an image or video
@@ -199,16 +206,17 @@ class EditTarget(StrEnum):
 
 
 class AiEditRequest(ContractModel):
-    """What to change, in the user's words ("a dog, not a cat")."""
+    """What to change, in the user's words ("a dog, not a cat"). Empty: write
+    a new one from the context instead."""
 
-    instruction: str = Field(min_length=1, max_length=4000)
+    instruction: str = Field(default="", max_length=4000)
     # The text model that makes the edit ("": the default).
     text_model: str = Field(default="", max_length=60)
 
 
 class AiEdit(CompleteModel):
     """A suggested edit, not saved: ``text`` is the whole new prompt (or text
-    result, see ``target``), changed only as asked. Apply it by saving the
+    result, see ``target``), changed only as asked (or written anew). Apply it by saving the
     prompt (``updateNode``) or adding the text as a take (``addTake``)."""
 
     target: EditTarget

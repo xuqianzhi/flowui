@@ -200,7 +200,7 @@ export function Guide({
   useEffect(() => {
     if (!rest) return;
     const timer = setTimeout(
-      () => void useCanvas.getState().generateStep("keyframe"),
+      () => void useCanvas.getState().generateStep("keyframe", "empty"),
       REST_MS,
     );
     return () => clearTimeout(timer);
@@ -370,7 +370,7 @@ export function Guide({
         <button
           type="button"
           className="button button--small"
-          onClick={() => void useCanvas.getState().generateStep("keyframe")}
+          onClick={() => void useCanvas.getState().generateStep("keyframe", "empty")}
         >
           Continue
         </button>

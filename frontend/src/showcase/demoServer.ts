@@ -150,14 +150,14 @@ export function createDemoServer(finished: ProjectGraph) {
     return job;
   }
 
-  /** Start a job for each of the step's nodes still without a result (all of
-      them, once they all have one). */
-  function generate(key: string): Response | null {
+  /** Start a job for each of the step's nodes still without a result, or with
+      mode "all" for every one. */
+  function generate(key: string, mode: unknown): Response | null {
     const step = steps.find((s) => s.key === key);
     if (!step || step.kind === "text") return null;
     const all = graph.nodes.filter((n) => n.workflow_step === key);
-    const empty = all.filter((n) => !n.selected_output_id);
-    const started = (empty.length ? empty : all).map((n) => start(n, step.kind));
+    const wanted = mode === "all" ? all : all.filter((n) => !n.selected_output_id);
+    const started = wanted.map((n) => start(n, step.kind));
     return json({ ...snapshot(), active_jobs: started });
   }
 
@@ -232,7 +232,7 @@ export function createDemoServer(finished: ProjectGraph) {
     if (parts[1] === "projects" && parts[3] === "workflow" && method === "POST") {
       const key = decodeURIComponent(parts[5] ?? "");
       if (parts[6] === "run") return run(key, Number(b.count) || 1, String(b.prompt ?? ""));
-      if (parts[6] === "generate") return generate(key);
+      if (parts[6] === "generate") return generate(key, b.mode);
       return null;
     }
     if (parts[1] === "jobs" && parts.length === 3 && method === "GET") {

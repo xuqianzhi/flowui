@@ -85,7 +85,8 @@ instructions, what earlier steps carry and the nodes the prompt mentions
 many items (strict JSON schema, one retry): a text step's nodes' takes (each
 node's prompt being what would make it), or an image or video step's
 prompts, each referring to the mentioned nodes it uses. Image and video
-nodes are only filled in; `generateStep` queues them. `completeStep` fills a
+nodes are only filled in; `generateStep` queues them (all, or with
+`mode: "empty"` those with no result yet). `completeStep` fills a
 step with results of your own.
 
 A step's count is how many nodes it has. A step with a default `count`
@@ -141,6 +142,8 @@ more than a day ago is erased when the API starts.
 | POST | `/workflows/{id}/activate` | make it the one the collection's projects run on |
 | POST | `/projects/{id}/workflow/steps/{key}/run` | run a step with a prompt, into its empty nodes or in place of all (returns the graph) |
 | PUT | `/projects/{id}/workflow/steps/{key}/count` | add or remove a step's empty nodes (returns the graph) |
+| POST | `/projects/{id}/workflow/steps/{key}/generate` | generate an image or video step's nodes, all or those with no result (returns the graph) |
+| POST | `/nodes/{id}/ai-edit` | suggest a changed or new prompt (or text result); nothing is saved |
 | POST | `/nodes/{id}/takes` | a hand-written text take |
 | GET | `/jobs/{id}` | job status |
 | POST | `/jobs/{id}/cancel` | cancel while still waiting (409 `job_sent` once sent) |

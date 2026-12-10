@@ -39,6 +39,7 @@ from ..contract import (
     RunStatus,
     StepCompleteRequest,
     StepCountRequest,
+    StepGenerateRequest,
     StepRunRequest,
     TakeCreate,
     VideoParams,
@@ -69,6 +70,7 @@ from ..domain.workflow import (
     name_images,
     parse_edit,
     parse_run,
+    redo_messages,
     run_messages,
     run_spec,
     step_by_key,
@@ -486,11 +488,13 @@ def generate_step(
     spending: SpendingDep,
     user: UserDep,
     settings: SettingsDep,
+    body: StepGenerateRequest | None = None,
 ) -> ProjectGraph:
     """Generate an image or video step's nodes from their filled-in prompts
     and settings (``runStep`` fills them in), skipping any already
-    generating. 409 while the step is running, before it has nodes, or
-    while a node's prompt is empty."""
+    generating: all of them, or with ``mode`` "empty" those with no result
+    yet. 409 while the step is running, before it has nodes, or while a
+    prompt to be generated from is empty."""
     project = store.get_project(project_id)
     step = _step_or_404(project, step_key)
     if step.kind == MediaKind.text:
@@ -501,6 +505,8 @@ def generate_step(
     nodes = store.step_nodes(project_id, step_key)
     if not nodes:
         raise ApiError(409, ErrorCode.workflow_blocked, "fill in the prompts first")
+    if body is not None and body.mode == "empty":
+        nodes = [n for n in nodes if not n.selected_output_id]
     if any(not n.prompt.strip() for n in nodes):
         raise ApiError(409, ErrorCode.workflow_blocked, "every node needs a prompt first")
     admin = is_admin(settings, user.email)
@@ -586,7 +592,7 @@ def _ask_for_run(store, run: _Run) -> _Asked:
     nodes = store.step_nodes(project.id, run.step.key)
     replaced = [] if run.fill else [n.name for n in nodes if n.name]
     taken = [name for name in store.node_names(project.id) if name not in replaced]
-    existing = _existing(store, run, nodes) if run.fill else []
+    existing = _existing(store, run.step.kind, nodes) if run.fill else []
     system, user = run_messages(
         run.step,
         run.prompt,
@@ -606,10 +612,10 @@ def _ask_for_run(store, run: _Run) -> _Asked:
     )
 
 
-def _existing(store, run: _Run, nodes: list[Node]) -> list[Piece]:
+def _existing(store, kind: MediaKind, nodes: list[Node]) -> list[Piece]:
     """What a step's filled nodes hold: a text step's results, an image or
     video step's prompts."""
-    if run.step.kind != MediaKind.text:
+    if kind != MediaKind.text:
         return [
             Piece(kind="text", text=n.prompt, name=n.name) for n in nodes if n.prompt.strip()
         ]
@@ -684,7 +690,9 @@ async def edit_with_ai(
 ) -> AiEdit:
     """Suggest an edit of one node's prompt, changed only as ``instruction``
     asks ("a dog, not a cat": "a cat surfing" becomes "a dog surfing").
-    Nothing is saved or generated: the answer is applied by the client.
+    With no instruction it is written anew instead, also from the step's
+    last instruction and what its other nodes hold. Nothing is saved or
+    generated: the answer is applied by the client.
 
     For a workflow text node (its prompt only made its result) it's the
     result that is edited, applied as a new take; so too for a text node
@@ -759,6 +767,23 @@ class _EditAsk:
     charges: list[str]
 
 
+def _step_so_far(
+    store, node: Node, step: WorkflowStep
+) -> tuple[str, list[tuple[Node, Output]], list[Piece]]:
+    """What writing a node anew takes from its step: the last instruction
+    given to it, the nodes that mentions (not the step's own) and what the
+    step's other nodes hold."""
+    runs = store.list_runs(node.project_id)
+    request = next((r.prompt for r in runs if r.step == step.key), "")
+    requested = [
+        (n, o)
+        for n, o in store.mentioned_nodes(node.project_id, request)
+        if n.workflow_step != step.key
+    ]
+    others = [n for n in store.step_nodes(node.project_id, step.key) if n.id != node.id]
+    return request, requested, _existing(store, step.kind, others)
+
+
 def _prepare_edit(
     store, spending, catalog, actor: str, node_id: str, body: AiEditRequest
 ) -> _EditAsk:
@@ -767,36 +792,58 @@ def _prepare_edit(
         raise ApiError(409, ErrorCode.not_generatable, "an uploaded node has no prompt to edit")
     project = store.get_project(node.project_id)
     step = step_by_key(project.workflow, node.workflow_step) if node.workflow_step else None
+    anew = not body.instruction.strip()
     # A workflow text node's result is what it's for (its prompt only made
-    # it): the edit changes the result, as a new take.
+    # it): the edit changes the result, as a new take. Written anew, it needs
+    # no result yet.
     edits_result = node.workflow_step is not None or not node.prompt.strip()
-    if node.kind == MediaKind.text and edits_result and node.selected_output_id:
+    has_result = node.selected_output_id is not None
+    if node.kind == MediaKind.text and edits_result and (has_result or (anew and step)):
         target = EditTarget.text
-        current = store.get_output(node.selected_output_id).text or ""
+        current = (store.get_output(node.selected_output_id).text or "") if has_result else ""
         what = W["what_text"]
     else:
         target, current = EditTarget.prompt, node.prompt
         what = W["what_prompt"].format(kind=node.kind.value)
     video = target == EditTarget.prompt and isinstance(node.params, VideoParams)
+    seconds = node.params.duration_s if video else None
     model = catalog.get(MediaKind.text, body.text_model)
-    mentioned = [
-        (n, o) for n, o in store.mentioned_nodes(project.id, current) if n.id != node.id
-    ]
+    node_prompt = node.prompt if anew and target == EditTarget.text else ""
+    request, requested, existing = "", [], []
+    if anew and step is not None:
+        request, requested, existing = _step_so_far(store, node, step)
+    mentioned = store.mentioned_nodes(project.id, f"{current}\n{node_prompt}") + requested
+    mentioned = list({n.id: (n, o) for n, o in mentioned if n.id != node.id}.values())
     references, decisions, files = _context(store, project, step, mentioned)
     try:
         images = [f.load() for f in files]  # before anything is charged
     except ProviderError as exc:
         raise _provider_error(exc) from exc
-    system, user = edit_messages(
-        Instructions.of(project),
-        step,
-        what,
-        current,
-        body.instruction,
-        references,
-        decisions,
-        node.params.duration_s if video else None,
-    )
+    if anew:
+        system, user = redo_messages(
+            Instructions.of(project),
+            step,
+            what,
+            name=node.name,
+            current=current,
+            node_prompt=node_prompt,
+            request=request,
+            references=references,
+            decisions=decisions,
+            existing=existing,
+            seconds=seconds,
+        )
+    else:
+        system, user = edit_messages(
+            Instructions.of(project),
+            step,
+            what,
+            current,
+            body.instruction,
+            references,
+            decisions,
+            seconds,
+        )
     charges = spending.charge(actor, project.collection_id, [item(model)])
     return _EditAsk(system, user, images, references, target, video, model.id, charges)
 

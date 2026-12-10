@@ -19,7 +19,7 @@
       },
       "AiEdit": {
         "additionalProperties": false,
-        "description": "A suggested edit, not saved: ``text`` is the whole new prompt (or text\nresult, see ``target``), changed only as asked. Apply it by saving the\nprompt (``updateNode``) or adding the text as a take (``addTake``).",
+        "description": "A suggested edit, not saved: ``text`` is the whole new prompt (or text\nresult, see ``target``), changed only as asked (or written anew). Apply it by saving the\nprompt (``updateNode``) or adding the text as a take (``addTake``).",
         "properties": {
           "seconds": {
             "anyOf": [
@@ -50,11 +50,11 @@
       },
       "AiEditRequest": {
         "additionalProperties": false,
-        "description": "What to change, in the user's words (\"a dog, not a cat\").",
+        "description": "What to change, in the user's words (\"a dog, not a cat\"). Empty: write\na new one from the context instead.",
         "properties": {
           "instruction": {
+            "default": "",
             "maxLength": 4000,
-            "minLength": 1,
             "title": "Instruction",
             "type": "string"
           },
@@ -65,9 +65,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "instruction"
-        ],
         "title": "AiEditRequest",
         "type": "object"
       },
@@ -3092,6 +3089,23 @@
           }
         },
         "title": "StepEntry",
+        "type": "object"
+      },
+      "StepGenerateRequest": {
+        "additionalProperties": false,
+        "description": "``mode`` \"all\" generates every node of the step; \"empty\" only those\nwith no result yet.",
+        "properties": {
+          "mode": {
+            "default": "all",
+            "enum": [
+              "all",
+              "empty"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "StepGenerateRequest",
         "type": "object"
       },
       "StepRun": {
@@ -6275,7 +6289,7 @@
     },
     "/api/nodes/{node_id}/ai-edit": {
       "post": {
-        "description": "Suggest an edit of one node's prompt, changed only as ``instruction``\nasks (\"a dog, not a cat\": \"a cat surfing\" becomes \"a dog surfing\").\nNothing is saved or generated: the answer is applied by the client.\n\nFor a workflow text node (its prompt only made its result) it's the\nresult that is edited, applied as a new take; so too for a text node\nwith a result and no prompt. A video's length comes\nback too (kept unless asked to change). The model sees what a step run\nwould: the instructions, the step, what earlier steps settled on and\nthe nodes the text mentions. 409 ``not_generatable`` for an uploaded\nnode; 502 if the model fails.",
+        "description": "Suggest an edit of one node's prompt, changed only as ``instruction``\nasks (\"a dog, not a cat\": \"a cat surfing\" becomes \"a dog surfing\").\nWith no instruction it is written anew instead, also from the step's\nlast instruction and what its other nodes hold. Nothing is saved or\ngenerated: the answer is applied by the client.\n\nFor a workflow text node (its prompt only made its result) it's the\nresult that is edited, applied as a new take; so too for a text node\nwith a result and no prompt. A video's length comes\nback too (kept unless asked to change). The model sees what a step run\nwould: the instructions, the step, what earlier steps settled on and\nthe nodes the text mentions. 409 ``not_generatable`` for an uploaded\nnode; 502 if the model fails.",
         "operationId": "editWithAi",
         "parameters": [
           {
@@ -7739,7 +7753,7 @@
     },
     "/api/projects/{project_id}/workflow/steps/{step_key}/generate": {
       "post": {
-        "description": "Generate an image or video step's nodes from their filled-in prompts\nand settings (``runStep`` fills them in), skipping any already\ngenerating. 409 while the step is running, before it has nodes, or\nwhile a node's prompt is empty.",
+        "description": "Generate an image or video step's nodes from their filled-in prompts\nand settings (``runStep`` fills them in), skipping any already\ngenerating: all of them, or with ``mode`` \"empty\" those with no result\nyet. 409 while the step is running, before it has nodes, or while a\nprompt to be generated from is empty.",
         "operationId": "generateStep",
         "parameters": [
           {
@@ -7765,6 +7779,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StepGenerateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

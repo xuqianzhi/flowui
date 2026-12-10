@@ -223,6 +223,24 @@ W: dict[str, str] = {
         "Language: write in the language and script of the <current> {what}, unless the "
         "<change> asks for another. Never translate or romanize it otherwise."
     ),
+    "redo_task": (
+        "Write a new {what} for this one node, from the instructions, this step and the "
+        "context. A <current> one is what you're replacing: keep what it is about, but "
+        "write it afresh. The <request> is what the user asked of the step as a whole: "
+        "apply what fits this node. A <node_prompt> is what this node's result is for. "
+        "Where it shows a <reference> or <kept> image that has an id, write that id "
+        "exactly as it is. Put the whole new {what} in `content`."
+    ),
+    "redo_name": "This node's id is {name}.",
+    "redo_seconds": (
+        "Give the video's length in whole `seconds`, from {low} to {high}: the length "
+        "its scene or the <request> states for it; otherwise what its action needs "
+        "(it is {current} now)."
+    ),
+    "language_redo": (
+        "Language: write in the language and script of the <current> {what} (with none, "
+        "of the <request> or the user's other words). Never translate or romanize it."
+    ),
     "what_prompt": "prompt for a {kind} model",
     "what_text": "text",
 }
@@ -622,15 +640,67 @@ def edit_messages(
         task += " " + W["edit_seconds"].format(
             low=MIN_SECONDS, high=MAX_SECONDS, current=seconds
         )
-    parts = [W["base"], W["tags"], W["language_edit"].format(what=what)]
-    parts += instructions.tagged()
+    language = W["language_edit"].format(what=what)
+    system, user = _node_messages(instructions, step, language, task, references, decisions)
+    user += [_tag("current", current), _tag("change", change)]
+    return system, "\n\n".join(user)
+
+
+def _node_messages(
+    instructions: Instructions,
+    step: WorkflowStep | None,
+    language: str,
+    task: str,
+    references: list[Piece],
+    decisions: list[Piece],
+) -> tuple[str, list[str]]:
+    """What editing and rewriting one node have in common: the system prompt,
+    and the first parts of the user message."""
+    parts = [W["base"], W["tags"], language, *instructions.tagged()]
     if decisions:
         parts.append(W["decisions"])
     parts.append(_step_block(step, task) if step is not None else task)
     user = [decisions_block(decisions)] if decisions else []
     user += [_tag("reference", _body(r), id=r.name or "") for r in references]
-    user += [_tag("current", current), _tag("change", change)]
-    return "\n\n".join(parts), "\n\n".join(user)
+    return "\n\n".join(parts), user
+
+
+def redo_messages(
+    instructions: Instructions,
+    step: WorkflowStep | None,
+    what: str,
+    *,
+    name: str | None,
+    current: str,
+    node_prompt: str,
+    request: str,
+    references: list[Piece],
+    decisions: list[Piece],
+    existing: list[Piece],
+    seconds: int | None = None,
+) -> tuple[str, str]:
+    """(system, user) for writing one node's prompt (or text result) anew,
+    from the context alone: an edit with nothing asked. `request` is the
+    step's last instruction; `node_prompt`, a text node's own prompt when
+    it's the result being written; `existing`, what the step's other nodes
+    hold; `seconds`, a video's current length."""
+    task = W["redo_task"].format(what=what)
+    if name:
+        task += " " + W["redo_name"].format(name=name)
+    if seconds is not None:
+        task += " " + W["redo_seconds"].format(
+            low=MIN_SECONDS, high=MAX_SECONDS, current=seconds
+        )
+    if existing:
+        task += " " + W["existing"]
+    language = W["language_redo"].format(what=what)
+    system, user = _node_messages(instructions, step, language, task, references, decisions)
+    user += [_tag("existing", _body(e), id=e.name or "") for e in existing]
+    for tag, text in (("request", request), ("node_prompt", node_prompt), ("current", current)):
+        if text.strip():
+            user.append(_tag(tag, text))
+    # A message can't be empty: with nothing to show, say what to do.
+    return system, "\n\n".join(user) or task
 
 
 def parse_edit(answer: str) -> tuple[str, int | None]:

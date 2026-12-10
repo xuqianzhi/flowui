@@ -22,7 +22,14 @@ from canvas_api.domain.workflow import (
 from canvas_api.providers.fake import FakeTextModel
 
 from .conftest import signed_in, wait_for_job
-from .helpers import graph_of, pipeline_template, run_step, step_nodes, wait_for_outputs
+from .helpers import (
+    graph_of,
+    pipeline_template,
+    run_step,
+    set_count,
+    step_nodes,
+    wait_for_outputs,
+)
 from .test_api import connect, error_code, new_collection, new_node, new_project
 
 
@@ -529,11 +536,6 @@ def test_a_workflow_node_is_editable_but_keeps_its_kind(client):
     )
 
 
-def set_count(client, project: str, step: str, count: int):
-    url = f"/api/projects/{project}/workflow/steps/{step}/count"
-    return client.put(url, json={"count": count})
-
-
 def test_a_steps_count_is_its_nodes(client):
     project = new_project(client)
     # The default count (the script's: 1) is placed as empty nodes.
@@ -584,6 +586,25 @@ def test_filling_empty_videos_gives_prompts_and_lengths(client):
     assert (kept["prompt"], kept["params"]["duration_s"]) == ("my own scene", 4)
     assert [n["prompt"].split(":")[0] for n in filled] == ["Result 1", "Result 2"]
     assert [n["params"]["duration_s"] for n in filled] == [5, 6]
+
+
+def test_generating_only_the_nodes_without_a_result(client, fake_image):
+    project = new_project(client)
+    url = f"/api/projects/{project}/workflow/steps/characters/generate"
+    made = step_nodes(run_step(client, project, "characters", "a fox", 1).json(), "characters")
+    wait_for_outputs(client, project, "characters")
+    set_count(client, project, "characters", 3)
+    _, second, third = step_nodes(graph_of(client, project), "characters")
+    client.patch(f"/api/nodes/{second['id']}", json={"prompt": "a grey fox"})
+    blank = client.post(url, json={"mode": "empty"})  # the third has no prompt
+    assert (blank.status_code, error_code(blank)) == (409, "workflow_blocked")
+    client.patch(f"/api/nodes/{third['id']}", json={"prompt": "a white fox"})
+    fake_image.gate.clear()
+    jobs = client.post(url, json={"mode": "empty"}).json()["active_jobs"]
+    assert {j["node_id"] for j in jobs} == {second["id"], third["id"]}
+    jobs = client.post(url, json={"mode": "all"}).json()["active_jobs"]
+    assert made[0]["id"] in {j["node_id"] for j in jobs} and len(jobs) == 3
+    fake_image.gate.set()
 
 
 def test_takes_on_text_nodes(client):

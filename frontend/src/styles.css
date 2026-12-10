@@ -2340,7 +2340,7 @@ a.rail-button {
   border-inline: 1px solid var(--border);
 }
 
-/* Filling the empty nodes (70%) and replacing them all (30%). */
+/* A step's two buttons: for the empty nodes (70%) and for them all (30%). */
 .run__buttons {
   display: grid;
   gap: 8px;
@@ -4810,6 +4810,13 @@ a.rail-button {
 
 .ai-edit__actions button {
   white-space: nowrap;
+}
+
+/* A narrow card: the model, then its price below, never past the edge. */
+.ai-edit__actions .text-model {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 

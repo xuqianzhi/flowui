@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .conftest import PNG, wait_for_job
-from .helpers import graph_of, run_step, step_nodes, upload
+from .helpers import graph_of, run_step, set_count, step_nodes, upload
 from .test_api import error_code, generate, new_node, new_project
 
 
@@ -60,6 +60,23 @@ def test_a_workflow_text_result_is_edited_as_a_take(client, fake_text):
     edit = ai_edit(client, node["id"], "spicier").json()
     assert edit["target"] == "text" and edit["text"].startswith("Result 1:")
     assert "This step is called “Dish brainstorming”" in fake_text.calls[-1]["system"]
+
+
+def test_with_nothing_asked_the_node_is_written_anew(client, fake_text):
+    project = new_project(client)
+    graph = run_step(client, project, "dishes", "spicy soups", 2).json()
+    first, second = step_nodes(graph, "dishes")
+    edit = ai_edit(client, first["id"], "  ").json()
+    assert edit["target"] == "text"
+    call = fake_text.calls[-1]
+    system, user = call["system"], call["messages"][0]["content"]
+    assert "Write a new text for this one node" in system and "smallest edit" not in system
+    assert "<request>\nspicy soups\n</request>" in user and "<change>" not in user
+    assert f'<existing id="{second["name"]}">' in user
+    assert f'<existing id="{first["name"]}">' not in user
+    # An empty node of a text step gets a result too, not a prompt.
+    empty = step_nodes(set_count(client, project, "dishes", 3).json(), "dishes")[-1]
+    assert client.post(f"/api/nodes/{empty['id']}/ai-edit", json={}).json()["target"] == "text"
 
 
 def test_uploaded_nodes_have_nothing_to_edit(client):

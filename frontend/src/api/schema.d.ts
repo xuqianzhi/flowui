@@ -713,7 +713,9 @@ export interface paths {
          * Edit With Ai
          * @description Suggest an edit of one node's prompt, changed only as ``instruction``
          *     asks ("a dog, not a cat": "a cat surfing" becomes "a dog surfing").
-         *     Nothing is saved or generated: the answer is applied by the client.
+         *     With no instruction it is written anew instead, also from the step's
+         *     last instruction and what its other nodes hold. Nothing is saved or
+         *     generated: the answer is applied by the client.
          *
          *     For a workflow text node (its prompt only made its result) it's the
          *     result that is edited, applied as a new take; so too for a text node
@@ -1073,8 +1075,9 @@ export interface paths {
          * Generate Step
          * @description Generate an image or video step's nodes from their filled-in prompts
          *     and settings (``runStep`` fills them in), skipping any already
-         *     generating. 409 while the step is running, before it has nodes, or
-         *     while a node's prompt is empty.
+         *     generating: all of them, or with ``mode`` "empty" those with no result
+         *     yet. 409 while the step is running, before it has nodes, or while a
+         *     prompt to be generated from is empty.
          */
         post: operations["generateStep"];
         delete?: never;
@@ -1207,7 +1210,7 @@ export interface components {
         /**
          * AiEdit
          * @description A suggested edit, not saved: ``text`` is the whole new prompt (or text
-         *     result, see ``target``), changed only as asked. Apply it by saving the
+         *     result, see ``target``), changed only as asked (or written anew). Apply it by saving the
          *     prompt (``updateNode``) or adding the text as a take (``addTake``).
          */
         AiEdit: {
@@ -1219,11 +1222,15 @@ export interface components {
         };
         /**
          * AiEditRequest
-         * @description What to change, in the user's words ("a dog, not a cat").
+         * @description What to change, in the user's words ("a dog, not a cat"). Empty: write
+         *     a new one from the context instead.
          */
         AiEditRequest: {
-            /** Instruction */
-            instruction: string;
+            /**
+             * Instruction
+             * @default
+             */
+            instruction?: string;
             /**
              * Text Model
              * @default
@@ -2434,6 +2441,19 @@ export interface components {
             material_id?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /**
+         * StepGenerateRequest
+         * @description ``mode`` "all" generates every node of the step; "empty" only those
+         *     with no result yet.
+         */
+        StepGenerateRequest: {
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode?: "all" | "empty";
         };
         /**
          * StepRun
@@ -5669,7 +5689,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StepGenerateRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

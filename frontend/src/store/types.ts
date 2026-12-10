@@ -168,8 +168,9 @@ export interface CanvasState {
       nothing is generated). Resolves to an error message, or null. */
   completeStep(key: string, entries: StepEntry[]): Promise<string | null>;
   /** Generate an image or video step's filled-in nodes (any not already
-      generating). Resolves to an error message, or null. */
-  generateStep(key: string): Promise<string | null>;
+      generating): "all", or "empty" for those with no result yet. Resolves to
+      an error message, or null. */
+  generateStep(key: string, mode: "all" | "empty"): Promise<string | null>;
   /** Show another take of a node. */
   selectTake(nodeId: string, outputId: string): void;
   /** A hand-written text take. Resolves to an error message, or null. */

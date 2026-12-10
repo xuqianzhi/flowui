@@ -79,6 +79,11 @@ def run_step(
     raise AssertionError(f"step {step} still running")
 
 
+def set_count(client: TestClient, project: str, step: str, count: int):
+    url = f"/api/projects/{project}/workflow/steps/{step}/count"
+    return client.put(url, json={"count": count})
+
+
 def step_nodes(graph: dict, step: str) -> list[dict]:
     nodes = [n for n in graph["nodes"] if n["workflow_step"] == step]
     return sorted(nodes, key=lambda n: n["workflow_item"])

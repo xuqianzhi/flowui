@@ -393,33 +393,42 @@ function GenerateStep({
     const { jobs } = useCanvas.getState();
     for (const n of nodes) if (jobs[n.id]?.status === "queued") void cancel(n.id);
   };
-  const todo = nodes.length - generating;
+  const unmade = nodes.filter((n) => !n.selected_output_id);
+  // Without a result and not on the way to one.
+  const todo = useCanvas((s) => unmade.filter((n) => !isActive(s.jobs[n.id])).length);
   const blank = nodes.filter((n) => !n.prompt.trim()).length;
-  const ready = nodes.length > 0 && !filling && blank === 0 && todo > 0 && !busy;
+  const blankTodo = unmade.filter((n) => !n.prompt.trim()).length;
+  const idle = !filling && !busy;
+  const canGenerate = idle && todo > 0 && blankTodo === 0;
+  const canRedo = idle && generating < nodes.length && blank === 0;
 
-  const go = async () => {
-    if (!ready || !confirmVideos(view.step.kind, todo)) return;
+  const go = async (mode: "all" | "empty") => {
+    const n = mode === "all" ? nodes.length - generating : todo;
+    if (!confirmVideos(view.step.kind, n)) return;
     setBusy(true);
-    setError((await generateStep(view.step.key)) ?? "");
+    setError((await generateStep(view.step.key, mode)) ?? "");
     setBusy(false);
   };
 
   return (
     <>
       <div className="step-panel__actions">
-        <button
-          className={`button${ready ? " button--primary" : ""}`}
-          data-guide="generate"
-          disabled={!ready}
-          onClick={() => void go()}
-        >
-          <span className="run__part">2</span>
-          {!nodes.length
-            ? t("run_go_plain")
-            : view.made === nodes.length
-              ? t("run_again", { n: todo })
-              : t("run_go", { n: todo || nodes.length })}
-        </button>
+        <div className={`run__buttons${view.made ? " run__buttons--two" : ""}`}>
+          <button
+            className={`button${canGenerate ? " button--primary" : ""}`}
+            data-guide="generate"
+            disabled={!canGenerate}
+            onClick={() => void go("empty")}
+          >
+            <span className="run__part">2</span>
+            {todo ? t("run_go", { n: todo }) : t("run_go_plain")}
+          </button>
+          {view.made > 0 && (
+            <button className="button" disabled={!canRedo} onClick={() => void go("all")}>
+              {t("run_regenerate_all")}
+            </button>
+          )}
+        </div>
         {generating > 0 && (
           <span className="step-panel__muted">
             <span className="spinner" /> {t("gen_running", { n: generating })}

@@ -219,17 +219,20 @@ project in it runs on the active one. The default has five steps:
 - **Running a step**: write an instruction for it (optional). The collection's instruction, the project's description
   and the nodes it mentions (their text; images are shown to the model) go
   to the text model:
-  - a text step: **Generate** writes a result into each empty node;
-  - an image or video step takes two parts: **1 Fill in prompts** (into the
-    empty nodes, referring to the mentioned nodes each uses; check or edit
-    them), then **2 Generate** (videos ask first: each is a paid job).
-  Once a node has content, **Regenerate all** / **Refill all** beside it
-  replaces every node of the step.
+  - a text step: **Generate** writes a result into each empty node, and
+    **Regenerate all** beside it replaces every node of the step;
+  - an image or video step has two rows of buttons. **1 Fill in prompts**
+    writes into the empty nodes (referring to the mentioned nodes each uses;
+    check or edit them), and **Refill all** replaces every node. Then **2
+    Generate** makes the nodes without a result, and **Regenerate all** a new
+    version of every node (videos ask first: each is a paid job).
+  The button for all appears once there is something to replace or redo.
   Or **Provide my own**: type the texts, or upload the files, yourself (this
   replaces the step's nodes).
 - **Each node**: flip through versions; click a text result to type over it
   (saved as a new version when you click away); change its prompt (or a
-  step's text result) with **Edit prompt with AI**; generate it again. A
+  step's text result) with **Edit prompt with AI** (say what to change, or
+  nothing to have it written anew from the context); generate it again. A
   step's node selector moves the view to a node.
 - **Step 0, Describe this video:** every project's workflow starts with it,
   before the steps designed in the collection (it isn't listed there). Its
