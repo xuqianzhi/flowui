@@ -19,6 +19,7 @@ _STARTER_MODELS = frozenset(
         "gpt-image-2.6-sunburst",
         "gpt-image-2.6-flare",
         "wan-3.0",
+        "magi-2",
         "seedance-2.0",
     ]
 )

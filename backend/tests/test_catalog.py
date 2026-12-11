@@ -38,6 +38,9 @@ def test_a_video_input_is_billed_by_its_length():
     model = Catalog().get(MediaKind.video, "seedance-2.0")
     params = VideoParams(resolution="480p", duration_s=4)
     assert model.price(params, video_input_s=5) == 119  # 17 x (4 + 0.6 x 5)
+    magi = Catalog().get(MediaKind.video, "magi-2")
+    params = VideoParams(resolution="1080p", duration_s=4)
+    assert magi.price(params, video_input_s=5) == 48  # inputs aren't billed
 
 
 def test_what_is_offered_depends_on_the_keys():

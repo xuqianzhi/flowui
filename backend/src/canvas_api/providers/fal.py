@@ -164,6 +164,23 @@ def _wan(prompt: str, params: VideoParams, images: list[str], videos: list[str])
     return Call("alibaba/wan-3.0/reference-to-video", body)
 
 
+def _magi(prompt: str, params: VideoParams, images: list[str], videos: list[str]) -> Call:
+    # 1080p only: there is no resolution to send.
+    body: dict[str, Any] = {
+        "prompt": prompt,
+        "aspect_ratio": params.ratio,
+        "duration": params.duration_s,
+        "generate_audio": params.generate_audio,
+    }
+    if not images and not videos:
+        return Call("sand-ai/magi-2/text-to-video", body)
+    if images:
+        body["reference_image_urls"] = images
+    if videos:
+        body["reference_video_urls"] = videos
+    return Call("sand-ai/magi-2/reference-to-video", body)
+
+
 def _veo(prompt: str, params: VideoParams, images: list[str], videos: list[str]) -> Call:
     body: dict[str, Any] = {
         "prompt": prompt,
@@ -181,6 +198,7 @@ VIDEO_CALLS: dict[str, Callable[..., Call]] = {
     "seedance-2.0": _seedance("2.0"),
     "seedance-2.5": _seedance("2.5"),
     "wan-3.0": _wan,
+    "magi-2": _magi,
     "veo-3.1": _veo,
 }
 

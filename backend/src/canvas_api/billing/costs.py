@@ -28,10 +28,13 @@ VIDEO_USD_PER_SECOND = {
     "seedance-2.0": {"480p": 0.1406, "720p": 0.3024, "1080p": 0.7484},
     "seedance-2.5": {"480p": 0.2205, "720p": 0.473, "1080p": 1.164},
     "wan-3.0": {"480p": 0.05, "720p": 0.10, "1080p": 0.20},
+    "magi-2": {"1080p": 0.10},
     "veo-3.1": {"720p": 0.40, "1080p": 0.40},
 }
 # A video input's seconds, billed at this share (Wan bills them in full).
 VIDEO_INPUT_SHARE = {"seedance-2.0": 0.614, "seedance-2.5": 0.614}
+# These bill the output's seconds only.
+FREE_VIDEO_INPUTS = {"magi-2"}
 
 
 @dataclass
@@ -96,6 +99,8 @@ def estimate_fal(
         rate = VIDEO_USD_PER_SECOND.get(params.model, {}).get(params.resolution)
         if rate is None:
             return None
+        if params.model in FREE_VIDEO_INPUTS:
+            video_input_s = 0
         share = VIDEO_INPUT_SHARE.get(params.model)
         if share and video_input_s:
             return rate * share * (params.duration_s + video_input_s)

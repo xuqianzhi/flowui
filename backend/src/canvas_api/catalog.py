@@ -21,7 +21,8 @@ from .contract import (
 )
 from .errors import ApiError
 
-# A video input is billed by its length too, at this share of the output rate.
+# A video input is billed by its length too, usually at this share of the output
+# rate.
 VIDEO_INPUT_RATE = 0.6
 
 
@@ -40,6 +41,8 @@ class Model:
     by_resolution: dict[str, int] = field(default_factory=dict)
     max_images: int = 10
     max_videos: int = 0
+    # What a second of a video input costs, as a share of the output rate.
+    video_input_rate: float = VIDEO_INPUT_RATE
     # Video only: allowed ratios and lengths (None: any the app offers).
     ratios: tuple[str, ...] | None = None
     durations: tuple[int, ...] | None = None
@@ -57,7 +60,7 @@ class Model:
     def price(self, params: NodeParams, video_input_s: float = 0) -> int:
         if isinstance(params, VideoParams):
             rate = self.by_resolution.get(params.resolution, 0)
-            return math.ceil(rate * (params.duration_s + VIDEO_INPUT_RATE * video_input_s))
+            return math.ceil(rate * (params.duration_s + self.video_input_rate * video_input_s))
         if isinstance(params, ImageParams) and self.by_quality:
             return self.by_quality[image_quality(params)]
         return self.credits
@@ -109,6 +112,16 @@ MODELS: tuple[Model, ...] = (
         max_images=9,
         max_videos=3,
         ratios=("16:9", "4:3", "1:1", "3:4", "9:16"),
+    ),
+    Model(
+        "magi-2",
+        MediaKind.video,
+        "MAGI-2",
+        Provider.fal,
+        by_resolution={"1080p": 12},
+        max_images=9,
+        max_videos=3,
+        video_input_rate=0,  # fal doesn't bill them
     ),
     Model(
         "seedance-2.0",

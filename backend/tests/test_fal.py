@@ -88,6 +88,13 @@ def test_image_calls(model, files, endpoint):
             8,
         ),
         ("veo-3.1", "fal-ai/veo3.1/reference-to-video", "Image 1", "image_urls", "8s"),
+        (
+            "magi-2",
+            "sand-ai/magi-2/reference-to-video",
+            "Image 1",
+            "reference_image_urls",
+            8,
+        ),
     ],
 )
 def test_video_calls(model, endpoint, label, images_key, duration):

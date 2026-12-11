@@ -45,6 +45,7 @@ def test_openai_tokens_are_priced():
         (ImageParams(model="flux-2-flash", size="1024x1024"), 2, 0, 0.015),
         (ImageParams(model="seedream-4.5"), 3, 0, 0.04),
         (VideoParams(model="wan-3.0", resolution="720p", duration_s=8), 0, 2, 1.0),
+        (VideoParams(model="magi-2", resolution="1080p", duration_s=8), 0, 2, 0.8),
         (
             VideoParams(model="seedance-2.0", resolution="480p", duration_s=4),
             0,
