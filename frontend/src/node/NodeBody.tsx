@@ -17,7 +17,7 @@ import {
 } from "../store/billing";
 import { useCanvas } from "../store/canvas";
 import { MediaThumb } from "./MediaThumb";
-import { useChosenOutput, useNodeGenerating } from "./NodePreview";
+import { useChosenOutput, useNodeGenerating, useStepRunning } from "./NodePreview";
 import { NodeSettings } from "./NodeSettings";
 
 /** What the payer's plan lacks of these settings ("": nothing). */
@@ -47,6 +47,7 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   );
   const unlinked = useUnlinkedMentions(nodeId);
   const busy = useNodeGenerating(nodeId);
+  const stepRunning = useStepRunning(nodeId);
   // Only a job still waiting can be canceled: after that the model has it.
   const sent = useCanvas((s) => s.jobs[nodeId]?.status === "running");
   const generate = useCanvas((s) => s.generate);
@@ -119,12 +120,16 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
           nodeId={nodeId}
           placeholder={t("ph_describe", { kind: t(`kind_${node.kind}`) })}
           ariaLabel={t("prompt_aria")}
-          onGenerate={() => !busy && void generate(nodeId)}
+          onGenerate={() => !busy && !stepRunning && void generate(nodeId)}
         />
         <div className="gen-node__bar nodrag">
           <NodeSettings nodeId={nodeId} params={node.params} />
           <span className="gen-node__actions">
-            <AiEditButton open={aiEditing} onClick={() => setAiEditing((open) => !open)} />
+            <AiEditButton
+              open={aiEditing}
+              disabled={busy || stepRunning}
+              onClick={() => setAiEditing((open) => !open)}
+            />
             {busy ? (
               <button
                 className="round-button round-button--stop"
@@ -141,7 +146,7 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
               <button
                 className="round-button"
                 onClick={() => void generate(nodeId)}
-                disabled={!ready}
+                disabled={!ready || stepRunning}
                 title={ready ? t("generate_title") : t("write_prompt_first")}
                 aria-label={t("generate")}
               >

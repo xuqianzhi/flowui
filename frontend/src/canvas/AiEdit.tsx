@@ -8,15 +8,24 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import type { AiEdit } from "../api/types";
 import { useT } from "../i18n";
 import { TextModelSelect } from "../node/ModelSelect";
-import { useChosenOutput } from "../node/NodePreview";
+import { useChosenOutput, useNodeGenerating, useStepRunning } from "../node/NodePreview";
 import { useCanvas } from "../store/canvas";
 
-export function AiEditButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+export function AiEditButton({
+  open,
+  disabled,
+  onClick,
+}: {
+  open: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   const t = useT();
   return (
     <button
       className={`round-button round-button--ghost tip${open ? " is-active" : ""}`}
       onClick={onClick}
+      disabled={disabled}
       data-tip={t("ai_edit_title")}
       aria-label={t("ai_edit_title")}
       aria-expanded={open}
@@ -35,6 +44,9 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
   const setPrompt = useCanvas((s) => s.setPrompt);
   const setParams = useCanvas((s) => s.setParams);
   const addTake = useCanvas((s) => s.addTake);
+  const generating = useNodeGenerating(nodeId);
+  const stepRunning = useStepRunning(nodeId);
+  const locked = generating || stepRunning;
   const current = useChosenOutput(nodeId)?.text ?? "";
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +63,7 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
       : null;
 
   const ask = async () => {
-    if (busy) return;
+    if (busy || locked) return;
     setBusy(true);
     setError("");
     try {
@@ -132,17 +144,25 @@ export function AiEditBox({ nodeId, onClose }: { nodeId: string; onClose: () => 
         <TextModelSelect />
         {result && !busy ? (
           <>
-            <button className="button button--small button--primary" onClick={() => void apply()}>
+            <button
+              className="button button--small button--primary"
+              disabled={locked}
+              onClick={() => void apply()}
+            >
               {t("ai_edit_apply")}
             </button>
-            <button className="button button--small" onClick={() => void ask()}>
+            <button
+              className="button button--small"
+              disabled={locked}
+              onClick={() => void ask()}
+            >
               {t("ai_edit_again")}
             </button>
           </>
         ) : (
           <button
             className="button button--small button--primary"
-            disabled={busy}
+            disabled={busy || locked}
             onClick={() => void ask()}
           >
             {t("ai_edit_go")}

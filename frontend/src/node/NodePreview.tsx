@@ -20,6 +20,15 @@ export function useNodeGenerating(nodeId: string): boolean {
   return useCanvas((s) => isActive(s.jobs[nodeId]));
 }
 
+/** Its whole step is being written by the AI, which may replace this node:
+    its actions wait until that's done. */
+export function useStepRunning(nodeId: string): boolean {
+  return useCanvas((s) => {
+    const step = s.nodes[nodeId]?.workflow_step;
+    return Boolean(step) && s.runs[step!]?.status === "running";
+  });
+}
+
 /** Width / height of what a node makes, from its settings (null: text,
     which fills the frame). */
 export function aspect(params: NodeParams): number | null {

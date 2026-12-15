@@ -267,6 +267,11 @@ export function graphActions(
     const replacedAt = new Map(replacedSteps);
     const { edges: allEdges } = deleted;
     edgeIds = edgeIds.filter((id) => !allEdges.find((e) => e.id === id)?.workflow);
+    // Nodes of a step the AI is writing wait: it may replace them.
+    nodeIds = nodeIds.filter((id) => {
+      const key = deleted.nodes[id]?.workflow_step;
+      return !key || deleted.runs[key]?.status !== "running";
+    });
     if (!nodeIds.length && !edgeIds.length) return;
     let removed: Awaited<ReturnType<typeof deleteNow>>;
     try {

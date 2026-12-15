@@ -233,7 +233,9 @@ project in it runs on the active one. The default has five steps:
   (saved as a new version when you click away); change its prompt (or a
   step's text result) with **Edit prompt with AI** (say what to change, or
   nothing to have it written anew from the context); generate it again. A
-  step's node selector moves the view to a node.
+  step's node selector moves the view to a node. While the AI writes a
+  step, its nodes' **Generate**, **Edit prompt with AI** and delete wait
+  until it's done.
 - **Step 0, Describe this video:** every project's workflow starts with it,
   before the steps designed in the collection (it isn't listed there). Its
   page is the same as the menu's **Instruction** panel, so what's typed in
