@@ -6,7 +6,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 
 from . import __version__, errors, logs
 from .ads import MetaEvents
@@ -199,6 +199,16 @@ def create_app(
         separate_input_output_schemas=False,
     )
     errors.install(app)
+
+    @app.middleware("http")
+    async def never_cache(request: Request, call_next):
+        # Firebase Hosting keeps an answer with no Cache-Control that is a 404 for
+        # ten minutes, in its CDN and the browser: someone who opened a collection
+        # before being invited would still be told it doesn't exist after accepting.
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     # Open: the health check, media (signed links instead of sign-in), the
     # published demos, browser error reports, prices and Stripe's webhook.
     for module in (health, assets, demos, client_errors):

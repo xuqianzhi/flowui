@@ -104,7 +104,10 @@ def test_invites_wait_to_be_accepted(client, bob, carol):
 
     # Until Bob accepts, the collection isn't his.
     assert bob.get("/api/collections").json() == []
-    assert bob.get(f"/api/collections/{collection}").status_code == 404
+    before = bob.get(f"/api/collections/{collection}")
+    assert before.status_code == 404
+    # Never kept by a cache (Firebase Hosting would keep a 404 for ten minutes).
+    assert before.headers["Cache-Control"] == "no-store"
     [invitation] = bob.get("/api/invitations").json()
     assert invitation["collection_name"] == "Anime"
     # Nobody else can accept it for him.
