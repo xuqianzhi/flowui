@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { Compare } from "../landing/Compare";
 import { HeroDemo } from "../landing/HeroDemo";
+import { Arrow, Play } from "../landing/Icons";
 import { Pricing } from "../landing/Pricing";
 import { useReducedMotion, useReveal } from "../landing/motion";
 import { Steps } from "../landing/Steps";
@@ -13,6 +14,7 @@ import { askAgain, pixelEnabled } from "../metaPixel";
 import { billingHref, homeHref, landingHref } from "../router";
 import { usePrices } from "./Plans";
 import { SiteHeader } from "./SiteHeader";
+import "../landing/landing.css";
 
 const PAGE_TITLE = "FlowUI: workflow-based AI video generator";
 
@@ -67,10 +69,11 @@ export function Landing({
 
       <main>
         <section className="landing__hero">
-          <h1>Make AI videos from one reusable workflow</h1>
+          <h1>
+            Make AI videos from <em>one reusable workflow</em>
+          </h1>
           <p className="landing__lead">
             Design the steps once, then make a new video for every topic with a click, without
-            <br />
             creating each one by hand.
           </p>
           <div className="landing__actions">
@@ -80,16 +83,24 @@ export function Landing({
               onClick={signedIn ? onEnter : onSignUp}
             >
               {signedIn ? "Dashboard" : "Start free"}
+              <Arrow />
             </button>
-            <button type="button" className="landing__button" onClick={onShowcase}>
+            <button
+              type="button"
+              className="landing__button landing__button--play"
+              onClick={onShowcase}
+            >
+              <Play />
               See how it works
             </button>
           </div>
           <HeroDemo />
         </section>
 
-        <section className="landing__section">
-          <h2 data-reveal>Does this sound like you?</h2>
+        <section className="landing__section landing__challenges">
+          <h2 data-reveal>
+            Does this sound <em>like you?</em>
+          </h2>
           <ul className="landing__questions">
             {QUESTIONS.map((q, i) => (
               <li key={q} data-reveal style={{ transitionDelay: `${i * 150}ms` }}>
@@ -103,7 +114,9 @@ export function Landing({
         </section>
 
         <section className="landing__section">
-          <h2 data-reveal>Build the format once. Reuse it every time.</h2>
+          <h2 data-reveal>
+            Build the format once. <em>Reuse it every time.</em>
+          </h2>
           <p className="landing__lead">
             Design your workflow once. After that, a new video is a new topic and a click.
           </p>
@@ -111,8 +124,10 @@ export function Landing({
           <Steps />
         </section>
 
-        <section className="landing__section">
-          <h2 data-reveal>See it in action</h2>
+        <section className="landing__section landing__example">
+          <h2 data-reveal>
+            See it <em>in action</em>
+          </h2>
           <p className="landing__lead">
             Explore a real example. Click through every step to see how one format turns into a
             finished video.
@@ -123,6 +138,7 @@ export function Landing({
             onClick={onShowcase}
           >
             Explore the example
+            <Arrow />
           </button>
         </section>
       </main>

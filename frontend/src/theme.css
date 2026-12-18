@@ -70,3 +70,24 @@
     color-scheme: dark;
   }
 }
+
+/* Public landing page only. */
+.landing {
+  color-scheme: light;
+  --bg: #fff9eb;
+  --surface: #fffaf0;
+  --text: #142f26;
+  --lead: #455448;
+  --border: #d4cdba;
+  --accent: #163e31;
+  --accent-hover: #265845;
+  --accent-text: var(--bg);
+  --media-bg: #13241c;
+  --highlight: #b83216;
+  --sky: #fbe5c2;
+  --coast-ink: #20382d;
+  --postcard: #f4e5c9;
+  --paper: #eee9db;
+  --sage: #e1eadb;
+  --faded: #d9e1cf;
+}

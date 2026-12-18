@@ -274,9 +274,9 @@ src/
               its pickers offer, copied from the backend), demoServer.ts (a
               pretend API in the browser that plays back a published demo,
               GET /api/demos/{slug}; publishing: see DEPLOY.md)
-  landing/    the signed-out landing page's animated parts: HeroDemo.tsx,
-              Compare.tsx, Pricing.tsx, Steps.tsx (with MiniWorkflow.tsx); their example media is in
-              assets/landing/, small copies made by hand from the app's results
+  landing/    the landing page's styles (landing.css) and animated parts
+              (HeroDemo.tsx, Compare.tsx, Pricing.tsx, Steps.tsx with MiniWorkflow.tsx).
+              The illustrations, fonts and example media live in assets/landing/
   pages/      HomePage.tsx (collections and projects), CollectionAssets.tsx,
               CollectionInstruction.tsx, WorkflowDesigner.tsx, Share.tsx,
               CollectionSettings.tsx, Settings.tsx, DeleteAccount.tsx,
