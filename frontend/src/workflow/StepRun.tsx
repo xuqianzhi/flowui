@@ -15,6 +15,7 @@ import { MentionBox } from "../canvas/MentionPrompt";
 import { errorText, useT, type Key } from "../i18n";
 import { TextModelSelect } from "../node/ModelSelect";
 import { useCanvas } from "../store/canvas";
+import { useNodesExceptTyping } from "../store/useNodes";
 import { confirmReplace, confirmVideos } from "./confirm";
 import { ManualForm } from "./ManualForm";
 import {
@@ -36,7 +37,7 @@ export const STEP_STATE_LABELS: Record<StepState, Key> = {
 
 export function useStepViews(): StepView[] {
   const project = useCanvas((s) => s.project);
-  const nodes = useCanvas((s) => s.nodes);
+  const nodes = useNodesExceptTyping();
   const runs = useCanvas((s) => s.runs);
   return useMemo(
     () => (project ? stepViews(project.workflow, nodes, runs) : []),
@@ -148,7 +149,7 @@ export function StepForms({ view }: { view: StepView }) {
     send by themselves. Recomputed when the prompt or the graph changes, not on
     every job poll. */
 function useRunMentions(prompt: string, stepKey: string) {
-  const nodes = useCanvas((s) => s.nodes);
+  const nodes = useNodesExceptTyping();
   const workflow = useCanvas((s) => s.project?.workflow);
   // Mentioned nodes are sent with the prompt: ones with an output, and not
   // this step's own (a run replaces them).

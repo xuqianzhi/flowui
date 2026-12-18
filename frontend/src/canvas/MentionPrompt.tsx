@@ -7,6 +7,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "r
 import { useShallow } from "zustand/react/shallow";
 import { findMentions, idMap, mentionedIds } from "../api/types";
 import { useCanvas } from "../store/canvas";
+import { useNodesExceptTyping } from "../store/useNodes";
 import { useT } from "../i18n";
 
 /** The "@partial" right before the caret, if the caret is in one. */
@@ -95,9 +96,9 @@ export function MentionBox({
   rows?: number;
 }) {
   const t = useT();
-  // `nodes` doesn't change while a node is dragged (the positions in flowNodes
-  // do), so this isn't recomputed on every drag frame.
-  const nodes = useCanvas((s) => s.nodes);
+  // Unchanged while a node is dragged or another prompt is typed in, so this
+  // isn't recomputed then.
+  const nodes = useNodesExceptTyping();
   // Every ID in the text (not the excluded node's).
   const found = useMemo(
     () => findMentions(prompt, idMap(nodes)).filter((m) => m.nodeId !== exclude),
@@ -261,7 +262,8 @@ export function MentionBox({
     `loop`, ones a link to which would make a loop. Both empty while typing
     hasn't been saved. */
 export function useUnlinkedMentions(nodeId: string): { pending: string[]; loop: string[] } {
-  const nodes = useCanvas((s) => s.nodes);
+  const nodes = useNodesExceptTyping();
+  const prompt = useCanvas((s) => s.nodes[nodeId]?.prompt ?? "");
   const edges = useCanvas((s) => s.edges);
   const unsaved = useCanvas((s) => s.unsavedPrompts[nodeId]);
   return useMemo(() => {
@@ -271,7 +273,7 @@ export function useUnlinkedMentions(nodeId: string): { pending: string[]; loop: 
     const linked = new Set(
       edges.filter((e) => e.target_node_id === nodeId && !e.workflow).map((e) => e.source_node_id),
     );
-    for (const id of mentionedIds(node.prompt, idMap(nodes))) {
+    for (const id of mentionedIds(prompt, idMap(nodes))) {
       const source = nodes[id];
       if (id === nodeId || linked.has(id)) continue;
       const pending =
@@ -281,5 +283,5 @@ export function useUnlinkedMentions(nodeId: string): { pending: string[]; loop: 
       found[pending ? "pending" : "loop"].push(source?.name ?? "?");
     }
     return found;
-  }, [nodes, edges, unsaved, nodeId]);
+  }, [nodes, prompt, edges, unsaved, nodeId]);
 }
