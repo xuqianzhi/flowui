@@ -2,17 +2,19 @@
 
 Submit a task, poll it, download the video. Mirrors seedance-ui's client:
 
-- References go inline as base64 data URLs (max 10 MiB each): images as
-  ``reference_image``, videos as ``reference_video``.
+- Images go inline as base64 data URLs (max 10 MiB each) as
+  ``reference_image``. Videos go as ``reference_video`` by web link, which Ark
+  downloads (it takes no inline video), so they need storage with public links.
 - The prompt names them 图片1, 图片2 ... and 视频1 ... (numbered per kind, in
   reference order); ``@{node}`` mentions are rewritten to those labels.
 - Reference images are shrunk to JPEG (long edge <= 1024 px, quality 80)
-  before sending, as for every provider (``RefFile.load``). Every reference goes inline with the
-  create request, and from outside China the route to Beijing can run at a
-  few KB/s, so a request of a couple of MB takes minutes to upload. 1024 px
-  is still well above what a 480p or 720p video draws from a reference, and
-  keeps Ark's 300 px minimum side for any aspect ratio it accepts (up to
-  2.5:1). The node's own file stays full size.
+  before sending, as for every provider (``RefFile.load``), and padded to an
+  aspect ratio Ark takes (0.4 to 2.5). They go inline with the create request,
+  and from outside China the route to Beijing can run at a few KB/s, so a
+  request of a couple of MB takes minutes to upload. 1024 px is still well
+  above what a 480p or 720p video draws from a reference, and keeps Ark's
+  300 px minimum side at any ratio in that range. The node's own file stays
+  full size.
 - One Ark request may take up to SEEDANCE_HTTP_TIMEOUT (900 s by default,
   as in seedance-ui), to allow for that slow upload.
 - Not paying twice (seeds, which requests may be retried, finding a task
@@ -145,8 +147,8 @@ class SeedanceVideoGenerator:
         prompt = label_mentions(request.prompt, images, lambda n: f"图片{n}")
         prompt = label_mentions(prompt, videos, lambda n: f"视频{n}")
         content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
-        content += [_ref_block(f, "image_url", "reference_image") for f in images]
-        content += [_ref_block(f, "video_url", "reference_video") for f in videos]
+        content += [_image_block(f) for f in images]
+        content += [_video_block(f) for f in videos]
 
         body: dict[str, Any] = {
             "model": self._model,
@@ -268,14 +270,28 @@ class SeedanceVideoGenerator:
         return response.json() if response.content else {}
 
 
-def _ref_block(ref: RefFile, key: str, role: str) -> dict[str, Any]:
-    payload = ref.load()
+def _image_block(ref: RefFile) -> dict[str, Any]:
+    payload = ref.load(pad=True)
     if len(payload.data) > MAX_INLINE_BYTES:
         raise ProviderError(
-            f"a reference {ref.kind.value} is {len(payload.data) / 1024 / 1024:.1f} MiB; "
+            f"a reference image is {len(payload.data) / 1024 / 1024:.1f} MiB; "
             f"Seedance accepts at most {MAX_INLINE_BYTES // 1024 // 1024} MiB inline"
         )
-    return {"type": key, key: {"url": payload.data_url()}, "role": role}
+    return _block("image_url", "reference_image", payload.data_url())
+
+
+def _video_block(ref: RefFile) -> dict[str, Any]:
+    url = ref.url() if ref.url else None
+    if not url:
+        raise ProviderError(
+            "Seedance Beijing needs a web link to a reference video, which this "
+            "server's storage can't make. Choose Seedance 2.0 instead."
+        )
+    return _block("video_url", "reference_video", url)
+
+
+def _block(key: str, role: str, url: str) -> dict[str, Any]:
+    return {"type": key, key: {"url": url}, "role": role}
 
 
 def _video_url(task: dict[str, Any]) -> str | None:

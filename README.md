@@ -48,6 +48,9 @@ images and videos, and see the result; everything saves, and ⌘Z undoes it.
   Prompts name inputs the way each model expects ("image 1", `@Image1`,
   图片1). Reference images are sent as JPEG, at most 1024 px on the long edge
   at quality 80, through `RefFile.load()` (the node keeps its full-size file).
+  For a Seedance model, an image wider than 2.5:1 or taller than 1:2.5 is padded
+  with white into that range. Seedance 2.0 Beijing takes a reference video by
+  web link only, so it needs Cloud Storage (not local disk).
 - **Not paying twice:** no paid request is resent once it may have arrived.
   Videos (and fal images) save their provider request, so a restarted API
   polls it; a lost one is searched for at Ark or fal. The rules, and which

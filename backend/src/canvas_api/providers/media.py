@@ -114,6 +114,30 @@ def compact_image(
     return (jpeg, "image/jpeg") if scaled or len(jpeg) < len(data) else (data, mime)
 
 
+def fit_aspect(data: bytes, mime: str) -> tuple[bytes, str]:
+    """Pad an image with white until width / height is within 0.4 to 2.5, the
+    range Seedance takes. Nothing is cropped or stretched. An image
+    already in range, or unreadable, is returned as is.
+    """
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            image = ImageOps.exif_transpose(opened)
+            width, height = image.size
+            # In fifths, so 0.4 and 2.5 are exact.
+            size = (max(width, (height * 2 + 4) // 5), max(height, (width * 2 + 4) // 5))
+            if size == image.size:
+                return data, mime
+            image = image.convert("RGBA")
+            padded = Image.new("RGB", size, (255, 255, 255))
+            corner = ((size[0] - width) // 2, (size[1] - height) // 2)
+            padded.paste(image, corner, mask=image.getchannel("A"))
+            out = io.BytesIO()
+            padded.save(out, "JPEG", quality=90, optimize=True)
+    except (UnidentifiedImageError, OSError, ValueError):
+        return data, mime
+    return out.getvalue(), "image/jpeg"
+
+
 class UnsupportedMedia(ValueError):
     """An upload that is not a supported image or video."""
 

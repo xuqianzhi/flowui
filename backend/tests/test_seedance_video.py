@@ -7,10 +7,12 @@ import base64
 import io
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image
 
 from canvas_api.contract import MediaKind, Operation, VideoParams
 from canvas_api.providers.base import GenerationRequest, ProviderError, RefFile
@@ -89,7 +91,10 @@ def ref(tmp_path: Path, node_id: str, kind: MediaKind, data: bytes) -> RefFile:
     path = tmp_path / f"{node_id}.bin"
     path.write_bytes(data)
     mime = "image/png" if kind == MediaKind.image else "video/mp4"
-    return RefFile.from_path(node_id=node_id, kind=kind, path=path, mime=mime)
+    file = RefFile.from_path(node_id=node_id, kind=kind, path=path, mime=mime)
+    if kind == MediaKind.video:
+        file = replace(file, url=lambda: f"https://files.test/{node_id}")
+    return file
 
 
 def test_text_to_video():
@@ -120,7 +125,7 @@ def test_text_to_video():
     assert (result.duration_s, result.width, result.height) == mp4_info(VIDEO)
 
 
-def test_references_are_inlined_and_mentions_labelled(tmp_path):
+def test_references_are_sent_and_mentions_labelled(tmp_path):
     ark = FakeArk()
     files = [
         ref(tmp_path, "nod_a", MediaKind.image, b"IMG-A"),
@@ -149,10 +154,30 @@ def test_references_are_inlined_and_mentions_labelled(tmp_path):
         },
         {
             "type": "video_url",
-            "video_url": {"url": data_url(b"VID-V", "video/mp4")},
+            "video_url": {"url": "https://files.test/nod_v"},
             "role": "reference_video",
         },
     ]
+
+
+def test_a_too_wide_image_is_padded(tmp_path):
+    ark = FakeArk()
+    out = io.BytesIO()
+    Image.new("RGB", (900, 300)).save(out, "PNG")
+    wide = ref(tmp_path, "nod_a", MediaKind.image, out.getvalue())
+    asyncio.run(generator(ark).run(request([wide])))
+
+    url = ark.bodies("POST")[0]["content"][1]["image_url"]["url"]
+    sent = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1])))
+    assert sent.size == (900, 360)
+
+
+def test_a_video_without_a_web_link_is_not_sent(tmp_path):
+    ark = FakeArk()
+    video = replace(ref(tmp_path, "nod_v", MediaKind.video, b"VID"), url=lambda: None)
+    with pytest.raises(ProviderError, match="needs a web link"):
+        asyncio.run(generator(ark).run(request([video])))
+    assert ark.requests == []
 
 
 def test_failed_task_reports_ark_message():
@@ -395,8 +420,6 @@ def test_connect_errors_are_retried_even_for_post():
 
 
 def test_reference_images_are_sent_as_compact_jpeg(tmp_path):
-    from PIL import Image
-
     big = tmp_path / "big.png"
     Image.effect_noise((3000, 2000), 64).convert("RGBA").save(big)
     ark = FakeArk()
@@ -411,8 +434,6 @@ def test_reference_images_are_sent_as_compact_jpeg(tmp_path):
 
 
 def test_compact_image_rules():
-    from PIL import Image
-
     from canvas_api.providers.media import compact_image
 
     def png(size, noise=False):

@@ -10,7 +10,7 @@ from typing import Protocol
 
 from ..contract import MediaKind, NodeParams, Operation, Provider
 from ..domain.graph import MENTION
-from .media import compact_image
+from .media import compact_image, fit_aspect
 
 log = logging.getLogger(__name__)
 
@@ -42,21 +42,24 @@ class RefFile:
     """A referenced output's media, in the order the node references them.
 
     `read` fetches the stored bytes (from disk or the bucket); `name` is the
-    file's name, e.g. "ast_x.png"."""
+    file's name, e.g. "ast_x.png". `url` makes a temporary web link to the
+    file, or gives None where storage has no public links (local disk)."""
 
     node_id: str
     kind: MediaKind
     mime: str
     name: str
     read: Callable[[], bytes] = field(repr=False, compare=False)
+    url: Callable[[], str | None] | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_path(cls, node_id: str, kind: MediaKind, path: Path, mime: str) -> RefFile:
         return cls(node_id=node_id, kind=kind, mime=mime, name=path.name, read=path.read_bytes)
 
-    def load(self) -> RefPayload:
+    def load(self, *, pad: bool = False) -> RefPayload:
         """The bytes to send: images compressed (see REF_IMAGE_MAX_EDGE),
-        videos as they are."""
+        videos as they are. `pad` also pads an image that is too wide or too
+        tall for Seedance (see `fit_aspect`)."""
         try:
             data = self.read()
         except Exception as exc:  # noqa: BLE001 - shown to the user on the job
@@ -67,6 +70,8 @@ class RefFile:
             data, mime = compact_image(
                 data, mime, max_edge=REF_IMAGE_MAX_EDGE, quality=REF_IMAGE_JPEG_QUALITY
             )
+            if pad:
+                data, mime = fit_aspect(data, mime)
             log.info(
                 "reference image %s: %.2f MB -> %.2f MB",
                 self.node_id,

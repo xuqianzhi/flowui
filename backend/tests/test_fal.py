@@ -4,10 +4,13 @@ rules that keep one click from being billed twice."""
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image
 
 from canvas_api.contract import ImageParams, MediaKind, Operation, VideoParams
 from canvas_api.providers.base import SHUTDOWN, GenerationRequest, ProviderError, RefFile
@@ -309,3 +312,25 @@ def test_a_lost_request_that_might_be_someone_elses_is_left(model):
     queue = Queue(httpx.ReadTimeout("slow"), history=history)
     with pytest.raises(ProviderError, match="may have run"):
         run(queue, request)
+
+
+@pytest.mark.parametrize(
+    ("size", "padded"),
+    [((900, 300), (900, 360)), ((200, 800), (320, 800)), ((500, 200), (500, 200))],
+)
+def test_images_for_seedance_are_padded_into_range(size, padded):
+    out = io.BytesIO()
+    Image.new("RGB", size, (200, 0, 0)).save(out, "PNG")
+    picture = RefFile("nod_a", MediaKind.image, "image/png", "a.png", out.getvalue)
+
+    def sent_size(call, key):
+        data = base64.b64decode(call.body[key][0].split(",", 1)[1])
+        return Image.open(io.BytesIO(data)).size
+
+    seedance = build_call(video_request("seedance-2.0", [picture]))
+    assert sent_size(seedance, "image_urls") == padded
+    # Other models get the picture's own shape.
+    wan = build_call(video_request("wan-3.0", [picture]))
+    assert sent_size(wan, "reference_image_urls") == size
+    image = build_call(image_request("seedream-4.5", [picture]))
+    assert sent_size(image, "image_urls") == size

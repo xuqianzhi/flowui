@@ -2,7 +2,8 @@
 
 Submit a request, poll its status, fetch the result and download the file.
 Reference files go inline as data URIs, shrunk like every provider's
-(``RefFile.load``).
+(``RefFile.load``). An image for a Seedance model is also padded to an aspect
+ratio it takes.
 
 Not paying twice follows billing_safety.py. fal's own parts:
 
@@ -73,8 +74,8 @@ class Call:
     body: dict[str, Any]
 
 
-def _data_uri(ref: RefFile) -> str:
-    return ref.load().data_url()
+def _data_uri(ref: RefFile, *, pad: bool = False) -> str:
+    return ref.load(pad=pad).data_url()
 
 
 def _flux(prompt: str, params: ImageParams, images: list[str]) -> Call:
@@ -223,12 +224,14 @@ def build_call(request: GenerationRequest) -> Call:
         images = [f for f in request.files if f.kind == MediaKind.image]
         videos = [f for f in request.files if f.kind == MediaKind.video]
         image_name, video_name = _labels(params.model)
+        # Seedance refuses an image outside 0.4 to 2.5.
+        pad = params.model.startswith("seedance")
         prompt = label_mentions(request.prompt, images, image_name)
         prompt = label_mentions(prompt, videos, video_name)
         call = VIDEO_CALLS[params.model](
             prompt,
             params,
-            [_data_uri(f) for f in images],
+            [_data_uri(f, pad=pad) for f in images],
             [_data_uri(f) for f in videos],
         )
         if request.end_user and call.endpoint.startswith("bytedance/"):
