@@ -2,9 +2,10 @@
 # Build and deploy the API to Cloud Run, from backend/ (Cloud Build builds
 # the Dockerfile; backend/.gcloudignore keeps .env out of the upload).
 #
-# One instance at most (the job worker lives inside it); MIN_INSTANCES=1 keeps
-# it up when nobody is on, so jobs finish. CPU stays on while an instance is
-# up, so jobs keep running between requests ("instance-based billing").
+# One instance at most (the job worker lives inside it), none when idle unless
+# MIN_INSTANCES=1: the server requests itself while it has work, so jobs finish
+# (keep_awake.py). CPU stays on while an instance is up, so jobs keep running
+# between requests ("instance-based billing").
 . "$(dirname "$0")/common.sh"
 
 # Settings are separated by "|" (emails contain "@" and lists contain ",").

@@ -48,6 +48,12 @@ class Worker:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._consumers: list[asyncio.Task] = []
         self._running: dict[str, asyncio.Task] = {}
+        # Jobs enqueued and not yet finished with, held ones included.
+        self._pending: set[str] = set()
+
+    @property
+    def busy(self) -> bool:
+        return bool(self._pending)
 
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
@@ -65,6 +71,7 @@ class Worker:
                 continue
             self._fail(job_id, "interrupted by a server restart; generate again")
         for job_id in self._store.job_ids_with_status(JobStatus.queued):
+            self._pending.add(job_id)
             self._queue.put_nowait(job_id)
         self._consumers = [
             asyncio.create_task(self._consume(), name=f"job-worker-{i}")
@@ -84,6 +91,7 @@ class Worker:
         while it can still be canceled."""
         assert self._queue is not None and self._loop is not None, "worker not started"
         put = self._queue.put_nowait
+        self._pending.add(job_id)
         if hold and self._send_delay_s:
             self._loop.call_soon_threadsafe(
                 self._loop.call_later, self._send_delay_s, put, job_id
@@ -133,6 +141,8 @@ class Worker:
                     self._fail(job_id, f"internal error: {type(exc).__name__}")
                 except Exception:  # the next start refunds it
                     log.exception("job %s could not be marked failed", job_id)
+            finally:
+                self._pending.discard(job_id)
 
     async def _run(self, job_id: str) -> None:
         job = self._store.transition_job(

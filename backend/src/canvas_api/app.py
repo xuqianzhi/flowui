@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +20,7 @@ from .contract import Operation, Provider
 from .deps import authorize
 from .files import UrlSigner, delete_all, make_files
 from .jobs.worker import Worker
+from .keep_awake import keep_awake
 from .providers.base import Generator
 from .providers.fake import FakeImageGenerator, FakeTextModel, FakeVideoGenerator
 from .providers.fal import FalGenerator
@@ -173,9 +176,18 @@ def create_app(
         if refunded := store.refund_unfinished():
             log.warning("refunded %d charges left unfinished", refunded)
         await worker.start()
+        # On Cloud Run, which may run no instance while the app sits idle.
+        awake = None
+        if os.environ.get("K_SERVICE"):
+            url = f"{resolved.app_url}{API_PREFIX}/health"
+            awake = asyncio.create_task(
+                keep_awake(url, lambda: worker.busy or bool(app.state.tasks))
+            )
         try:
             yield
         finally:
+            if awake:
+                awake.cancel()
             for task in list(app.state.tasks):
                 task.cancel()
             await worker.stop()

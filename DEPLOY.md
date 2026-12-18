@@ -11,9 +11,9 @@
 
 Firebase Hosting forwards `/api/**` to Cloud Run, so the app and the API share
 one address (no CORS). The API runs as **at most one instance**. With
-`MIN_INSTANCES=1` it stays up, so jobs finish with nobody on the page. With 0
-it shuts down a while after the last request, and unfinished jobs pick up again
-on the next visit (nothing in the app asks people to keep the page open).
+`MIN_INSTANCES=0` it shuts down a while after the last request, unless it has
+jobs or step runs to finish (it then requests itself to stay up); with 1 it
+stays up all the time.
 
 ## First deploy
 
@@ -192,8 +192,11 @@ Without the secret nothing is sent from the server. To see events in Events
 Manager → Test events first, put that tab's code in `deploy/deploy.env` as
 `META_TEST_EVENT_CODE` before deploying, and empty it (and deploy again) when done.
 
-Jobs only advance while the instance is up, so `MIN_INSTANCES=1` (about $47 a
-month) lets a generation finish after its tab is closed.
+Jobs only advance while the instance is up. With `MIN_INSTANCES=0` it stops
+when idle and the next request starts it (after a few seconds); while it has
+jobs or step runs it requests `CANVAS_APP_URL/api/health` every minute, so
+they finish after their tab is closed. `MIN_INSTANCES=1` (about $54 a month)
+keeps it always up, so nobody waits for a start.
 
 ## Settings the deploy uses
 
