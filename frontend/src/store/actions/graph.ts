@@ -17,6 +17,7 @@ import {
   toFlowNode,
   promptTimers,
   pendingPrompts,
+  promptEdits,
   promptBefore,
   PROMPT_SAVE_DELAY_MS,
   UNDO_KEY,
@@ -218,6 +219,7 @@ export function graphActions(
       set((s) => ({ unsavedPrompts: { ...s.unsavedPrompts, [nodeId]: true } }));
     }
     pendingPrompts.set(nodeId, prompt);
+    promptEdits.set(nodeId, (promptEdits.get(nodeId) ?? 0) + 1);
     const timer = promptTimers.get(nodeId);
     if (timer) clearTimeout(timer);
     promptTimers.set(nodeId, setTimeout(() => void flushPrompt(nodeId), PROMPT_SAVE_DELAY_MS));

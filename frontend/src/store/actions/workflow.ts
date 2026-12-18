@@ -3,7 +3,7 @@ import { api, unwrap } from "../../api/client";
 import { t } from "../../i18n";
 import { useBilling } from "../billing";
 import type { CanvasState, GetState, SetState } from "../types";
-import { message, runsOf, stepReplaced } from "../core";
+import { message, runsOf, stepReplaced, promptKeeper } from "../core";
 import type { Core } from "../core";
 
 export function workflowActions(
@@ -53,6 +53,7 @@ export function workflowActions(
     if (!project) return t("node_gone");
     // A prompt being typed is saved first: its node is no longer empty.
     await flushTyping();
+    const keep = promptKeeper();
     try {
       const graph = unwrap(
         await api.PUT("/api/projects/{project_id}/workflow/steps/{step_key}/count", {
@@ -60,7 +61,7 @@ export function workflowActions(
           body: { count },
         }),
       );
-      if (get().project?.id === project.id) replaceGraph(graph);
+      if (get().project?.id === project.id) replaceGraph(graph, keep);
       return null;
     } catch (error) {
       return message(error);
@@ -71,6 +72,7 @@ export function workflowActions(
     const project = get().project;
     if (!project) return t("node_gone");
     await flushTyping();
+    const keep = promptKeeper();
     try {
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/complete", {
@@ -79,7 +81,7 @@ export function workflowActions(
         }),
       );
       stepReplaced(key);
-      if (get().project?.id === project.id) replaceGraph(graph);
+      if (get().project?.id === project.id) replaceGraph(graph, keep);
       return null;
     } catch (error) {
       return message(error);
@@ -91,6 +93,7 @@ export function workflowActions(
     if (!project) return t("node_gone");
     // Prompts and lengths being typed are saved first: they're what's generated.
     await flushTyping();
+    const keep = promptKeeper();
     try {
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/generate", {
@@ -99,7 +102,7 @@ export function workflowActions(
         }),
       );
       if (get().project?.id !== project.id) return null;
-      takeGraph(graph);
+      takeGraph(graph, keep);
       return null;
     } catch (error) {
       return message(error);

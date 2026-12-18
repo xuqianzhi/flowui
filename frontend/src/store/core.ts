@@ -59,6 +59,32 @@ export const toFlowNode = (node: Node): GenFlowNode => ({
 // the store: they are plumbing, not state anyone renders.
 export const promptTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export const pendingPrompts = new Map<string, string>();
+/** Prompts being saved: the newest sent for each node, until it has landed. */
+const sentPrompts = new Map<string, string>();
+/** Each node's saves, one after another so they land in the order typed. */
+const promptSaves = new Map<string, Promise<void>>();
+/** How often each node's prompt has been typed in. */
+export const promptEdits = new Map<string, number>();
+
+type PromptKeeper = ReturnType<typeof promptKeeper>;
+
+/**
+ * Which prompt to keep when the server answers with nodes: make this before
+ * asking. The answer may be older than the typing here, so a prompt that was
+ * unsaved then, is now, or was typed in meanwhile stays as it is here.
+ */
+export function promptKeeper() {
+  const unsaved = new Set([...pendingPrompts.keys(), ...sentPrompts.keys()]);
+  const edits = new Map(promptEdits);
+  return (nodeId: string, local: string | undefined, fresh: string): string => {
+    const typed =
+      unsaved.has(nodeId) ||
+      pendingPrompts.has(nodeId) ||
+      sentPrompts.has(nodeId) ||
+      promptEdits.get(nodeId) !== edits.get(nodeId);
+    return typed && local !== undefined ? local : fresh;
+  };
+}
 export const pollers = new Map<string, ReturnType<typeof setTimeout>>();
 // Nodes deleted in this tab, so reloading links doesn't bring them back.
 const removed = new Set<string>();
@@ -140,12 +166,10 @@ export function createCore(set: SetState, get: GetState) {
   }
 
   async function patchNode(nodeId: string, body: NodeUpdate) {
+    const keep = promptKeeper();
     const node = await saving(() => updateNode(nodeId, body), nodeId);
-    if (node && get().nodes[nodeId]) {
-      // Keep any prompt typed while this request was in flight.
-      const typed = pendingPrompts.get(nodeId);
-      putNode(typed === undefined ? node : { ...node, prompt: typed });
-    }
+    const local = get().nodes[nodeId];
+    if (node && local) putNode({ ...node, prompt: keep(nodeId, local.prompt, node.prompt) });
     if (node && changesLinks(body)) await refreshLinks();
   }
 
@@ -163,6 +187,7 @@ export function createCore(set: SetState, get: GetState) {
   async function refreshLinks(settings = false) {
     const project = get().project;
     if (!project) return;
+    const keep = promptKeeper();
     let graph;
     try {
       graph = unwrap(
@@ -191,7 +216,7 @@ export function createCore(set: SetState, get: GetState) {
         nodes[fresh.id] = {
           ...local,
           name: fresh.name,
-          prompt: pendingPrompts.get(fresh.id) ?? fresh.prompt,
+          prompt: keep(fresh.id, local.prompt, fresh.prompt),
           params: settings ? fresh.params : local.params,
         };
       }
@@ -209,17 +234,26 @@ export function createCore(set: SetState, get: GetState) {
     if (timer) clearTimeout(timer);
     promptTimers.delete(nodeId);
     const prompt = pendingPrompts.get(nodeId);
-    if (prompt === undefined) return;
+    if (prompt === undefined) return promptSaves.get(nodeId);
     pendingPrompts.delete(nodeId);
-    await patchNode(nodeId, { prompt });
-    if (!pendingPrompts.has(nodeId)) {
-      set((s) => {
-        const { [nodeId]: _, ...rest } = s.unsavedPrompts;
-        return { unsavedPrompts: rest };
-      });
-    }
     const before = promptBefore.get(nodeId);
     promptBefore.delete(nodeId);
+    sentPrompts.set(nodeId, prompt);
+    const save = (promptSaves.get(nodeId) ?? Promise.resolve()).then(() =>
+      patchNode(nodeId, { prompt }),
+    );
+    promptSaves.set(nodeId, save);
+    await save;
+    if (promptSaves.get(nodeId) === save) {
+      promptSaves.delete(nodeId);
+      sentPrompts.delete(nodeId);
+      if (!pendingPrompts.has(nodeId)) {
+        set((s) => {
+          const { [nodeId]: _, ...rest } = s.unsavedPrompts;
+          return { unsavedPrompts: rest };
+        });
+      }
+    }
     if (before !== undefined && before !== prompt) {
       record({
         label: "h_prompt",
@@ -229,10 +263,12 @@ export function createCore(set: SetState, get: GetState) {
     }
   }
 
-  /** Save all typing still waiting for its pause. */
+  /** Save all typing still waiting for its pause, and wait for what is being saved. */
   async function flushTyping(nodeIds?: string[]) {
-    const ids = [...pendingPrompts.keys()].filter((id) => !nodeIds || nodeIds.includes(id));
-    await Promise.all(ids.map((id) => flushPrompt(id)));
+    const ids = new Set([...pendingPrompts.keys(), ...promptSaves.keys()]);
+    await Promise.all(
+      [...ids].filter((id) => !nodeIds || nodeIds.includes(id)).map((id) => flushPrompt(id)),
+    );
   }
 
   function stopPolling(nodeId: string) {
@@ -314,6 +350,9 @@ export function createCore(set: SetState, get: GetState) {
     for (const timer of promptTimers.values()) clearTimeout(timer);
     promptTimers.clear();
     pendingPrompts.clear();
+    sentPrompts.clear();
+    promptSaves.clear();
+    promptEdits.clear();
     removed.clear();
     clearTimeout(session.viewportTimer);
     clearTimeout(session.renameTimer);
@@ -575,12 +614,13 @@ export function createCore(set: SetState, get: GetState) {
 
   /** Take the server's whole graph (after a workflow change), keeping what
       React Flow knows (live positions, selection) and unsaved typing. */
-  function replaceGraph(graph: ProjectGraph) {
+  function replaceGraph(graph: ProjectGraph, keep: PromptKeeper) {
     set((s) => {
       const flow = new Map(s.flowNodes.map((n) => [n.id, n]));
       const nodes: Record<string, Node> = {};
       for (const fresh of graph.nodes) {
-        nodes[fresh.id] = { ...fresh, prompt: pendingPrompts.get(fresh.id) ?? fresh.prompt };
+        const prompt = keep(fresh.id, s.nodes[fresh.id]?.prompt, fresh.prompt);
+        nodes[fresh.id] = { ...fresh, prompt };
       }
       const selected = new Set(s.flowEdges.filter((e) => e.selected).map((e) => e.id));
       return {
@@ -595,8 +635,8 @@ export function createCore(set: SetState, get: GetState) {
   }
 
   /** Show a graph, and follow the jobs it has running. */
-  function takeGraph(graph: ProjectGraph) {
-    replaceGraph(graph);
+  function takeGraph(graph: ProjectGraph, keep: PromptKeeper) {
+    replaceGraph(graph, keep);
     const jobs = Object.fromEntries(graph.active_jobs.map((j) => [j.node_id, j]));
     set((s) => ({ jobs: { ...s.jobs, ...jobs } }));
     for (const job of graph.active_jobs) poll(job.node_id, job.id);
@@ -615,6 +655,7 @@ export function createCore(set: SetState, get: GetState) {
       while (running()) {
         await new Promise((resolve) => setTimeout(resolve, RUN_POLL_MS));
         if (get().project?.id !== projectId) break;
+        const keep = promptKeeper();
         const graph = unwrap(
           await api.GET("/api/projects/{project_id}", {
             params: { path: { project_id: projectId } },
@@ -629,7 +670,7 @@ export function createCore(set: SetState, get: GetState) {
           set({ runs });
           continue;
         }
-        takeGraph(graph);
+        takeGraph(graph, keep);
       }
     } catch {
       // Lost the connection: opening the project again picks the runs up.
@@ -649,8 +690,10 @@ export function createCore(set: SetState, get: GetState) {
         flowNodes: s.flowNodes.map((n) => (n.id === nodeId ? { ...n, position } : n)),
       }));
     }
+    const keep = promptKeeper();
     const updated = await updateNode(nodeId, body);
-    putNode(updated);
+    const local = get().nodes[nodeId]?.prompt;
+    putNode({ ...updated, prompt: keep(nodeId, local, updated.prompt) });
     if (changesLinks(body)) await refreshLinks();
   }
 
