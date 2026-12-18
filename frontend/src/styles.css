@@ -1004,6 +1004,10 @@ a.button {
   cursor: grabbing;
 }
 
+.material--added .material__thumb {
+  opacity: 0.5;
+}
+
 .material__thumb {
   position: relative;
   aspect-ratio: 1;

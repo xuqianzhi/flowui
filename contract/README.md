@@ -43,7 +43,10 @@ then it is only text and doesn't hold up generating.
 A node may have a `name`: optional, unique in its project ignoring case and
 spacing (`duplicate_name` otherwise). A node's `source` is `generate` (a
 prompt and a model) or `upload` (a file placed from the project's
-materials; it cannot generate, and its take has no job).
+materials; it cannot generate, and its take has no job). A node given a
+material's file, placed or uploaded into a step, carries its `material_id`;
+that material can't be placed again (409 `already_added`) until the node is
+deleted.
 
 Nodes have no subtypes: a node is text, image or video, and its prompt says
 what it is for. (Older "character" nodes became image nodes whose prompt
@@ -132,7 +135,7 @@ more than a day ago is erased when the API starts.
 | POST | `/projects/{id}/restore` | undo deletes (nodes with their takes, edges) |
 | GET, POST | `/projects/{id}/materials` | list / upload (multipart `file`) materials |
 | DELETE | `/materials/{id}` | remove from the library (placed nodes keep a copy) |
-| POST | `/materials/{id}/place` | put a material on the canvas as an uploaded node |
+| POST | `/materials/{id}/place` | put a material on the canvas as an uploaded node, once until it is deleted |
 | GET, POST | `/collections/{id}/assets` | list / upload (multipart `file` + `name`) a collection's assets |
 | PATCH, DELETE | `/collection-assets/{id}` | rename / delete a collection asset |
 | GET | `/collection-assets/{id}/content` | the file |

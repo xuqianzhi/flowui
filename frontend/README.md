@@ -125,10 +125,12 @@ Or by hand: `cd backend && docker compose up -d api`, then
     the canvas to make it an *uploaded node*. Dropping files from Finder
     straight onto the canvas uploads and places them in one go. Basic has
     nothing to drag onto: **Add to project** under an asset makes the same
-    node, left of the workflow's on the canvas.
-  - **Canvas** (**Nodes** in Basic) — every node by name, and on the canvas
-    a switch to show or hide links. Rename here, or click a row to go to the
-    node: the canvas selects it and brings it to the middle; Basic opens its
+    node, left of the workflow's on the canvas. An asset with a node in the
+    project (one a step was given included) shows **Added** and can't be
+    added or dragged again until that node is deleted.
+  - **Canvas** (**Nodes** in Basic) — every node by name, uploaded files
+    first, and on the canvas a switch to show or hide links. Rename here,
+    or click a row to go to the node: the canvas selects it and brings it to the middle; Basic opens its
     step and scrolls to its card. Nodes outside the workflow have no card,
     so Basic lists them faded.
   - **Instruction** — the collection's instruction (read-only here) and

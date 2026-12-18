@@ -98,7 +98,7 @@ def delete_material(material_id: MaterialId, store: StoreDep, files: FilesDep) -
     "/materials/{material_id}/place",
     status_code=201,
     operation_id="placeMaterial",
-    responses=responses(404),
+    responses=responses(404, 409),
 )
 def place_material(material_id: MaterialId, body: MaterialPlace, store: StoreDep) -> Node:
     """Put a material on the canvas as an uploaded node.
@@ -106,6 +106,7 @@ def place_material(material_id: MaterialId, body: MaterialPlace, store: StoreDep
     The node is named after the file (made unique), and its single take is the
     file, already selected, so it can be used as another node's input at once.
     Prompts that already mention that name are linked to it (reload the graph
-    for the new edges).
+    for the new edges). Fails with ``already_added`` (409) while the project
+    has a node made from it.
     """
     return store.place_material(material_id, body.position)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from ..contract import (
     Asset,
     Carry,
@@ -49,6 +51,14 @@ from .media import _ext
 def is_empty(node: Node) -> bool:
     """Nothing in it yet: no prompt and no result. A step's run fills these."""
     return not node.prompt.strip() and node.selected_output_id is None
+
+
+class StepFile(NamedTuple):
+    """An uploaded material, as the file to give a step's node."""
+
+    asset: Asset
+    key: str  # where its bytes are stored
+    material_id: str
 
 
 class WorkflowMixin:
@@ -404,7 +414,7 @@ class WorkflowMixin:
         items: list[str],
         count: int,
         names: list[str | None] | None = None,
-        files: list[tuple[Asset, str]] | None = None,
+        files: list[StepFile] | None = None,
         manual: bool = False,
         params: list[NodeParams | None] | None = None,
         prompts: list[str] | None = None,
@@ -445,7 +455,7 @@ class WorkflowMixin:
         items: list[str],
         count: int,
         names: list[str | None] | None,
-        files: list[tuple[Asset, str]] | None,
+        files: list[StepFile] | None,
         manual: bool,
         params: list[NodeParams | None] | None,
         written: list[str],
@@ -496,7 +506,10 @@ class WorkflowMixin:
                 if text_step:
                     self._insert_text_take(db, node_id, item)
                 elif file is not None:
-                    written.append(self._insert_file_take(db, project_id, node_id, *file))
+                    written.append(
+                        self._insert_file_take(db, project_id, node_id, file.asset, file.key)
+                    )
+                    self._set_material(db, node_id, file.material_id)
             # By hand, the last run's prompt stays (for running it again).
             keep = "step_runs.prompt" if manual else "excluded.prompt"
             db.execute(
@@ -625,7 +638,7 @@ class WorkflowMixin:
         step = step_by_key(self.get_project(project_id).workflow, key)
         if step is None:
             raise _not_found("workflow step", key)
-        files: list[tuple[Asset, str]] = []
+        files: list[StepFile] = []
         for n, entry in enumerate(entries, start=1):
             if step.kind == MediaKind.text:
                 if entry.text is None or not entry.text.strip():
@@ -645,7 +658,7 @@ class WorkflowMixin:
                     f"result {n}: this step takes a {step.kind.value}, "
                     f"not a {material.asset.kind.value}",
                 )
-            files.append(self.asset_file(material.asset.id))
+            files.append(StepFile(*self.asset_file(material.asset.id), material.id))
         return self.replace_step_nodes(
             project_id,
             key,

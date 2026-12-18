@@ -1017,6 +1017,7 @@
           "provider_error",
           "duplicate_name",
           "no_id",
+          "already_added",
           "not_generatable",
           "unsupported_media",
           "too_large",
@@ -1842,6 +1843,21 @@
           "kind": {
             "$ref": "#/components/schemas/MediaKind"
           },
+          "material_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "mat_q2w8"
+                ],
+                "pattern": "^mat_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
           "name": {
             "anyOf": [
               {
@@ -1954,6 +1970,7 @@
           "kind",
           "name",
           "source",
+          "material_id",
           "position",
           "size",
           "prompt",
@@ -5926,7 +5943,7 @@
     },
     "/api/materials/{material_id}/place": {
       "post": {
-        "description": "Put a material on the canvas as an uploaded node.\n\nThe node is named after the file (made unique), and its single take is the\nfile, already selected, so it can be used as another node's input at once.\nPrompts that already mention that name are linked to it (reload the graph\nfor the new edges).",
+        "description": "Put a material on the canvas as an uploaded node.\n\nThe node is named after the file (made unique), and its single take is the\nfile, already selected, so it can be used as another node's input at once.\nPrompts that already mention that name are linked to it (reload the graph\nfor the new edges). Fails with ``already_added`` (409) while the project\nhas a node made from it.",
         "operationId": "placeMaterial",
         "parameters": [
           {
@@ -5973,6 +5990,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {

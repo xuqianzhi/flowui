@@ -607,7 +607,8 @@ export interface paths {
          *     The node is named after the file (made unique), and its single take is the
          *     file, already selected, so it can be used as another node's input at once.
          *     Prompts that already mention that name are linked to it (reload the graph
-         *     for the new edges).
+         *     for the new edges). Fails with ``already_added`` (409) while the project
+         *     has a node made from it.
          */
         post: operations["placeMaterial"];
         delete?: never;
@@ -1636,7 +1637,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "job_sent" | "provider_error" | "duplicate_name" | "no_id" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "insufficient_credits" | "plan_limit" | "generation_off" | "project_locked" | "edit_conflict";
+        ErrorCode: "not_found" | "validation_error" | "cycle" | "duplicate_edge" | "self_reference" | "missing_ref_output" | "unsupported_ref" | "too_many_refs" | "job_in_progress" | "job_finished" | "job_sent" | "provider_error" | "duplicate_name" | "no_id" | "already_added" | "not_generatable" | "unsupported_media" | "too_large" | "workflow_locked" | "workflow_blocked" | "unauthenticated" | "forbidden" | "quota_exceeded" | "insufficient_credits" | "plan_limit" | "generation_off" | "project_locked" | "edit_conflict";
         /** ErrorDetail */
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
@@ -1997,6 +1998,8 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["MediaKind"];
+            /** Material Id */
+            material_id: string | null;
             /** Name */
             name: string | null;
             /** Params */
@@ -4438,6 +4441,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

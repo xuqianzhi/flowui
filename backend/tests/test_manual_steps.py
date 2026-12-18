@@ -117,6 +117,15 @@ def test_by_hand_cancels_what_the_step_was_making(client, fake_text, fake_image)
     assert wait_for_job(client, job)["status"] == "canceled"
 
 
+def test_a_file_given_to_a_step_counts_as_added(client):
+    project = new_project(client)
+    image = material(client, project, "a.png", PNG)
+    graph = complete(client, project, "characters", {"material_id": image}).json()
+    assert [n["material_id"] for n in step_nodes(graph, "characters")] == [image]
+    again = client.post(f"/api/materials/{image}/place", json={"position": {"x": 0, "y": 0}})
+    assert again.status_code == 409
+
+
 def test_outsiders_cannot(client):
     project = new_project(client)
     stranger = signed_in(client.app, "stranger@example.com")

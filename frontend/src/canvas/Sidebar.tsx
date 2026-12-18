@@ -258,12 +258,13 @@ function besideWorkflow(nodes: Node[]): { x: number; y: number } {
 }
 
 /** One asset: on the canvas it's dragged in to become a node; in the basic
-    view a button adds it. */
+    view a button adds it. Neither while the project has a node made from it. */
 function MaterialItem({ material, onCanvas }: { material: Material; onCanvas: boolean }) {
   const t = useT();
   const placeMaterial = useCanvas((s) => s.placeMaterial);
   const showNotice = useCanvas((s) => s.showNotice);
   const [adding, setAdding] = useState(false);
+  const added = useCanvas((s) => Object.values(s.nodes).some((n) => n.material_id === material.id));
   const add = async () => {
     setAdding(true);
     try {
@@ -284,15 +285,20 @@ function MaterialItem({ material, onCanvas }: { material: Material; onCanvas: bo
         ? `${asset.width}×${asset.height}`
         : "";
 
+  const draggable = onCanvas && !added;
+  let title = material.name;
+  if (added) title = t("material_in_project_title", { name: material.name });
+  else if (onCanvas) title = t("material_title", { name: material.name });
+
   return (
     <li
-      className={`material${onCanvas ? "" : " material--view"}`}
-      draggable={onCanvas}
+      className={`material${draggable ? "" : " material--view"}${added ? " material--added" : ""}`}
+      draggable={draggable}
       onDragStart={(e) => {
         e.dataTransfer.setData(MATERIAL_MIME, material.id);
         e.dataTransfer.effectAllowed = "copy";
       }}
-      title={onCanvas ? t("material_title", { name: material.name }) : material.name}
+      title={title}
     >
       <div className="material__thumb">
         <MediaThumb kind={asset.kind} url={asset.url} />
@@ -300,9 +306,14 @@ function MaterialItem({ material, onCanvas }: { material: Material; onCanvas: bo
       </div>
       <span className="material__name">{material.name}</span>
       {asset.kind === "image" && <span className="material__meta">{details}</span>}
+      {onCanvas && added && <span className="material__meta">{t("material_in_project")}</span>}
       {!onCanvas && (
-        <button className="button button--small material__add" onClick={() => void add()} disabled={adding}>
-          {t("material_add")}
+        <button
+          className="button button--small material__add"
+          onClick={() => void add()}
+          disabled={adding || added}
+        >
+          {t(added ? "material_in_project" : "material_add")}
         </button>
       )}
       <button
@@ -319,8 +330,8 @@ function MaterialItem({ material, onCanvas }: { material: Material; onCanvas: bo
 
 // --- The nodes (on the canvas, also what's shown on it) ---------------------------
 
-/** The "Nodes" heading and its list: a row for every node, in the canvas's
-    order. */
+/** The "Nodes" heading and its list: a row for every node, uploaded files
+    first, otherwise in the canvas's order. */
 function NodeList({
   sub = false,
   help,
@@ -334,7 +345,12 @@ function NodeList({
   row: (id: string) => React.ReactNode;
 }) {
   const t = useT();
-  const ids = useCanvas(useShallow((s) => s.flowNodes.map((n) => n.id)));
+  const ids = useCanvas(
+    useShallow((s) => {
+      const uploaded = (id: string) => Number(s.nodes[id]?.source === "upload");
+      return s.flowNodes.map((n) => n.id).sort((a, b) => uploaded(b) - uploaded(a));
+    }),
+  );
   const Heading = sub ? "h3" : "h2";
   return (
     <>

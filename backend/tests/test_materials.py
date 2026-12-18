@@ -171,6 +171,23 @@ def test_placed_material_is_an_uploaded_node_that_feeds_others(client, fake_imag
     assert fake_image.requests[-1].files[0].read() == PNG
 
 
+def test_a_material_is_added_once_until_its_node_is_deleted(client):
+    project = new_project(client)
+    material = upload(client, project, "fox.png", PNG).json()
+
+    def place():
+        return client.post(
+            f"/api/materials/{material['id']}/place", json={"position": {"x": 0, "y": 0}}
+        )
+
+    node = place().json()
+    assert node["material_id"] == material["id"]
+    again = place()
+    assert (again.status_code, error_code(again)) == (409, "already_added")
+    assert client.delete(f"/api/nodes/{node['id']}").status_code == 204
+    assert place().status_code == 201
+
+
 def test_ids_have_no_spaces_or_punctuation(client):
     project = new_project(client)
     node = new_node(client, project, name=None)

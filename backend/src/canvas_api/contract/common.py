@@ -125,6 +125,8 @@ class ErrorCode(StrEnum):
     duplicate_name = "duplicate_name"
     # The source node has no ID, so nothing can refer to it.
     no_id = "no_id"
+    # The material already has a node in the project.
+    already_added = "already_added"
     # Uploaded nodes hold a file; they cannot generate.
     not_generatable = "not_generatable"
     # An upload that is not a supported image or video, or is too big.

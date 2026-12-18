@@ -265,6 +265,7 @@ class StoreBase:
             kind=r["kind"],
             name=r["title"] or None,
             source=r["source"],
+            material_id=r["material_id"],
             position=Position.model_validate_json(r["position"]),
             size=Size.model_validate_json(r["size"]) if r["size"] else None,
             prompt=r["prompt"],

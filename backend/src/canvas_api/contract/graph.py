@@ -24,6 +24,7 @@ from .common import (
     CompleteModel,
     ContractModel,
     EdgeId,
+    MaterialId,
     MediaKind,
     NodeId,
     NodeSource,
@@ -141,6 +142,8 @@ class Node(CompleteModel):
     # prompts refer to it by containing it.
     name: str | None = None
     source: NodeSource = NodeSource.generate
+    # The material whose file it was given, while that is in the library.
+    material_id: MaterialId | None = None
     position: Position
     size: Size | None = None
     prompt: str = ""

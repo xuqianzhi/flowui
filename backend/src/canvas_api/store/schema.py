@@ -504,6 +504,17 @@ CREATE TABLE collection_asset_nodes (
     PRIMARY KEY (project_id, asset_id)
 );
 """,
+    # 25: the material a node was made from, so it isn't added twice. Nodes
+    # made before are matched by their file's size and type.
+    """
+ALTER TABLE nodes ADD COLUMN material_id TEXT REFERENCES materials(id) ON DELETE SET NULL;
+CREATE INDEX nodes_material ON nodes(material_id) WHERE material_id IS NOT NULL;
+UPDATE nodes n SET material_id = m.id
+    FROM materials m, assets ms, outputs o, assets a
+    WHERE o.node_id = n.id AND o.job_id IS NULL AND a.id = o.asset_id
+    AND m.project_id = n.project_id AND ms.id = m.asset_id
+    AND a.bytes = ms.bytes AND a.mime = ms.mime;
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data

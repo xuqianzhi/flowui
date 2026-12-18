@@ -245,7 +245,8 @@ class MediaMixin:
 
         The node is named after the file (made unique), and its one take is
         the file, already selected, so it can feed other nodes right away: any
-        prompt already mentioning that name is linked to it.
+        prompt already mentioning that name is linked to it. 409
+        ``already_added`` while the project has a node made from it.
         """
         material = self.get_material(material_id)
         asset, source = self.asset_file(material.asset.id)
@@ -253,6 +254,18 @@ class MediaMixin:
         written: list[str] = []
         try:
             with self._tx() as db:
+                # Locked, so two requests can't both find it unused.
+                db.execute("SELECT id FROM materials WHERE id = ? FOR UPDATE", (material_id,))
+                if db.execute(
+                    "SELECT 1 FROM nodes WHERE material_id = ? AND deleted_at IS NULL",
+                    (material_id,),
+                ).fetchone():
+                    raise ApiError(
+                        409,
+                        ErrorCode.already_added,
+                        f"{material.name} is already in the project; "
+                        "delete its node to add it again",
+                    )
                 node_id, key = self._insert_upload_node(
                     db,
                     material.project_id,
@@ -268,12 +281,17 @@ class MediaMixin:
                     copy_from=source,
                 )
                 written.append(key)
+                self._set_material(db, node_id, material_id)
                 self.sync_links(db, material.project_id)  # prompts may name it
                 self._touch_project(db, material.project_id)
         except BaseException:
             delete_all(self.files, written)
             raise
         return self.get_node(node_id)
+
+    @staticmethod
+    def _set_material(db: Db, node_id: str, material_id: str) -> None:
+        db.execute("UPDATE nodes SET material_id = ? WHERE id = ?", (material_id, node_id))
 
     def _collection_asset(self, r: Row) -> CollectionAsset:
         return CollectionAsset(
