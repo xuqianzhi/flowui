@@ -97,7 +97,10 @@ Or by hand: `cd backend && docker compose up -d api`, then
       length, resolution and sound. A workflow run's own video lengths win.
       Changing a default **model** also switches the nodes already in every
       project of the collection; their other settings stay (except ones the
-      new video model can't make). Other changes leave existing nodes alone.
+      new video model can't make), and nodes with a white model stay on
+      theirs if the new one takes none. Other changes leave existing nodes
+      alone. **White model reference** (off unless turned on) adds that tile
+      to the projects' video nodes.
     - **Share** (`/share`): the people (owner and editors, with what each
       generated today), inviting an editor by email with daily limits
       (blank: no limit; the owner pays), pending invites, removing an
@@ -175,6 +178,14 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Inputs** show over the preview as ID thumbnails, in the order the
   prompt first mentions them, which is the order they are sent to the model
   (the backend turns each ID in the prompt into the name the model expects).
+- **White model reference** (the first tile of a video node's inputs, where
+  the collection's settings turn it on): another video of the project whose
+  camera and motion to copy. The tile, larger than the others, is a cube until
+  one is picked; then it shows that video, outlined and marked with a cube, and
+  only there, even if the prompt mentions it too. Clicking it changes or removes
+  it. Picking one moves the node to a model that takes one, at that video's
+  length and shape (node/whiteModel.ts), and the model picker then lists only
+  such models.
 - **Video settings:** model, ratio, length (4-15s), resolution (480p by
   default) and audio, limited to what the model makes (changing the model
   adjusts them). Seedance 2.0 Beijing (admins only) is 480p. Videos take a few

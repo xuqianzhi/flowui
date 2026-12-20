@@ -194,16 +194,18 @@ export function freeLeft(billing: BillingStatus, kind: MediaKind): number {
 }
 
 /** Credits one use of `model` costs with these settings, after the plan's
-    discount, rounded up (a video input adds its own length on the server). */
+    discount, rounded up. */
 export function creditsFor(
   model: ModelInfo,
   params: NodeParams | undefined,
   rules: PlanRules | null,
+  /** Seconds of video going in: they are billed too. */
+  videoInputS = 0,
 ): number {
   let listed = model.credits;
   if (params?.kind === "video") {
     const rate = model.credits_by_second[params.resolution] ?? 0;
-    listed = Math.ceil(rate * params.duration_s);
+    listed = Math.ceil(rate * (params.duration_s + model.video_input_rate * videoInputS));
   } else if (params?.kind === "image" && Object.keys(model.credits_by_quality).length) {
     const quality = params.quality === "auto" ? "medium" : params.quality;
     listed = model.credits_by_quality[quality] ?? 0;

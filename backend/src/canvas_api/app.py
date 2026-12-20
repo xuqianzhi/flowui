@@ -23,9 +23,9 @@ from .jobs.worker import Worker
 from .keep_awake import keep_awake
 from .providers.base import Generator
 from .providers.fake import FakeImageGenerator, FakeTextModel, FakeVideoGenerator
-from .providers.fal import FalGenerator
 from .providers.openai_image import OpenAIImageGenerator
 from .providers.openai_text import OpenAITextModel, TextGenerator, TextModel
+from .providers.openrouter import OpenRouterGenerator
 from .providers.routed import ByProvider
 from .providers.seedance_video import SeedanceVideoGenerator
 from .routes import (
@@ -71,7 +71,7 @@ def default_catalog(settings: Settings, offline: bool) -> Catalog:
     what there are keys for."""
     if offline or settings.fake_generators:
         return Catalog(ark=True)
-    return Catalog(openai=True, fal=bool(settings.fal_api_key), ark=bool(settings.ark_api_key))
+    return Catalog(openrouter=bool(settings.openrouter_api_key), ark=bool(settings.ark_api_key))
 
 
 def default_generators(settings: Settings, text_model: TextModel) -> dict[Operation, Generator]:
@@ -93,26 +93,17 @@ def default_generators(settings: Settings, text_model: TextModel) -> dict[Operat
         api_key=settings.ark_api_key,
         base_url=settings.ark_base_url,
         model=settings.seedance_model,
-        poll_interval_s=settings.seedance_poll_interval_s,
-        poll_timeout_s=settings.seedance_poll_timeout_s,
+        poll_interval_s=settings.video_poll_interval_s,
+        poll_timeout_s=settings.video_poll_timeout_s,
         http_timeout_s=settings.seedance_http_timeout_s,
     )
-    image = ByProvider(
-        {
-            Provider.openai: openai_image,
-            Provider.fal: FalGenerator(settings.fal_api_key),
-        }
+    openrouter = OpenRouterGenerator(
+        settings.openrouter_api_key,
+        poll_interval_s=settings.video_poll_interval_s,
+        poll_timeout_s=settings.video_poll_timeout_s,
     )
-    video = ByProvider(
-        {
-            Provider.seedance: seedance,
-            Provider.fal: FalGenerator(
-                settings.fal_api_key,
-                poll_interval_s=settings.seedance_poll_interval_s,
-                poll_timeout_s=settings.seedance_poll_timeout_s,
-            ),
-        }
-    )
+    image = ByProvider({Provider.openai: openai_image, Provider.openrouter: openrouter})
+    video = ByProvider({Provider.seedance: seedance, Provider.openrouter: openrouter})
     return {
         Operation.text_generate: TextGenerator(text_model),
         Operation.image_generate: image,
@@ -134,7 +125,9 @@ def create_app(
         logs.setup()
         resolved = settings or Settings.from_env()
         resolved.check()
-        files = make_files(resolved.storage, resolved.bucket, resolved.data_dir)
+        files = make_files(
+            resolved.storage, resolved.bucket, resolved.data_dir, resolved.link_bucket
+        )
         store = Store(
             resolved.database_url,
             files,

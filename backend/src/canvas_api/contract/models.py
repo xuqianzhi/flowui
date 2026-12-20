@@ -24,3 +24,7 @@ class ModelInfo(CompleteModel):
     # Video only; null: any.
     ratios: list[str] | None = None
     durations: list[int] | None = None
+    # Whether a video model takes a white model reference.
+    white_model: bool = False
+    # Video: each second of a video input costs this share of a second made.
+    video_input_rate: float = 0

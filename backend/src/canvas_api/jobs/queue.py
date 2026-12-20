@@ -80,5 +80,5 @@ def ref_file(store: Store, node_id: str, asset_id: str) -> RefFile:
         mime=asset.mime,
         name=PurePath(key).name,
         read=partial(store.files.read, key),
-        url=partial(store.files.download_url, key),
+        url=partial(store.files.web_link, key),
     )

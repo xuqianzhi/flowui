@@ -12,7 +12,7 @@ import {
 } from "../../api/types";
 import type { CanvasState, GetState, SetState } from "../types";
 import {
-  reaches,
+  madeFrom,
   message,
   toFlowNode,
   promptTimers,
@@ -41,6 +41,7 @@ export function graphActions(
   | "setPrompt"
   | "setShape"
   | "setParams"
+  | "setWhiteModel"
   | "deleteElements"
   | "onFlowEdgesChange"
   | "canConnect"
@@ -231,6 +232,7 @@ export function graphActions(
     const before: NodeUpdate = {
       kind: node.kind,
       params: node.params,
+      white_model_id: node.white_model_id,
       selected_output_id: node.selected_output_id,
     };
     void flushTyping([nodeId]).then(async () => {
@@ -260,6 +262,20 @@ export function graphActions(
       label: "h_settings",
       undo: () => applyNode(nodeId, { params: before }),
       redo: () => applyNode(nodeId, { params }),
+    });
+  },
+
+  setWhiteModel(nodeId, whiteModelId, params) {
+    const node = get().nodes[nodeId];
+    if (!node) return;
+    const before: NodeUpdate = { white_model_id: node.white_model_id, params: node.params };
+    const after: NodeUpdate = { white_model_id: whiteModelId, params };
+    putNode({ ...node, white_model_id: whiteModelId, params });
+    void patchNode(nodeId, after);
+    record({
+      label: "h_settings",
+      undo: () => applyNode(nodeId, before),
+      redo: () => applyNode(nodeId, after),
     });
   },
 
@@ -293,9 +309,10 @@ export function graphActions(
       label: "h_delete",
       undo: async () => {
         await apiRestore(stillWanted(), removed.all);
-        // Deleted main-input links come back with their "@ID" mentions.
-        for (const [targetId, prompt] of Object.entries(removed.prompts)) {
-          if (get().nodes[targetId]) await applyNode(targetId, { prompt });
+        // Deleted main-input links come back with their "@ID" mentions (or as
+        // the white model they were).
+        for (const [targetId, body] of Object.entries(removed.targets)) {
+          if (get().nodes[targetId]) await applyNode(targetId, body);
         }
       },
       redo: async () => void (await deleteNow(stillWanted(), removed.loose)),
@@ -323,7 +340,7 @@ export function graphActions(
     if (targetNode?.source === "upload") return false; // holds a file
     const same = (e: Edge) => e.source_node_id === source && e.target_node_id === target;
     if (edges.some(same)) return false;
-    return !reaches(edges, target, source);
+    return !madeFrom(edges, target).has(source);
   },
 
   async connect(connection) {

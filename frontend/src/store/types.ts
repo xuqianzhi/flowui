@@ -118,6 +118,8 @@ export interface CanvasState {
   /** Switch between image, video and text (undoable). */
   setShape(nodeId: string, shape: NodeShape): void;
   setParams(nodeId: string, params: NodeParams): void;
+  /** Set a video node's white model (null: none), with settings that suit. */
+  setWhiteModel(nodeId: string, whiteModelId: string | null, params: NodeParams): void;
   /** Delete nodes (with every connection touching them) and connections. */
   deleteElements(nodeIds: string[], edgeIds: string[]): Promise<void>;
 

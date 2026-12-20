@@ -46,12 +46,13 @@ class Settings:
     # Jobs that may run at once across all providers.
     worker_concurrency: int
     ark_api_key: str = ""
-    # fal: most image and all video models (see catalog.py).
-    fal_api_key: str = ""
+    # OpenRouter: most image and all video models (see catalog.py).
+    openrouter_api_key: str = ""
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     seedance_model: str = "doubao-seedance-2-0-fast-260128"
-    seedance_poll_interval_s: float = 10
-    seedance_poll_timeout_s: float = 1800
+    # How often, and for how long, a video is checked on (any provider).
+    video_poll_interval_s: float = 10
+    video_poll_timeout_s: float = 1800
     # How long one Ark request may take. Creating a task sends every
     # reference inline, and from outside China the route to Beijing can run
     # at a few KB/s, so a request of a couple of MB takes minutes (matches
@@ -72,6 +73,9 @@ class Settings:
     # (the bucket below, e.g. Cloud Storage for Firebase's default bucket).
     storage: str = "local"
     bucket: str = ""
+    # Local storage only: a test bucket where reference videos are copied for a
+    # while, as providers fetch them by web link. Never the live bucket.
+    link_bucket: str = ""
     # Signs media links (/api/assets/<id>/content?e=…&s=…), so <img> and
     # <video> tags work without a sign-in header. Keep it stable: changing it
     # breaks links already handed out (a page reload fixes them).
@@ -127,15 +131,16 @@ class Settings:
             ark_api_key=_env("ARK_API_KEY", ""),
             ark_base_url=_env("ARK_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3"),
             seedance_model=_env("SEEDANCE_MODEL", "doubao-seedance-2-0-fast-260128"),
-            seedance_poll_interval_s=float(_env("SEEDANCE_POLL_INTERVAL", "10")),
-            seedance_poll_timeout_s=float(_env("SEEDANCE_POLL_TIMEOUT", "1800")),
+            video_poll_interval_s=float(_env("SEEDANCE_POLL_INTERVAL", "10")),
+            video_poll_timeout_s=float(_env("SEEDANCE_POLL_TIMEOUT", "1800")),
             seedance_http_timeout_s=float(_env("SEEDANCE_HTTP_TIMEOUT", "900")),
             fake_generators=_flag("CANVAS_FAKE_GENERATORS"),
             openai_text_model=_env("OPENAI_TEXT_MODEL", "gpt-6-luna"),
-            fal_api_key=_env("FAL_KEY", ""),
+            openrouter_api_key=_env("OPEN_ROUTER_KEY", ""),
             database_url=_env("DATABASE_URL", LOCAL_DATABASE_URL),
             storage=_env("CANVAS_STORAGE", "local").lower(),
             bucket=_env("CANVAS_BUCKET", ""),
+            link_bucket=_env("CANVAS_LINK_BUCKET", ""),
             url_secret=_env("CANVAS_URL_SECRET", ""),
             firebase_project_id=_env("FIREBASE_PROJECT_ID", ""),
             dev_auth=_flag("CANVAS_DEV_AUTH"),
@@ -177,5 +182,10 @@ class Settings:
             raise RuntimeError("CANVAS_STORAGE must be 'local' or 'gcs'")
         if self.storage == "gcs" and not self.bucket:
             raise RuntimeError("CANVAS_STORAGE=gcs needs CANVAS_BUCKET")
+        if self.link_bucket and (on_cloud_run or self.storage != "local"):
+            raise RuntimeError("CANVAS_LINK_BUCKET is for local work only")
+        # Firebase's default buckets, the live one among them.
+        if self.link_bucket.endswith((".firebasestorage.app", ".appspot.com")):
+            raise RuntimeError("CANVAS_LINK_BUCKET must be a test bucket, not the live one")
         if on_cloud_run and len(self.url_secret) < 32:
             raise RuntimeError("CANVAS_URL_SECRET must be set (32+ characters) on Cloud Run")

@@ -1,7 +1,8 @@
 """The models people can pick: what each takes, who runs it, and what it
-costs in credits, before the payer's plan discount (billing/plans.py). A video
-is about 1.2 credits for each cent of the provider's list price; images and
-text vary more. Change them here.
+costs in credits, before the payer's plan discount (billing/plans.py). For each
+cent of the provider's list price a video is about 1.2 credits, or 1.75 on
+Seedance (estimated: it is billed by tokens); images and text vary more.
+Change them here.
 """
 
 from __future__ import annotations
@@ -46,6 +47,9 @@ class Model:
     # Video only: allowed ratios and lengths (None: any the app offers).
     ratios: tuple[str, ...] | None = None
     durations: tuple[int, ...] | None = None
+    # Video only: whether it takes a white model reference. One that does needs
+    # its own prompt in domain/white_model.py.
+    white_model: bool = False
     # Offered to admins only; for anyone else it means `public_id`.
     public_id: str = ""
 
@@ -79,15 +83,15 @@ MODELS: tuple[Model, ...] = (
     Model("gpt-6-luna", MediaKind.text, "GPT-6 Luna", Provider.openai, free=True, credits=1),
     Model("gpt-6.1-terra", MediaKind.text, "GPT-6.1 Terra", Provider.openai, credits=1),
     Model(
-        "flux-2-flash",
+        "flux-2-klein",
         MediaKind.image,
-        "FLUX.2 Flash",
-        Provider.fal,
+        "FLUX.2 Klein 4B",
+        Provider.openrouter,
         free=True,
         credits=2,
         max_images=4,
     ),
-    Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.fal, credits=5),
+    Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.openrouter, credits=5),
     Model(
         "gpt-image-2.6-sunburst",
         MediaKind.image,
@@ -102,33 +106,26 @@ MODELS: tuple[Model, ...] = (
         Provider.openai,
         by_quality=_GPT_IMAGE,
     ),
-    Model("nano-banana-pro", MediaKind.image, "Nano Banana Pro", Provider.fal, credits=18),
+    Model(
+        "nano-banana-pro", MediaKind.image, "Nano Banana Pro", Provider.openrouter, credits=18
+    ),
     Model(
         "wan-3.0",
         MediaKind.video,
         "Wan 3.0",
-        Provider.fal,
+        Provider.openrouter,
         by_resolution={"480p": 6, "720p": 12, "1080p": 25},
         max_images=9,
         max_videos=3,
+        video_input_rate=1,  # billed in full
         ratios=("16:9", "4:3", "1:1", "3:4", "9:16"),
-    ),
-    Model(
-        "magi-2",
-        MediaKind.video,
-        "MAGI-2",
-        Provider.fal,
-        by_resolution={"1080p": 12},
-        max_images=9,
-        max_videos=3,
-        video_input_rate=0,  # fal doesn't bill them
     ),
     Model(
         "seedance-2.0",
         MediaKind.video,
         "Seedance 2.0",
-        Provider.fal,
-        by_resolution={"480p": 17, "720p": 37, "1080p": 92},
+        Provider.openrouter,
+        by_resolution={"480p": 12, "720p": 26, "1080p": 64},
         max_images=9,
         max_videos=3,
     ),
@@ -147,18 +144,19 @@ MODELS: tuple[Model, ...] = (
         "seedance-2.5",
         MediaKind.video,
         "Seedance 2.5",
-        Provider.fal,
-        by_resolution={"480p": 27, "720p": 58, "1080p": 143},
+        Provider.openrouter,
+        by_resolution={"480p": 18, "720p": 40, "1080p": 98},
         max_images=9,
         max_videos=3,
+        white_model=True,
     ),
     Model(
         "veo-3.1",
         MediaKind.video,
         "Veo 3.1",
-        Provider.fal,
+        Provider.openrouter,
         by_resolution={"720p": 49, "1080p": 49},
-        max_images=9,
+        max_images=3,
         ratios=("16:9", "9:16"),
         durations=(4, 6, 8),
     ),
@@ -166,29 +164,33 @@ MODELS: tuple[Model, ...] = (
 
 _BY_ID = {m.id: m for m in MODELS}
 
+# No longer offered: their names for past use. A node still set to one (say
+# from a page opened before) means the default.
+RETIRED = {"flux-2-flash": "FLUX.2 Flash", "magi-2": "MAGI-2"}
+
 
 class Catalog:
     """The models this server can run, given the keys it has.
 
-    With an Ark key, admins can also pick Seedance 2.0 Beijing. Without a fal
-    key, Seedance 2.0 itself runs on Volcengine Ark (if its key is set); the
-    other fal models aren't offered."""
+    With an Ark key, admins can also pick Seedance 2.0 Beijing. Without an
+    OpenRouter key, Seedance 2.0 itself runs on Volcengine Ark (if its key is
+    set); the other OpenRouter models aren't offered."""
 
-    def __init__(self, openai: bool = True, fal: bool = True, ark: bool = False) -> None:
+    def __init__(self, openai: bool = True, openrouter: bool = True, ark: bool = False) -> None:
         self._providers: dict[str, Provider] = {}
         for model in MODELS:
             if model.provider == Provider.openai and openai:
                 self._providers[model.id] = Provider.openai
-            elif model.provider == Provider.fal and fal:
-                self._providers[model.id] = Provider.fal
+            elif model.provider == Provider.openrouter and openrouter:
+                self._providers[model.id] = Provider.openrouter
         if ark:
             self._providers["seedance-2.0-beijing"] = Provider.seedance
-            if not fal:
+            if not openrouter:
                 self._providers["seedance-2.0"] = Provider.seedance
 
     def label(self, model_id: str) -> str:
         model = _BY_ID.get(model_id)
-        return model.label if model else model_id
+        return model.label if model else RETIRED.get(model_id, model_id)
 
     def models(self) -> list[Model]:
         return [m for m in MODELS if m.id in self._providers]
@@ -198,7 +200,7 @@ class Catalog:
         without it (`allowed`: its models), the first of those that fits."""
         preferred = {
             MediaKind.text: ("gpt-6-luna",),
-            MediaKind.image: ("flux-2-flash", "gpt-image-2.6-sunburst"),
+            MediaKind.image: ("flux-2-klein", "gpt-image-2.6-sunburst"),
             MediaKind.video: ("seedance-2.0",),
         }[kind]
         usual = [m for m in preferred if m in self._providers]
@@ -212,8 +214,9 @@ class Catalog:
     def get(
         self, kind: MediaKind, model_id: str, allowed: frozenset[str] | None = None
     ) -> Model:
-        """The named model of this kind ("": ``default``), or 422."""
-        if not model_id:
+        """The named model of this kind ("" or a retired one: ``default``), or
+        422."""
+        if not model_id or model_id in RETIRED:
             return self.default(kind, allowed)
         model = _BY_ID.get(model_id)
         if model is None or model.kind != kind or model_id not in self._providers:
@@ -243,10 +246,27 @@ class Catalog:
     def provider(self, model: Model) -> Provider:
         return self._providers.get(model.id, model.provider)
 
-    def check(self, model: Model, params: NodeParams, images: int, videos: int) -> None:
-        """409 / 422 if the model can't take these inputs or settings."""
+    def check(
+        self,
+        model: Model,
+        params: NodeParams,
+        images: int,
+        videos: int,
+        white_model: bool = False,
+    ) -> None:
+        """409 / 422 if the model can't take these inputs or settings.
+        `white_model`: one of the videos is a white model."""
         if isinstance(params, TextParams):
             return
+        if white_model and not model.white_model:
+            able = [m.label for m in self.models() if m.white_model]
+            raise ApiError(
+                409,
+                ErrorCode.unsupported_ref,
+                f"{model.label} takes no white model reference; "
+                + (f"pick {' or '.join(able)}" if able else "remove it"),
+                {"model": model.id},
+            )
         for count, limit, word in (
             (images, model.max_images, "image"),
             (videos, model.max_videos, "video"),
@@ -293,6 +313,8 @@ class Catalog:
                 max_videos=m.max_videos,
                 ratios=list(m.ratios) if m.ratios else None,
                 durations=list(m.durations) if m.durations else None,
+                white_model=m.white_model,
+                video_input_rate=m.video_input_rate if m.max_videos else 0,
             )
             for m in self.models()
             if admin or not m.public_id

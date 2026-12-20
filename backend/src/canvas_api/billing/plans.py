@@ -9,17 +9,16 @@ from dataclasses import dataclass
 
 # What FREE and STARTER can pick (None on a plan: every model). Admin-only
 # models go by the public model they stand for.
-_FREE_MODELS = frozenset(["gpt-6-luna", "flux-2-flash", "wan-3.0"])
+_FREE_MODELS = frozenset(["gpt-6-luna", "flux-2-klein", "wan-3.0"])
 _STARTER_MODELS = frozenset(
     [
         "gpt-6-luna",
         "gpt-6.1-terra",
-        "flux-2-flash",
+        "flux-2-klein",
         "seedream-4.5",
         "gpt-image-2.6-sunburst",
         "gpt-image-2.6-flare",
         "wan-3.0",
-        "magi-2",
         "seedance-2.0",
     ]
 )

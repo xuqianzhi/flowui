@@ -515,6 +515,26 @@ UPDATE nodes n SET material_id = m.id
     AND m.project_id = n.project_id AND ms.id = m.asset_id
     AND a.bytes = ms.bytes AND a.mime = ms.mime;
 """,
+    # 26: white model references: the setting, and each node's.
+    """
+ALTER TABLE collections ADD COLUMN white_model_reference BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE nodes ADD COLUMN white_model_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
+CREATE INDEX nodes_white_model ON nodes(white_model_id) WHERE white_model_id IS NOT NULL;
+""",
+    # 27: models no longer offered give way to the default. MAGI-2's only
+    # resolution, 1080p, costs far more on it: back to 480p.
+    """
+UPDATE nodes SET params = (params::jsonb || '{"model": ""}')::text
+    WHERE params::jsonb ->> 'model' = 'flux-2-flash';
+UPDATE nodes SET params = (params::jsonb || '{"model": "", "resolution": "480p"}')::text
+    WHERE params::jsonb ->> 'model' = 'magi-2';
+UPDATE collections SET node_defaults =
+    jsonb_set(node_defaults::jsonb, '{image,model}', '""')::text
+    WHERE node_defaults::jsonb #>> '{image,model}' = 'flux-2-flash';
+UPDATE collections SET node_defaults = jsonb_set(node_defaults::jsonb, '{video}',
+    (node_defaults::jsonb -> 'video') || '{"model": "", "resolution": "480p"}')::text
+    WHERE node_defaults::jsonb #>> '{video,model}' = 'magi-2';
+""",
 ]
 
 # Row-level security with no policies on every table: Supabase's public Data

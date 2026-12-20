@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..catalog import Catalog
+from ..catalog import RETIRED, Catalog
 from ..contract import (
     MAX_IMAGE_REFS,
     MAX_VIDEO_REFS,
@@ -25,6 +25,7 @@ from ..contract import (
 from ..errors import ApiError
 from .graph import MENTION
 from .mentions import mentioned, replace_mentions
+from .white_model import WHITE_MODEL_PROMPTS
 from .workflow import W
 
 
@@ -84,6 +85,22 @@ def _resolve_prompt(prompt: str, refs: list[Reference]) -> str:
     return MENTION.sub(replace, prompt).strip()
 
 
+def _white_model(node: Node, refs: list[Reference]) -> Reference | None:
+    """The node's white model among its inputs; 409 if it has one that can't
+    be used."""
+    if node.white_model_id is None:
+        return None
+    found = next((r for r in refs if r.node.id == node.white_model_id), None)
+    if found is None or found.output.kind != MediaKind.video:
+        raise ApiError(
+            409,
+            ErrorCode.missing_ref_output,
+            "the white model reference is no longer a video here; pick another or remove it",
+            {"node_id": node.white_model_id},
+        )
+    return found
+
+
 def plan(
     node: Node,
     refs: list[Reference],
@@ -96,7 +113,8 @@ def plan(
     `refs` holds each referenced node with its selected output; callers raise
     `missing_ref_output` for references without one before calling this.
     `allowed` (the models of the owner's plan) picks a node's default.
-    The wording the backend adds follows the prompt.
+    The wording the backend adds follows the prompt's language. A white model is
+    the first video sent, after its model's fixed prompt (white_model.py).
     """
     # Inputs go in the order the prompt first mentions their IDs, and each
     # mention becomes an internal token the providers turn into their labels
@@ -110,6 +128,10 @@ def plan(
         update={"prompt": replace_mentions(node.prompt, ids, lambda nid, _: f"@{{{nid}}}")}
     )
 
+    white = _white_model(node, refs)
+    if white:
+        refs = [white, *(r for r in refs if r is not white)]
+
     image_refs = sum(r.output.kind == MediaKind.image for r in refs)
     video_refs = sum(r.output.kind == MediaKind.video for r in refs)
     operation = _route(node.kind, image_refs, video_refs)
@@ -120,11 +142,16 @@ def plan(
         model = catalog.get(node.kind, model.public_id)
     # The job records the model it ran, even for a node naming none.
     params = node.params.model_copy(update={"model": model.id})
-    catalog.check(model, params, image_refs, video_refs)
+    if node.kind == MediaKind.video and node.params.model in RETIRED:
+        # Its resolution was picked at the old model's price: use the cheapest.
+        params = params.model_copy(update={"resolution": "480p"})
+    catalog.check(model, params, image_refs, video_refs, white is not None)
 
     prompt = _resolve_prompt(node.prompt, refs)
     if not prompt:
         raise ApiError(422, ErrorCode.validation_error, "the prompt is empty")
+    if white:
+        prompt = WHITE_MODEL_PROMPTS[model.id].before(prompt, f"@{{{white.node.id}}}")
 
     return Plan(
         provider=catalog.provider(model),

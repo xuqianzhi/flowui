@@ -16,18 +16,24 @@ export function ModelSelect({
   kind,
   value,
   onChange,
+  withWhiteModel = false,
 }: {
   kind: MediaKind;
   /** The chosen model's ID ("": the default). */
   value: string;
+  /** The node has a white model: only models that take one. */
+  withWhiteModel?: boolean;
   onChange: (id: string) => void;
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
   const rules = useRules();
   const ownerPays = useBilling((s) => s.ownerPays);
-  const options = models.filter((m) => m.kind === kind);
   const chosen = modelOf(models, kind, value, rules);
+  // The chosen one stays listed even if it can't (the card warns about it).
+  const options = models.filter(
+    (m) => m.kind === kind && (m.id === chosen?.id || !withWhiteModel || m.white_model),
+  );
   if (!chosen) return null;
   const locked = options.some((m) => !allowsModel(rules, m.id));
   return (
@@ -61,10 +67,13 @@ export function Cost({
   kind,
   value,
   params,
+  videoInputS,
 }: {
   kind: MediaKind;
   value: string;
   params?: NodeParams;
+  /** Seconds of video the node takes in. */
+  videoInputS?: number;
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
@@ -81,7 +90,7 @@ export function Cost({
   const left = model.free && !ownerPays ? freeLeft(billing, kind) : 0;
   return (
     <span className="cost" title={ownerPays ? t("cost_owner") : undefined}>
-      {left > 0 ? t("cost_free", { n: left }) : t.n("cost_credits", creditsFor(model, params, rules))}
+      {left > 0 ? t("cost_free", { n: left }) : t.n("cost_credits", creditsFor(model, params, rules, videoInputS))}
     </span>
   );
 }

@@ -114,7 +114,7 @@ class GenerationRequest:
     end_user: str = ""
     # Text jobs: instructions before the prompt.
     system: str = ""
-    # Long-running providers (video, and fal images) report their task id through
+    # Long-running providers (video) report their task id through
     # `on_submitted`, so a restarted worker can pass it back as
     # `resume_task_id` and keep polling instead of submitting (and paying)
     # again.

@@ -17,7 +17,11 @@ x-env: &env
   - OPENAI_TEXT_MODEL=${OPENAI_TEXT_MODEL-}
   - OPENAI_TIMEOUT_S=${OPENAI_TIMEOUT_S-}
   - ARK_API_KEY=${ARK_API_KEY-}
-  - FAL_KEY=${FAL_KEY-}
+  - OPEN_ROUTER_KEY=${OPEN_ROUTER_KEY-}
+  # Web links for reference videos: a test bucket, and the key file that opens
+  # only it (mounted into `api` below).
+  - CANVAS_LINK_BUCKET=${CANVAS_LINK_BUCKET-}
+  - GOOGLE_APPLICATION_CREDENTIALS=/run/flowui/link-key.json
   # Stripe. Only the test keys: the live ones in .env are never passed in.
   - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY-}
   - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET-}
@@ -82,6 +86,7 @@ services:
     volumes:
       - ./src:/app/src:ro
       - ../data:/app/data
+      - ${CANVAS_LINK_KEY_FILE:-/dev/null}:/run/flowui/link-key.json:ro
 
   # Unit tests and contract export. Dummy keys: nothing here touches the network.
   # Each test gets its own Postgres schema in the `db` service.

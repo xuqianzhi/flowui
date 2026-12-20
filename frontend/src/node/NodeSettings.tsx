@@ -13,6 +13,7 @@ import {
 } from "../store/billing";
 import { useCanvas } from "../store/canvas";
 import { Cost, ModelSelect } from "./ModelSelect";
+import { inputVideoSeconds } from "../canvas/inputs";
 
 const IMAGE_SIZES: ImageParams["size"][] = ["auto", "1024x1024", "1536x1024", "1024x1536"];
 const IMAGE_QUALITIES: ImageParams["quality"][] = ["auto", "low", "medium", "high"];
@@ -22,10 +23,17 @@ const VIDEO_RESOLUTIONS: VideoParams["resolution"][] = ["480p", "720p", "1080p"]
 export function NodeSettings({ nodeId, params }: { nodeId: string; params: NodeParams }) {
   const t = useT();
   const setParams = useCanvas((s) => s.setParams);
+  const withWhiteModel = useCanvas((s) => Boolean(s.nodes[nodeId]?.white_model_id));
+  const videoInputS = useCanvas((s) => inputVideoSeconds(nodeId, s.edges, s.nodes, s.outputs));
   return (
     <>
       {params.kind === "text" && <span className="gen-node__hint">{t("text_output")}</span>}
-      <ParamFields params={params} onChange={(next) => setParams(nodeId, next)} />
+      <ParamFields
+        params={params}
+        onChange={(next) => setParams(nodeId, next)}
+        withWhiteModel={withWhiteModel}
+        videoInputS={videoInputS}
+      />
     </>
   );
 }
@@ -34,11 +42,16 @@ export function ParamFields({
   params,
   onChange,
   cost = true,
+  withWhiteModel = false,
+  videoInputS,
 }: {
   params: NodeParams;
   onChange: (params: NodeParams) => void;
   /** Show what one generation would cost. */
   cost?: boolean;
+  /** The node has a white model. */
+  withWhiteModel?: boolean;
+  videoInputS?: number;
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
@@ -50,6 +63,7 @@ export function ParamFields({
       <ModelSelect
         kind={params.kind}
         value={params.model}
+        withWhiteModel={withWhiteModel}
         onChange={(id) => {
           const next = { ...params, model: id };
           // A video model's own limits come with it.
@@ -60,7 +74,14 @@ export function ParamFields({
           );
         }}
       />
-      {cost && <Cost kind={params.kind} value={params.model} params={params} />}
+      {cost && (
+        <Cost
+          kind={params.kind}
+          value={params.model}
+          params={params}
+          videoInputS={videoInputS}
+        />
+      )}
     </>
   );
   if (params.kind === "text") return picker;

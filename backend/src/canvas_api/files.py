@@ -18,6 +18,7 @@ import contextlib
 import hashlib
 import hmac
 import logging
+import mimetypes
 import secrets
 import threading
 import time
@@ -54,6 +55,11 @@ class Files(Protocol):
         """A short-lived direct link, if files live in a bucket."""
         ...
 
+    def web_link(self, key: str) -> str | None:
+        """A short-lived link a provider can fetch the file from, if there is a
+        bucket to serve it."""
+        ...
+
 
 def delete_all(files: Files, keys: list[str]) -> None:
     for key in keys:
@@ -64,8 +70,12 @@ def delete_all(files: Files, keys: list[str]) -> None:
 
 
 class LocalFiles:
-    def __init__(self, root: Path) -> None:
+    """`links`: a test bucket for the copies that web links point at. It deletes
+    them by itself after a day."""
+
+    def __init__(self, root: Path, links: GcsFiles | None = None) -> None:
         self.root = root
+        self._links = links
         root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, key: str) -> Path:
@@ -96,6 +106,13 @@ class LocalFiles:
 
     def download_url(self, key: str) -> str | None:
         return None
+
+    def web_link(self, key: str) -> str | None:
+        if self._links is None:
+            return None
+        mime = mimetypes.guess_type(key)[0] or "application/octet-stream"
+        self._links.write(key, self.read(key), mime)
+        return self._links.download_url(key)
 
 
 class GcsFiles:
@@ -165,6 +182,8 @@ class GcsFiles:
             version="v4", expiration=self.LINK_TTL, method="GET", **kwargs
         )
 
+    web_link = download_url
+
 
 class UrlSigner:
     """Signs media links: /api/<kind>/<id>/content?e=<expiry>&s=<signature>.
@@ -196,7 +215,7 @@ class UrlSigner:
         return hmac.compare_digest(sig, self._sig(kind, id_, expires))
 
 
-def make_files(storage: str, bucket: str, data_dir: Path) -> Files:
+def make_files(storage: str, bucket: str, data_dir: Path, link_bucket: str = "") -> Files:
     if storage == "gcs":
         return GcsFiles(bucket)
-    return LocalFiles(data_dir)
+    return LocalFiles(data_dir, GcsFiles(link_bucket) if link_bucket else None)

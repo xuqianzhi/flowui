@@ -7,7 +7,7 @@
 | Sign-in | Firebase Auth (Google, emailed link, optional password) |
 | Images and videos | Cloud Storage for Firebase, bucket `flowui-studio.firebasestorage.app` |
 | Database | Supabase Postgres (session pooler) |
-| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `fal-api-key`; `stripe-secret-key` and `stripe-webhook-secret` once pushed |
+| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `openrouter-api-key`; `stripe-secret-key` and `stripe-webhook-secret` once pushed |
 
 Firebase Hosting forwards `/api/**` to Cloud Run, so the app and the API share
 one address (no CORS). The API runs as **at most one instance**. With
@@ -37,10 +37,11 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
    deploy/setup.sh
    ```
 
-3. **Secrets.** Copies `OPENAI_API_KEY`, `ARK_API_KEY`, `FAL_KEY`,
+3. **Secrets.** Copies `OPENAI_API_KEY`, `ARK_API_KEY`, `OPEN_ROUTER_KEY`,
    `DATABASE_URL` and, when set, the two `STRIPE_LIVE_*` values from
    `backend/.env` into Secret Manager without printing them, and creates the
-   media-link signing secret. **Both `ARK_API_KEY` and `FAL_KEY` must be set:**
+   media-link signing secret. **Both `ARK_API_KEY` and `OPEN_ROUTER_KEY` must be
+   set:**
    the API deploy attaches both.
 
    ```bash
@@ -117,10 +118,10 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 - **Sharing:** whoever creates a collection owns it and pays for what's
   generated in it; they invite editors from its Share page.
 
-## fal and payments
+## OpenRouter and payments
 
 **Every deploy is open to sign-up and charges credits.** Anyone can create an
-account on the free plan, and each such account can cost you up to about $3.75
+account on the free plan, and each such account can cost you up to about $4
 every month (at most `NEW_FREE_PER_DAY` new ones a day). Publish the terms and
 privacy changes (step 5) and set the daily limits before deploying. Admins
 (`ALLOWED_EMAILS`) have the Creator plan free: 4,000 credits each month, and a
@@ -130,12 +131,14 @@ with `DATABASE_URL` set to the live database:
 
 Do these in order.
 
-1. **fal.** The deploy needs `FAL_KEY` in `backend/.env`, pushed with
-   `deploy/push-secrets.sh`. Try each model locally first (each try is billed).
-   FLUX.2 Flash is the default image model, and Seedance 2.0 video runs on
-   fal's US service; admins (`ALLOWED_EMAILS`) can also pick Seedance 2.0
-   Beijing (480p). The key should be able to read request history
-   (`models:requests:read`), so a request whose answer was lost can be found.
+1. **OpenRouter.** The deploy needs `OPEN_ROUTER_KEY` in `backend/.env`, pushed
+   with `deploy/push-secrets.sh`. Try each model locally first (each try is
+   billed); reference videos need the test bucket (`deploy/dev-bucket.sh`).
+   FLUX.2 Klein 4B is the default image model; admins (`ALLOWED_EMAILS`) can also
+   pick Seedance 2.0 Beijing (480p). OpenRouter is prepaid: when its credits or
+   the key's limit run out, every model on it fails. Running videos hold some of
+   the balance too. A `fal-api-key` secret from before is no longer used: delete
+   it once you won't go back to an older API.
 2. **Stripe in test mode, locally.** In `backend/.env`: `STRIPE_SECRET_KEY`
    (test). Create the products and prices, from `backend/`:
 
@@ -178,7 +181,7 @@ Do these in order.
    an account cancels them), and read access to Invoices, Invoice Payments, Prices, Products and Charges.
 5. **Before deploying:** set the effective date in `terms.html`, `refunds.html`
    and `privacy.html` (in `frontend/public/`) to the day of the deploy, check
-   the privacy policy still matches (it names fal, Stripe, Meta and the sign-in methods),
+   the privacy policy still matches (it names OpenRouter, Stripe, Meta and the sign-in methods),
    and set the daily limits above 0.
 6. **Turn it on:** `deploy/push-secrets.sh`, then `deploy/backend.sh` (it
    attaches the Stripe secrets once both exist) and `deploy/frontend.sh`.
@@ -212,7 +215,7 @@ keeps it always up, so nobody waits for a start.
 | `CANVAS_WORKER_CONCURRENCY` | `WORKER_CONCURRENCY` |
 | `--min-instances` | `MIN_INSTANCES` |
 | `CANVAS_STRIPE_TAX`, `CANVAS_APP_URL` | `STRIPE_TAX`, `APP_URL` |
-| `FAL_KEY` | Secret Manager |
+| `OPEN_ROUTER_KEY` | Secret Manager |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Secret Manager, once both are pushed |
 | `META_PIXEL_ID`, `META_TEST_EVENT_CODE` | the same names (default pixel: Flow UI Pixel; no test code) |
 | `META_CAPI_TOKEN` | Secret Manager, once pushed |

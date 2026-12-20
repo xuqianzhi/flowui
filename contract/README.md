@@ -39,6 +39,8 @@ Nothing links out of a node without an ID (`no_id`); a mention that would
 make a loop stays unlinked. So does a mention of a node of the same workflow
 step that has no output yet: it is linked once that node has one, and until
 then it is only text and doesn't hold up generating.
+A video node's **white model** (`white_model_id`) is linked to it too, with or
+without a mention, an ID or an output; deleting that link removes it.
 
 A node may have a `name`: optional, unique in its project ignoring case and
 spacing (`duplicate_name` otherwise). A node's `source` is `generate` (a
@@ -80,6 +82,7 @@ and a `carry`: `all` (every later step is given its results) or `none`
 
 A node's `params.model` picks its model ("" is the default). A collection's
 `node_defaults` and `default_video_ratio` are what new nodes start with.
+`white_model_reference` lets its projects' video nodes set a `white_model_id`.
 
 `runStep` runs a step with a `prompt` (optional), a `count` and an optional
 `text_model` (AI edits take one too). With the
@@ -169,9 +172,10 @@ what the owner's plan allows there.
 | image | 1–10 image refs | `image_edit` |
 | video | 0–9 image refs, 0–3 video refs | `video_generate` |
 
-The node's model (see `listModels`) decides who runs it (`openai`, `fal` or
-`seedance`), and may take fewer inputs (FLUX.2 Flash: 4 images; Veo 3.1: no
-video). Admins are also offered `seedance-2.0-beijing`; anyone else generating
-a node set to it gets `seedance-2.0`.
+The node's model (see `listModels`) decides who runs it (`openai`,
+`openrouter` or `seedance`; `fal` on past jobs), and may take fewer inputs
+(FLUX.2 Klein 4B: 4 images; Veo 3.1: 3 images, no video). Admins are also
+offered `seedance-2.0-beijing`; anyone else generating a node set to it gets
+`seedance-2.0`.
 
 Video references into text or image nodes fail with `unsupported_ref`.

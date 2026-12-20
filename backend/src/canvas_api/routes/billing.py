@@ -51,7 +51,7 @@ def _failed(exc: StripeError) -> ApiError:
 
 def plan_info(plan: plans.Plan, catalog: Catalog) -> PlanInfo:
     video = catalog.get(MediaKind.video, "seedance-2.0")
-    image = catalog.get(MediaKind.image, "flux-2-flash")
+    image = catalog.get(MediaKind.image, "flux-2-klein")
     ad = plan.price(video.price(VideoParams(resolution="480p", duration_s=8)))
     if not plan.free_images_per_day:
         ad += 5 * plan.price(image.price(ImageParams()))

@@ -98,6 +98,8 @@ class Collection(CompleteModel):
     default_video_ratio: VideoRatio = "9:16"
     # The other settings new nodes start with.
     node_defaults: NodeDefaults = Field(default_factory=NodeDefaults)
+    # Whether its projects' video nodes offer a white model reference.
+    white_model_reference: bool = False
     created_at: Timestamp
     updated_at: Timestamp
 
@@ -125,9 +127,12 @@ class CollectionUpdate(ContractModel):
     # ``node_defaults`` is saved whole; its model IDs must be ones the server
     # offers (422). A changed default model also moves every node of that kind
     # in the collection's projects to it; nodes keep their other settings,
-    # except ones the new video model can't make.
+    # except ones the new video model can't make. Nodes with a white model stay
+    # on theirs if the new one takes none.
     default_video_ratio: VideoRatio | None = None
     node_defaults: NodeDefaults | None = None
+    # Turned off, nodes that have a white model keep it, but none can be added.
+    white_model_reference: bool | None = None
 
 
 # --- members and invites ------------------------------------------------------------

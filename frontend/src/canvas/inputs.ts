@@ -29,6 +29,22 @@ export function inputKeys(
     });
 }
 
+/** How many seconds of video its inputs are (billed with what it makes). */
+export function inputVideoSeconds(
+  nodeId: string,
+  edges: Edge[],
+  nodes: Record<string, Node>,
+  outputs: Record<string, Output>,
+): number {
+  let seconds = 0;
+  for (const edge of edges) {
+    if (edge.target_node_id !== nodeId || edge.workflow) continue;
+    const output = outputs[nodes[edge.source_node_id]?.selected_output_id ?? ""];
+    if (output?.kind === "video") seconds += output.asset?.duration_s ?? 0;
+  }
+  return seconds;
+}
+
 export function labelInputs(keys: string[]): InputRef[] {
   return keys.map((key) => {
     const [nodeId, kind, label] = key.split("|") as [string, MediaKind, string];

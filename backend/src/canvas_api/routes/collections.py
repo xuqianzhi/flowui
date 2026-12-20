@@ -97,6 +97,7 @@ def _check_defaults(
 def _moved(
     params: NodeParams,
     has_inputs: bool,
+    has_white_model: bool,
     *,
     model: Model,
     model_id: str,
@@ -104,7 +105,10 @@ def _moved(
     ratio: str,
 ) -> NodeParams:
     """A node's settings on another model (`model_id` as the node names it).
-    What a video model can't make comes from the defaults."""
+    What a video model can't make comes from the defaults. One with a white
+    model keeps its model if the new one takes none."""
+    if has_white_model and not model.white_model:
+        return params
     update: dict = {"model": model_id}
     if isinstance(params, VideoParams):
         if model.by_resolution and params.resolution not in model.by_resolution:

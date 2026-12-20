@@ -53,7 +53,7 @@ _WORKFLOW_SQL = (
 
 
 # A node's settings (and whether it has inputs) moved to another model.
-Switch = Callable[[NodeParams, bool], NodeParams]
+Switch = Callable[[NodeParams, bool, bool], NodeParams]
 
 
 def _limits(r: Row) -> EditorLimits:
@@ -80,6 +80,7 @@ class CollectionsMixin:
             updated_by_email=r["updated_by_email"],
             default_video_ratio=r["default_video_ratio"],
             node_defaults=NodeDefaults.model_validate_json(r["node_defaults"]),
+            white_model_reference=r["white_model_reference"],
             created_at=_dt(r["created_at"]),
             updated_at=_dt(r["updated_at"]),
         )
@@ -177,7 +178,8 @@ class CollectionsMixin:
                 )
             db.execute(
                 "UPDATE collections SET name = ?, instruction = ?, "
-                "default_video_ratio = ?, node_defaults = ?, version = version + 1, "
+                "default_video_ratio = ?, node_defaults = ?, white_model_reference = ?, "
+                "version = version + 1, "
                 "updated_by = ?, updated_at = ? WHERE id = ?",
                 (
                     body.name if body.name is not None else row["name"],
@@ -186,6 +188,9 @@ class CollectionsMixin:
                     body.node_defaults.model_dump_json()
                     if body.node_defaults
                     else row["node_defaults"],
+                    row["white_model_reference"]
+                    if body.white_model_reference is None
+                    else body.white_model_reference,
                     user_id,
                     _ts(now()),
                     collection_id,
@@ -199,15 +204,19 @@ class CollectionsMixin:
         self, db: Db, collection_id: str, kind: MediaKind, switch: Switch
     ) -> None:
         rows = db.execute(
-            "SELECT n.id, n.params, EXISTS (SELECT 1 FROM edges e WHERE e.target_node_id "
-            "= n.id AND e.deleted_at IS NULL) AS has_inputs "
+            "SELECT n.id, n.params, n.white_model_id, EXISTS (SELECT 1 FROM edges e "
+            "WHERE e.target_node_id = n.id AND e.deleted_at IS NULL) AS has_inputs "
             "FROM nodes n JOIN projects p ON p.id = n.project_id "
             "WHERE p.collection_id = ? AND n.kind = ? AND n.source = ?",
             (collection_id, kind.value, NodeSource.generate.value),
         ).fetchall()
         params_type = type(default_params(kind))
         for r in rows:
-            params = switch(params_type.model_validate_json(r["params"]), r["has_inputs"])
+            params = switch(
+                params_type.model_validate_json(r["params"]),
+                r["has_inputs"],
+                r["white_model_id"] is not None,
+            )
             db.execute(
                 "UPDATE nodes SET params = ? WHERE id = ?", (params.model_dump_json(), r["id"])
             )

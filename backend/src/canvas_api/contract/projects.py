@@ -19,6 +19,8 @@ class Project(CompleteModel):
     description: str
     # Its collection's instruction, read live (edited in the collection).
     collection_instruction: str = ""
+    # Its collection's setting, also read live.
+    white_model_reference: bool = False
     # Its collection's active workflow (see contract/collections.py).
     workflow: WorkflowDefinition
     created_at: Timestamp

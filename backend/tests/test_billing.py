@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -21,7 +22,7 @@ from canvas_api.billing import identity
 from canvas_api.billing.stripe import form, verify_event
 from canvas_api.contract import MediaKind, Operation
 from canvas_api.errors import ApiError
-from canvas_api.providers.fal import FalGenerator
+from canvas_api.providers.openrouter import OpenRouterGenerator
 from canvas_api.store import now
 from canvas_api.store.billing import Item
 
@@ -82,7 +83,7 @@ def node_with(client, project, kind: str, prompt: str, params: dict) -> dict:
     return response.json()
 
 
-def image_node(client, project, model: str = "flux-2-flash") -> dict:
+def image_node(client, project, model: str = "flux-2-klein") -> dict:
     return node_with(client, project, "image", "a mug", {"model": model})
 
 
@@ -526,19 +527,10 @@ def test_the_grant_command_adds_credits(paid, billing_settings, monkeypatch, cap
         grant_credits.main()
 
 
-def test_a_fal_image_goes_from_submit_to_a_saved_file(billing_settings, fake_video, fake_text):
-    url = "https://queue.fal.run/fal-ai/flux-2/requests/r1"
-
-    def fal(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST":
-            return httpx.Response(200, json={"response_url": url})
-        if str(request.url) == f"{url}/status":
-            return httpx.Response(200, json={"status": "COMPLETED"})
-        if str(request.url) == url:
-            return httpx.Response(200, json={"images": [{"url": "https://files.example/a"}]})
-        return httpx.Response(200, content=PNG)
-
-    generator = FalGenerator("key", poll_interval_s=0, transport=httpx.MockTransport(fal))
+def test_an_openrouter_image_goes_from_request_to_a_saved_file(billing_settings, fake_text):
+    answer = {"data": [{"b64_json": base64.b64encode(PNG).decode()}], "usage": {"cost": 0.014}}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+    generator = OpenRouterGenerator("key", transport=transport)
     app = create_app(billing_settings, {Operation.image_generate: generator}, fake_text)
     with signed_in(app) as client:
         client.get("/api/me")

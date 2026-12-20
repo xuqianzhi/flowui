@@ -1392,6 +1392,11 @@ export interface components {
             updated_by_email: string | null;
             /** Version */
             version: number;
+            /**
+             * White Model Reference
+             * @default false
+             */
+            white_model_reference: boolean;
             your_role: components["schemas"]["Role"];
         };
         /** CollectionAsset */
@@ -1495,6 +1500,11 @@ export interface components {
             updated_by_email: string | null;
             /** Version */
             version: number;
+            /**
+             * White Model Reference
+             * @default false
+             */
+            white_model_reference: boolean;
             your_role: components["schemas"]["Role"];
         };
         /**
@@ -1511,6 +1521,8 @@ export interface components {
             node_defaults?: components["schemas"]["NodeDefaults"] | null;
             /** Version */
             version: number;
+            /** White Model Reference */
+            white_model_reference?: boolean | null;
         };
         /** CollectionWorkflow */
         CollectionWorkflow: {
@@ -1979,6 +1991,16 @@ export interface components {
             max_videos: number;
             /** Ratios */
             ratios: string[] | null;
+            /**
+             * Video Input Rate
+             * @default 0
+             */
+            video_input_rate: number;
+            /**
+             * White Model
+             * @default false
+             */
+            white_model: boolean;
         };
         /** Node */
         Node: {
@@ -2025,6 +2047,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** White Model Id */
+            white_model_id: string | null;
             /** Workflow Item */
             workflow_item: number | null;
             /** Workflow Step */
@@ -2096,6 +2120,8 @@ export interface components {
             /** Selected Output Id */
             selected_output_id?: string | null;
             size?: components["schemas"]["Size"] | null;
+            /** White Model Id */
+            white_model_id?: string | null;
         };
         /**
          * Operation
@@ -2228,6 +2254,11 @@ export interface components {
              */
             updated_at: string;
             viewport: components["schemas"]["Viewport"];
+            /**
+             * White Model Reference
+             * @default false
+             */
+            white_model_reference: boolean;
             workflow: components["schemas"]["WorkflowDefinition"];
         };
         /** ProjectCreate */
@@ -2334,6 +2365,11 @@ export interface components {
              */
             video_count: number;
             viewport: components["schemas"]["Viewport"];
+            /**
+             * White Model Reference
+             * @default false
+             */
+            white_model_reference: boolean;
             workflow: components["schemas"]["WorkflowDefinition"];
         };
         /**
@@ -2351,7 +2387,7 @@ export interface components {
          * Provider
          * @enum {string}
          */
-        Provider: "openai" | "seedance" | "fal";
+        Provider: "openai" | "seedance" | "openrouter" | "fal";
         /**
          * ResolvedRef
          * @description A reference as it was used by a job.

@@ -283,7 +283,7 @@ def test_generate_image_end_to_end(client, fake_image):
     assert response.status_code == 202
     job = response.json()
     assert job["status"] in ("queued", "running", "succeeded")
-    assert job["provider"] == "fal"
+    assert job["provider"] == "openrouter"
     assert job["operation"] == "image_generate"
     assert job["input"]["prompt"] == "a red fox"
 
@@ -366,7 +366,7 @@ def test_generate_video_with_image_and_video_references(client, fake_video):
 
     clip_job = wait_for_job(client, generate(client, clip).json()["id"])
     assert clip_job["status"] == "succeeded"
-    assert clip_job["provider"] == "fal"
+    assert clip_job["provider"] == "openrouter"
     assert clip_job["provider_task_id"] == "cgt-1"
     asset = client.get(f"/api/nodes/{clip}/outputs").json()[0]["asset"]
     assert (asset["kind"], asset["mime"], asset["duration_s"]) == ("video", "video/mp4", 4)

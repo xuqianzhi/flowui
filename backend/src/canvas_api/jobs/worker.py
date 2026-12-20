@@ -3,9 +3,10 @@
 Jobs live in the database, so the queue survives restarts: queued jobs are
 re-queued on start. A job that was running when the process stopped picks up
 where it left off if its provider can resume it: Seedance on Ark by its
-task's id, fal by its request's URL, or, if the stop came while the request
-was being sent, by looking it up (see providers/billing_safety.py). Otherwise
-it is marked failed, as its provider call is lost.
+task's id (or, if the stop came while the request was being sent, by looking
+it up), a video on OpenRouter by its status URL (see
+providers/billing_safety.py). Otherwise it is marked failed, as its provider
+call is lost.
 
 An image or video waits ``send_delay_s`` before it runs; only a job not yet
 sent can be canceled. A failed or canceled job is refunded.
@@ -21,11 +22,11 @@ from functools import partial
 
 from ..billing import costs
 from ..catalog import Catalog
-from ..contract import ErrorCode, Job, JobStatus, MediaKind, Operation, Provider
+from ..contract import ErrorCode, Job, JobStatus, Operation
 from ..errors import ApiError
 from ..providers.base import SHUTDOWN, GenerationRequest, Generator, ProviderError
 from ..store import Store
-from .queue import input_video_seconds, ref_file
+from .queue import ref_file
 
 log = logging.getLogger(__name__)
 
@@ -188,9 +189,6 @@ class Worker:
                 )
             )
 
-        if job.provider == Provider.fal:
-            self._keep_cost(partial(self._record_fal_cost, job, request))
-
         media = None
         if result.data is not None:
             media = (
@@ -215,15 +213,6 @@ class Worker:
             record()
         except Exception:
             log.exception("could not record a cost")
-
-    def _record_fal_cost(self, job: Job, request: GenerationRequest) -> None:
-        """fal reports no cost: estimate it for what was just made."""
-        video_input_s = input_video_seconds(
-            [self._store.get_output(ref.output_id) for ref in job.input.refs]
-        )
-        images = sum(f.kind == MediaKind.image for f in request.files)
-        usd = costs.estimate_fal(job.input.params, images, video_input_s)
-        self._store.record_cost(usd, 0, 0, job_id=job.id)
 
     def _refund_unstarted(self, job_id: str) -> None:
         """A job canceled or deleted before it ever ran costs nothing."""

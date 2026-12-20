@@ -16,9 +16,10 @@ import {
   useRules,
 } from "../store/billing";
 import { useCanvas } from "../store/canvas";
-import { MediaThumb } from "./MediaThumb";
-import { useChosenOutput, useNodeGenerating, useStepRunning } from "./NodePreview";
+import { useNodeGenerating, useStepRunning } from "./NodePreview";
 import { NodeSettings } from "./NodeSettings";
+import { RefChip } from "./RefChip";
+import { WhiteModelTile } from "./WhiteModelTile";
 
 /** What the payer's plan lacks of these settings ("": nothing). */
 function planLacks(
@@ -50,6 +51,16 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   const stepRunning = useStepRunning(nodeId);
   // Only a job still waiting can be canceled: after that the model has it.
   const sent = useCanvas((s) => s.jobs[nodeId]?.status === "running");
+  const whiteGone = useCanvas((s) => {
+    const id = s.nodes[nodeId]?.white_model_id;
+    return Boolean(id) && s.nodes[id!]?.kind !== "video";
+  });
+  // Where the collection turns it on, and on any node that has one.
+  const showsWhiteModel = useCanvas((s) => {
+    const shown = s.nodes[nodeId];
+    if (shown?.params.kind !== "video") return false;
+    return Boolean(s.project?.white_model_reference || shown.white_model_id);
+  });
   const generate = useCanvas((s) => s.generate);
   const cancel = useCanvas((s) => s.cancel);
   // "Edit prompt with AI" open under the card.
@@ -70,7 +81,11 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
     limit = t(ownerPays ? "limit_plan_owner" : "limit_plan", { what: locked });
   } else if (model && params.kind !== "text") {
     const name = model.label;
-    if (images > model.max_images) {
+    if (whiteGone) {
+      limit = t("limit_white_model_gone");
+    } else if (node.white_model_id && !model.white_model) {
+      limit = t("limit_white_model", { model: name });
+    } else if (images > model.max_images) {
       limit = t("limit_images", { model: name, n: model.max_images });
     } else if (videos > model.max_videos && params.kind === "video") {
       limit = model.max_videos
@@ -109,11 +124,17 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
             text={t("pending_mention", names(unlinked.pending))}
           />
         )}
-        {inputs.length > 0 && (
+        {(inputs.length > 0 || showsWhiteModel) && (
           <div className="gen-node__refs" aria-label={t("inputs_aria")}>
-            {inputs.map((input) => (
-              <RefChip key={input.nodeId} nodeId={input.nodeId} label={input.label} />
-            ))}
+            {showsWhiteModel && params.kind === "video" && (
+              <WhiteModelTile nodeId={nodeId} params={params} />
+            )}
+            {/* The white model has its own place, mentioned in the prompt or not. */}
+            {inputs
+              .filter((input) => input.nodeId !== node.white_model_id)
+              .map((input) => (
+                <RefChip key={input.nodeId} nodeId={input.nodeId} label={input.label} />
+              ))}
           </div>
         )}
         <MentionPrompt
@@ -180,26 +201,6 @@ function NodeAlert({ word, text, warn = false }: { word: string; text: string; w
         {word}
       </span>
       <div className="node-alert__detail">{text}</div>
-    </div>
-  );
-}
-
-/** One referenced node: a thumbnail of its selected take, numbered. */
-function RefChip({ nodeId, label }: { nodeId: string; label: string }) {
-  const t = useT();
-  const output = useChosenOutput(nodeId);
-  const prompt = useCanvas((s) => s.nodes[nodeId]?.prompt.trim());
-  const title = prompt || t("untitled_node");
-  const url = output?.asset?.url;
-  return (
-    <div
-      className={`ref-chip${output ? "" : " ref-chip--empty"}`}
-      title={output ? `${label}: ${title}` : `${label}: ${title}${t("no_output_suffix")}`}
-    >
-      {url && output && output.kind !== "text" && <MediaThumb kind={output.kind} url={url} />}
-      {output?.kind === "text" && <span className="ref-chip__text">T</span>}
-      {!url && output?.kind !== "text" && <span className="ref-chip__blank" />}
-      <span className="ref-chip__label">{label}</span>
     </div>
   );
 }

@@ -25,7 +25,7 @@ ENV_VARS+="|CANVAS_STRIPE_TAX=${STRIPE_TAX:-1}|CANVAS_APP_URL=${APP_URL:-https:/
 
 SECRETS="OPENAI_API_KEY=openai-api-key:latest,ARK_API_KEY=ark-api-key:latest"
 SECRETS+=",DATABASE_URL=database-url:latest,CANVAS_URL_SECRET=canvas-url-secret:latest"
-SECRETS+=",FAL_KEY=fal-api-key:latest"
+SECRETS+=",OPEN_ROUTER_KEY=openrouter-api-key:latest"
 # Payments, once the live Stripe secrets have been pushed. Until then people
 # have their trial and granted credits, and can't buy more.
 has_secret() { gcloud secrets describe "$1" --project "$PROJECT" >/dev/null 2>&1; }

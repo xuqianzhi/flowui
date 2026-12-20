@@ -21,23 +21,25 @@ The rules:
    can't cancel one that has been sent (jobs/worker.py).
 7. The provider must not retry on its own.
 
-========================  ==========  ==========  ==========  ===========
-rule                      Ark         fal         OpenAI      OpenAI
-                          (Seedance)  (all)       images      text
-========================  ==========  ==========  ==========  ===========
-1 never resent            yes         yes         yes         yes [a]
-2 told apart              seed        contents    request id  request id
-3 looked up               yes         yes [b]     no [c]      no [c][d]
-4 resumed                 yes         yes         no [c]      no [c]
-5 reads retried           yes         yes         no reads    no reads
-6 canceled                if queued   yes         no [e]      no [e]
-7 no provider retries     none        turned off  none        none
-========================  ==========  ==========  ==========  ===========
+========================  ==========  ===========  ==========  ===========
+rule                      Ark         OpenRouter   OpenAI      OpenAI
+                          (Seedance)  (all) [f]    images      text
+========================  ==========  ===========  ==========  ===========
+1 never resent            yes         yes          yes         yes [a]
+2 told apart              seed        no [b]       request id  request id
+3 looked up               yes         no [b]       no [c]      no [c][d]
+4 resumed                 yes         videos       no [c]      no [c]
+5 reads retried           yes         yes          no reads    no reads
+6 canceled                if queued   no [b]       no [e]      no [e]
+7 no provider retries     none        none         none        none
+========================  ==========  ===========  ==========  ===========
 
 a. A step run or AI edit asks once more when an answer arrives but can't be
    read (routes/workflow.py): a second paid call, on purpose.
-b. fal has no id of ours to search by: its history is matched by what was
-   sent. Not finding it proves nothing, so the job says it may be billed.
+b. OpenRouter documents no idempotency key, no search for a job whose answer
+   was lost and no way to cancel one. A lost video says it may have been made;
+   its activity page shows whether it was billed. An image that never reached
+   us is not billed.
 c. OpenAI answers on the same connection and hands out no id before that:
    there is nothing to save, resume or fetch once it is lost. Its API
    documents no idempotency key either. ``X-Client-Request-Id`` is sent so
@@ -45,6 +47,7 @@ c. OpenAI answers on the same connection and hands out no id before that:
 d. Chat completions can be listed only if stored (``store: true``), which
    keeps users' prompts at OpenAI, so it is left off.
 e. OpenAI documents no way to cancel these calls.
+f. providers/fal.py follows the rules too; no model uses it.
 
 The rest of the app's guards (each small, where the thing it guards is):
 
@@ -201,7 +204,8 @@ async def download(
     **options: Any,
 ) -> bytes:
     """Rule 5: fetch a finished result, trying again if it breaks off. `url`
-    is a public or pre-signed one: no credentials go with it."""
+    is a public or pre-signed one, unless `options` has the headers it needs
+    (httpx drops a key when redirected to another host)."""
     for attempt in range(1, SEND_ATTEMPTS + 1):
         last = attempt == SEND_ATTEMPTS
         try:

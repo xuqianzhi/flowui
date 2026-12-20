@@ -422,6 +422,11 @@
             "title": "Version",
             "type": "integer"
           },
+          "white_model_reference": {
+            "default": false,
+            "title": "White Model Reference",
+            "type": "boolean"
+          },
           "your_role": {
             "$ref": "#/components/schemas/Role"
           }
@@ -437,6 +442,7 @@
           "updated_by_email",
           "default_video_ratio",
           "node_defaults",
+          "white_model_reference",
           "created_at",
           "updated_at"
         ],
@@ -668,6 +674,11 @@
             "title": "Version",
             "type": "integer"
           },
+          "white_model_reference": {
+            "default": false,
+            "title": "White Model Reference",
+            "type": "boolean"
+          },
           "your_role": {
             "$ref": "#/components/schemas/Role"
           }
@@ -683,6 +694,7 @@
           "updated_by_email",
           "default_video_ratio",
           "node_defaults",
+          "white_model_reference",
           "created_at",
           "updated_at",
           "project_count",
@@ -752,6 +764,17 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "white_model_reference": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "White Model Reference"
           }
         },
         "required": [
@@ -1800,6 +1823,16 @@
               }
             ],
             "title": "Ratios"
+          },
+          "video_input_rate": {
+            "default": 0,
+            "title": "Video Input Rate",
+            "type": "number"
+          },
+          "white_model": {
+            "default": false,
+            "title": "White Model",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1814,7 +1847,9 @@
           "max_images",
           "max_videos",
           "ratios",
-          "durations"
+          "durations",
+          "white_model",
+          "video_input_rate"
         ],
         "title": "ModelInfo",
         "type": "object"
@@ -1941,6 +1976,21 @@
             "title": "Updated At",
             "type": "string"
           },
+          "white_model_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "nod_a91x"
+                ],
+                "pattern": "^nod_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "White Model Id"
+          },
           "workflow_item": {
             "anyOf": [
               {
@@ -1975,6 +2025,7 @@
           "size",
           "prompt",
           "params",
+          "white_model_id",
           "selected_output_id",
           "workflow_step",
           "workflow_item",
@@ -2232,6 +2283,21 @@
                 "type": "null"
               }
             ]
+          },
+          "white_model_id": {
+            "anyOf": [
+              {
+                "examples": [
+                  "nod_a91x"
+                ],
+                "pattern": "^nod_[A-Za-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "White Model Id"
           }
         },
         "title": "NodeUpdate",
@@ -2576,6 +2642,11 @@
           "viewport": {
             "$ref": "#/components/schemas/Viewport"
           },
+          "white_model_reference": {
+            "default": false,
+            "title": "White Model Reference",
+            "type": "boolean"
+          },
           "workflow": {
             "$ref": "#/components/schemas/WorkflowDefinition"
           }
@@ -2587,6 +2658,7 @@
           "viewport",
           "description",
           "collection_instruction",
+          "white_model_reference",
           "workflow",
           "created_at",
           "updated_at"
@@ -2813,6 +2885,11 @@
           "viewport": {
             "$ref": "#/components/schemas/Viewport"
           },
+          "white_model_reference": {
+            "default": false,
+            "title": "White Model Reference",
+            "type": "boolean"
+          },
           "workflow": {
             "$ref": "#/components/schemas/WorkflowDefinition"
           }
@@ -2824,6 +2901,7 @@
           "viewport",
           "description",
           "collection_instruction",
+          "white_model_reference",
           "workflow",
           "created_at",
           "updated_at",
@@ -2884,6 +2962,7 @@
         "enum": [
           "openai",
           "seedance",
+          "openrouter",
           "fal"
         ],
         "title": "Provider",

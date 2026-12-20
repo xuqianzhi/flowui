@@ -59,7 +59,8 @@ PURGE_AFTER = timedelta(days=1)
 # A project row as `_project` reads it: with its collection's active
 # workflow as `workflow`. Add "WHERE ..." (projects are `p`).
 PROJECT_SQL = (
-    "SELECT p.*, w.definition AS workflow, c.instruction AS collection_instruction "
+    "SELECT p.*, w.definition AS workflow, c.instruction AS collection_instruction, "
+    "c.white_model_reference "
     "FROM projects p "
     "JOIN collections c ON c.id = p.collection_id "
     "JOIN collection_workflows w ON w.id = c.active_workflow_id "
@@ -252,6 +253,7 @@ class StoreBase:
             viewport=Viewport.model_validate_json(r["viewport"]),
             description=r["description"],
             collection_instruction=r.get("collection_instruction") or "",
+            white_model_reference=bool(r.get("white_model_reference")),
             workflow=_workflow_of(r["workflow"]),
             created_at=_dt(r["created_at"]),
             updated_at=_dt(r["updated_at"]),
@@ -270,6 +272,7 @@ class StoreBase:
             size=Size.model_validate_json(r["size"]) if r["size"] else None,
             prompt=r["prompt"],
             params=_PARAMS.validate_json(r["params"]),
+            white_model_id=r["white_model_id"],
             selected_output_id=r["selected_output_id"],
             workflow_step=r["workflow_step"],
             workflow_item=_int_or_none(r["workflow_item"]),

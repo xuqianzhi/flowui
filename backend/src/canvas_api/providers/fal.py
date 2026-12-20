@@ -1,5 +1,8 @@
 """Images and videos from models hosted by fal, over its queue API.
 
+Not in use: every model it ran is on OpenRouter (openrouter.py) or no longer
+offered. Kept because we might use it in the future.
+
 Submit a request, poll its status, fetch the result and download the file.
 Reference files go inline as data URIs, shrunk like every provider's
 (``RefFile.load``). An image for a Seedance model is also padded to an aspect

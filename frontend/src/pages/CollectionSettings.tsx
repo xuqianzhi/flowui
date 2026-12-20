@@ -104,6 +104,21 @@ export function CollectionSettings({ view }: { view: CollectionView }) {
             </fieldset>
           </section>
         ))}
+        <section className="settings__row">
+          <div>
+            <h2 className="settings__label">{t("white_model")}</h2>
+            <p className="home__help">{t("cs_white_model_help")}</p>
+          </div>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={collection.white_model_reference}
+              disabled={busy}
+              onChange={(e) => void save({ white_model_reference: e.target.checked })}
+            />
+            {t("cs_white_model")}
+          </label>
+        </section>
         {error && (
           <p className="home__error" role="alert">
             {error}

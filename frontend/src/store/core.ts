@@ -30,18 +30,17 @@ export const toFlowEdge = (edge: Edge): RefFlowEdge => ({
   ...(edge.workflow ? { className: "edge--workflow", deletable: false, selectable: false } : {}),
 });
 
-/** Would source -> target close a cycle? (Does target already reach source?) */
-export function reaches(edges: Edge[], from: string, to: string): boolean {
+/** A node and everything made from it. */
+export function madeFrom(edges: Edge[], from: string): Set<string> {
   const stack = [from];
   const seen = new Set<string>();
   while (stack.length) {
     const node = stack.pop()!;
-    if (node === to) return true;
     if (seen.has(node)) continue;
     seen.add(node);
     for (const e of edges) if (e.source_node_id === node) stack.push(e.target_node_id);
   }
-  return false;
+  return seen;
 }
 
 /** An error as the UI words it (in the current language). */
@@ -175,7 +174,7 @@ export function createCore(set: SetState, get: GetState) {
 
   /** Whether a node update can change links (or other nodes' prompts). */
   function changesLinks(body: NodeUpdate): boolean {
-    return ["prompt", "name", "kind"].some((key) => key in body);
+    return ["prompt", "name", "kind", "white_model_id"].some((key) => key in body);
   }
 
   /**
@@ -591,25 +590,30 @@ export function createCore(set: SetState, get: GetState) {
   async function deleteNow(
     nodeIds: string[],
     edgeIds: string[],
-  ): Promise<{ all: string[]; loose: string[]; prompts: Record<string, string> }> {
+  ): Promise<{ all: string[]; loose: string[]; targets: Record<string, NodeUpdate> }> {
     // Save typing first, so a restored node comes back with it.
     await flushTyping(nodeIds);
     const touching = get()
       .edges.filter((e) => nodeIds.includes(e.source_node_id) || nodeIds.includes(e.target_node_id))
       .map((e) => e.id);
     const loose = edgeIds.filter((id) => !touching.includes(id));
-    // Deleting a main-input link removes its "@ID" from the target's prompt:
-    // remember those prompts, so undo can put the mentions (and links) back.
-    const prompts: Record<string, string> = {};
+    // Deleting a main-input link removes its "@ID" from the target's prompt, and
+    // the target's white model if it is that: remember both, so undo can put
+    // them (and the links) back.
+    const targets: Record<string, NodeUpdate> = {};
     for (const id of loose) {
       const edge = get().edges.find((e) => e.id === id);
       const target = edge && !edge.workflow ? get().nodes[edge.target_node_id] : undefined;
-      if (target) prompts[target.id] ??= target.prompt;
+      if (!target) continue;
+      targets[target.id] ??= { prompt: target.prompt, white_model_id: target.white_model_id };
+      if (target.white_model_id === edge?.source_node_id) {
+        putNode({ ...target, white_model_id: null });
+      }
     }
     removeLocal(nodeIds, edgeIds);
     await apiDelete(nodeIds, loose);
     await refreshLinks();
-    return { all: [...new Set([...touching, ...loose])], loose, prompts };
+    return { all: [...new Set([...touching, ...loose])], loose, targets };
   }
 
   /** Take the server's whole graph (after a workflow change), keeping what
@@ -683,6 +687,11 @@ export function createCore(set: SetState, get: GetState) {
   async function applyNode(nodeId: string, body: NodeUpdate) {
     const node = get().nodes[nodeId];
     if (!node) throw new Error(t("node_gone"));
+    if (body.white_model_id && !get().project?.white_model_reference) {
+      // Turned off since: the server would refuse all of it.
+      body = { ...body };
+      delete body.white_model_id;
+    }
     putNode({ ...node, ...(body as Partial<Node>) });
     if (body.position) {
       const position = body.position;

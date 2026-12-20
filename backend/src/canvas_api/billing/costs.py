@@ -1,9 +1,9 @@
 """What each use cost us at the providers, to check the credit prices against.
 
-OpenAI reports the tokens a call used, so its cost is worked out from them.
-fal reports none, so its cost is estimated from what was asked for. Both use
-the list prices here (US dollars): update them with the providers'. Work on
-Volcengine Ark has no cost recorded.
+OpenAI reports the tokens a call used, so its cost is worked out from them,
+at the list prices here (US dollars): update them with OpenAI's. OpenRouter
+reports the cost itself (the 5.5% fee it adds when you buy credits is not in
+it). Work on Volcengine Ark has no cost recorded.
 """
 
 from __future__ import annotations
@@ -13,8 +13,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from ..contract import ImageParams, NodeParams, VideoParams
-
 # Per million tokens: (text in, image in, out).
 TOKEN_USD = {
     "gpt-6-luna": (0.10, 0.10, 0.50),
@@ -22,19 +20,6 @@ TOKEN_USD = {
     "gpt-image-2.6-sunburst": (5.0, 8.0, 30.0),
     "gpt-image-2.6-flare": (5.0, 8.0, 30.0),
 }
-FLUX_USD_PER_MEGAPIXEL = 0.005
-IMAGE_USD = {"seedream-4.5": 0.04, "nano-banana-pro": 0.15}
-VIDEO_USD_PER_SECOND = {
-    "seedance-2.0": {"480p": 0.1406, "720p": 0.3024, "1080p": 0.7484},
-    "seedance-2.5": {"480p": 0.2205, "720p": 0.473, "1080p": 1.164},
-    "wan-3.0": {"480p": 0.05, "720p": 0.10, "1080p": 0.20},
-    "magi-2": {"1080p": 0.10},
-    "veo-3.1": {"720p": 0.40, "1080p": 0.40},
-}
-# A video input's seconds, billed at this share (Wan bills them in full).
-VIDEO_INPUT_SHARE = {"seedance-2.0": 0.614, "seedance-2.5": 0.614}
-# These bill the output's seconds only.
-FREE_VIDEO_INPUTS = {"magi-2"}
 
 
 @dataclass
@@ -81,28 +66,8 @@ def report_tokens(model: str, usage: dict | None) -> None:
     current.usd = (current.usd or 0) + cost
 
 
-def estimate_fal(
-    params: NodeParams, image_inputs: int, video_input_s: float = 0
-) -> float | None:
-    """fal's list price for a finished image or video."""
-    if isinstance(params, ImageParams):
-        if params.model == "flux-2-flash":
-            width, height = (
-                (int(n) for n in params.size.split("x"))
-                if params.size != "auto"
-                else (1024, 1024)
-            )
-            # Each input is resized to a megapixel.
-            return FLUX_USD_PER_MEGAPIXEL * (width * height / 1_048_576 + image_inputs)
-        return IMAGE_USD.get(params.model)
-    if isinstance(params, VideoParams):
-        rate = VIDEO_USD_PER_SECOND.get(params.model, {}).get(params.resolution)
-        if rate is None:
-            return None
-        if params.model in FREE_VIDEO_INPUTS:
-            video_input_s = 0
-        share = VIDEO_INPUT_SHARE.get(params.model)
-        if share and video_input_s:
-            return rate * share * (params.duration_s + video_input_s)
-        return rate * (params.duration_s + video_input_s)
-    return None
+def report_usd(cost: object) -> None:
+    """Add a cost a provider gave in dollars (ignored if it gave none)."""
+    current = _current.get()
+    if current is not None and isinstance(cost, int | float):
+        current.usd = (current.usd or 0) + cost

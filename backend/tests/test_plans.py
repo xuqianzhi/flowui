@@ -64,7 +64,7 @@ def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
     assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
     rules = paid.get("/api/billing").json()["rules"]
     assert (rules["id"], rules["resolutions"], rules["discount_pct"]) == ("free", ["480p"], 0)
-    assert rules["models"] == ["flux-2-flash", "gpt-6-luna", "wan-3.0"]
+    assert rules["models"] == ["flux-2-klein", "gpt-6-luna", "wan-3.0"]
 
 
 def test_each_paid_plan_discounts_and_limits_its_own_way(
@@ -78,10 +78,10 @@ def test_each_paid_plan_discounts_and_limits_its_own_way(
     assert balance(paid) == 1000 - 48  # 4 s at 12, no discount
     subscribe(paid, billing_settings, stripe, "creator")
     assert generate(paid, video_node(paid, project, "480p", "seedance-2.5")).status_code == 202
-    assert balance(paid) == 952 - 96  # 4 s at 27, less 12%, rounded up
+    assert balance(paid) == 952 - 64  # 4 s at 18, less 12%, rounded up
     subscribe(paid, billing_settings, stripe, "studio")
     assert generate(paid, video_node(paid, project, "480p", "seedance-2.5")).status_code == 202
-    assert balance(paid) == 856 - 89  # less 18%
+    assert balance(paid) == 888 - 60  # less 18%
 
 
 def test_bought_credits_keep_starters_models_without_a_subscription(
@@ -155,7 +155,7 @@ def test_a_shared_collection_goes_by_its_owners_plan(paid, billing_settings, str
     assert sent.status_code == 202, sent.text
     rules = paid.get(f"/api/collections/{collection}/plan", headers=bob).json()
     assert (rules["id"], rules["discount_pct"], rules["models"]) == ("studio", 18, None)
-    assert balance(paid) == 1000 - 89
+    assert balance(paid) == 1000 - 60
 
 
 def test_with_billing_off_nothing_is_limited(client):
@@ -174,7 +174,7 @@ def test_the_price_list_starts_with_the_free_plan(paid):
     assert (free["credits"], free["ads"], free["projects"]) == (300, 0, 1)
     assert free["model_names"]["video"] == ["Wan 3.0"]
     assert (studio["usd"], studio["model_names"], studio["projects"]) == (139, None, None)
-    assert [p["ads"] for p in (starter, creator, studio)] == [10, 33, 98]
+    assert [p["ads"] for p in (starter, creator, studio)] == [14, 47, 139]
 
 
 def test_an_old_studio_price_still_names_its_plan():

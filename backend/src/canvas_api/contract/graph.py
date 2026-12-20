@@ -148,6 +148,10 @@ class Node(CompleteModel):
     size: Size | None = None
     prompt: str = ""
     params: NodeParams
+    # A generated video node's white model reference: the video node whose
+    # camera, motion and timing it copies, but not its looks. It is linked like
+    # a node the prompt mentions.
+    white_model_id: NodeId | None = None
     # The take that downstream references resolve to. Null until the node has
     # produced an output; set automatically to the newest take on success.
     selected_output_id: OutputId | None = None
@@ -211,6 +215,10 @@ class NodeUpdate(ContractModel):
     size: Size | None = None
     prompt: str | None = Field(default=None, max_length=20_000)
     params: NodeParams | None = None
+    # Explicit null removes it. Setting one needs the collection's
+    # ``white_model_reference``, and fails with ``cycle`` if that node depends
+    # on this one.
+    white_model_id: NodeId | None = None
     selected_output_id: OutputId | None = None
 
     @model_validator(mode="after")

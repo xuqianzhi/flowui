@@ -179,6 +179,12 @@ class GraphMixin:
                 f"params.kind {params.kind!r} does not match node kind {kind.value!r}",
             )
 
+        white_model = node.white_model_id if kind == MediaKind.video else None
+        if "white_model_id" in changes and body.white_model_id != node.white_model_id:
+            white_model = body.white_model_id
+            if white_model is not None:
+                self._check_white_model(node, kind, white_model)
+
         selected = node.selected_output_id
         if "selected_output_id" in changes:
             selected = body.selected_output_id
@@ -209,7 +215,8 @@ class GraphMixin:
                     self._rename_mentions(db, node.project_id, node_id, node.name, name)
             db.execute(
                 "UPDATE nodes SET kind = ?, title = ?, position = ?, size = ?, prompt = ?, "
-                "params = ?, selected_output_id = ?, edited = ?, updated_at = ? WHERE id = ?",
+                "params = ?, white_model_id = ?, selected_output_id = ?, edited = ?, "
+                "updated_at = ? WHERE id = ?",
                 (
                     kind.value,
                     name or "",
@@ -217,6 +224,7 @@ class GraphMixin:
                     size.model_dump_json() if size else None,
                     prompt,
                     params.model_dump_json(),
+                    white_model,
                     selected,
                     edited,
                     _ts(now()),
@@ -226,6 +234,27 @@ class GraphMixin:
             self.sync_links(db, node.project_id)
             self._touch_project(db, node.project_id)
         return self.get_node(node_id)
+
+    def _check_white_model(self, node: Node, kind: MediaKind, white_model_id: str) -> None:
+        """Raise unless `node` (as a `kind` node) can copy that node's motion."""
+        from ..domain.graph import would_create_cycle  # avoid an import cycle
+
+        def refuse(why: str) -> ApiError:
+            return ApiError(
+                422, ErrorCode.validation_error, why, {"white_model_id": white_model_id}
+            )
+
+        if not self.get_project(node.project_id).white_model_reference:
+            raise refuse("white model references are turned off in the collection's settings")
+        if node.source != NodeSource.generate or kind != MediaKind.video:
+            raise refuse("only a generated video node takes a white model")
+        source = self.get_node(white_model_id)
+        if source.project_id != node.project_id or source.kind != MediaKind.video:
+            raise refuse("a white model must be a video node of the same project")
+        if would_create_cycle(self.project_edges(node.project_id), source.id, node.id):
+            raise ApiError(
+                409, ErrorCode.cycle, "that video is made from this node, so it can't guide it"
+            )
 
     @staticmethod
     def _names_in_use(db: Db, project_id: str, exclude_id: str | None) -> set[str]:
@@ -294,14 +323,17 @@ class GraphMixin:
         - Nor is a node of the same workflow step linked until it has an
           output: until then its name is only text (as in the step's
           instruction), so it doesn't hold up generating.
-        - Nothing may link out of a node without an ID: its links go.
+        - A node's white model is linked to it too, whether or not the prompt
+          mentions it or it has an ID or an output.
+        - Nothing else may link out of a node without an ID: its links go.
 
         Links are soft-deleted and revived rather than re-created, so their
         ids survive undo/redo.
         """
         ts = _ts(now())
         nodes = db.execute(
-            "SELECT id, title, prompt, source, workflow_step, selected_output_id FROM nodes "
+            "SELECT id, title, prompt, source, workflow_step, selected_output_id, "
+            "white_model_id FROM nodes "
             "WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
             (project_id,),
         ).fetchall()
@@ -313,22 +345,30 @@ class GraphMixin:
             (project_id,),
         ).fetchall()
 
-        # Links out of nodes without an ID go, whatever input they feed --
-        # except workflow edges, which belong to the workflow, not to IDs.
-        for e in live:
-            if e["source_node_id"] not in named and e["target_handle"] != WORKFLOW_HANDLE:
-                db.execute("UPDATE edges SET deleted_at = ? WHERE id = ?", (ts, e["id"]))
-        live = [
-            e
-            for e in live
-            if e["source_node_id"] in named or e["target_handle"] == WORKFLOW_HANDLE
-        ]
-
         by_id = {r["id"]: r for r in nodes}
+        white = {(r["white_model_id"], r["id"]) for r in nodes if r["white_model_id"] in by_id}
+
+        # Links out of nodes without an ID go, whatever input they feed --
+        # except workflow edges and white models, which don't go by IDs.
+        def stays(e) -> bool:
+            return (
+                e["source_node_id"] in named
+                or e["target_handle"] == WORKFLOW_HANDLE
+                or (e["source_node_id"], e["target_node_id"]) in white
+            )
+
+        for e in live:
+            if not stays(e):
+                db.execute("UPDATE edges SET deleted_at = ? WHERE id = ?", (ts, e["id"]))
+        live = [e for e in live if stays(e)]
+
         wanted: list[tuple[str, str]] = []
         for r in nodes:
             if r["source"] != NodeSource.generate.value:
                 continue
+            # First, so a prompt's mention can't close a loop against it.
+            if (r["white_model_id"], r["id"]) in white:
+                wanted.append((r["white_model_id"], r["id"]))
             for source in mentioned(r["prompt"], ids):
                 made = by_id[source]
                 waits = _awaits_output(
@@ -584,15 +624,21 @@ class GraphMixin:
         with self._tx() as db:
             if row["target_handle"] == "":
                 # A main-input link exists because the target's prompt has the
-                # source's ID in it: remove those mentions, and the link follows.
+                # source's ID in it, or it is the target's white model: remove
+                # those, and the link follows.
                 target = db.execute(
-                    "SELECT prompt FROM nodes WHERE id = ?", (row["target_node_id"],)
+                    "SELECT prompt, white_model_id FROM nodes WHERE id = ?",
+                    (row["target_node_id"],),
                 ).fetchone()
+                white_model = target["white_model_id"]
+                if white_model == row["source_node_id"]:
+                    white_model = None
                 ids = self._id_map(db, row["project_id"])
                 prompt = remove_mentions(target["prompt"], ids, row["source_node_id"])
                 db.execute(
-                    "UPDATE nodes SET prompt = ?, updated_at = ? WHERE id = ?",
-                    (prompt, _ts(now()), row["target_node_id"]),
+                    "UPDATE nodes SET prompt = ?, white_model_id = ?, updated_at = ? "
+                    "WHERE id = ?",
+                    (prompt, white_model, _ts(now()), row["target_node_id"]),
                 )
             # Soft: restore() can bring it back until purge_deleted().
             db.execute("UPDATE edges SET deleted_at = ? WHERE id = ?", (_ts(now()), edge_id))

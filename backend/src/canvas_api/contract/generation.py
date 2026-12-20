@@ -68,7 +68,8 @@ TERMINAL_JOB_STATUSES = frozenset({JobStatus.succeeded, JobStatus.failed, JobSta
 class Provider(StrEnum):
     openai = "openai"
     seedance = "seedance"  # Seedance on Volcengine Ark
-    fal = "fal"
+    openrouter = "openrouter"
+    fal = "fal"  # past jobs only
 
 
 class Operation(StrEnum):

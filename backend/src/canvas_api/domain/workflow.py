@@ -249,10 +249,14 @@ W: dict[str, str] = {
 _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 
 
+def has_cjk(text: str) -> bool:
+    return bool(_CJK.search(text))
+
+
 def image_label(n: int, text: str = "") -> str:
     """How a prompt names its n-th attached image: in the script of the
     prompt it goes into ("图片1" in Chinese text, else "image 1")."""
-    return f"图片{n}" if _CJK.search(text) else f"image {n}"
+    return f"图片{n}" if has_cjk(text) else f"image {n}"
 
 
 def _tag(name: str, text: str, **attrs: str) -> str:
