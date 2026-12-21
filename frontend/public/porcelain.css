@@ -1,0 +1,38 @@
+/* Porcelain Cinema is shared by the app and the standalone legal pages. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --sans: "DM Sans", system-ui, "PingFang SC", sans-serif;
+  --display: "Instrument Serif", Georgia, "Songti SC", serif;
+
+  --bg: #fff9eb;
+  --surface: #fffdf6;
+  --border: #dcd3bf;
+  --text: #142f26;
+  --muted: #475b50;
+  --accent: #163e31;
+  --accent-text: var(--bg);
+  --accent-hover: #265845;
+  --highlight: #b83216;
+}

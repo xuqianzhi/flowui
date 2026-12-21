@@ -283,7 +283,7 @@ src/
               LegalLinks.tsx, authMessage.ts, SignIn.tsx (sign-in page and the gate in front
               of the app; EmailForm.tsx, GoogleButton.tsx), PasswordRow.tsx, Landing.tsx,
               Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx,
-              SiteHeader.tsx (the header, with Logo.tsx: assets/logo.svg, and logo-dark.svg for dark mode)
+              SiteHeader.tsx (the header, with Logo.tsx and assets/logo.svg)
   reportErrors.ts  sends browser errors to the server log
   metaPixel.ts  Meta's ad pixel and ad signup/consent calls, only after consent; ConsentBanner.tsx asks for it
   SignedInApp.tsx  the signed-in app, loaded after sign-in (App.tsx is the sign-in gate)
@@ -309,8 +309,9 @@ src/
               StepRun.tsx (running a step, shared by both views),
               WorkflowBar.tsx, StepPanel.tsx,
               ManualForm.tsx (Provide my own), confirm.ts
-  theme.css   every color, light and dark (the only place to change them)
-  styles.css  layout and components; colors only as var(--...) from theme.css
+  theme.css   Porcelain colors for the library, editors and landing page
+  styles.css  layout and components
+public/porcelain.css shared palette and typefaces from public/fonts/
 public/              served as they are: terms.html, refunds.html,
                      privacy.html (with legal.css)
 bin/flowui           the launcher

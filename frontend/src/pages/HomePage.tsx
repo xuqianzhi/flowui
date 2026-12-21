@@ -351,10 +351,6 @@ function CollectionCard({ collection: c }: { collection: CollectionSummary }) {
   return (
     <a className="pj-card collection-card" href={collectionHref(c.id)}>
       <div className="pj-cover collection-card__cover">
-        <svg viewBox="0 0 48 48" aria-hidden="true">
-          <path d="M7 15h34v21a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" />
-          <path d="M7 15v-3a3 3 0 0 1 3-3h9l3 3h16a3 3 0 0 1 3 3" />
-        </svg>
         {c.your_role === "editor" && <span className="role-pill">{t("role_editor")}</span>}
       </div>
       <span className="pj-name">{c.name}</span>

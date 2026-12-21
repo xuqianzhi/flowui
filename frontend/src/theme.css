@@ -1,74 +1,34 @@
-/* The app's colors, in one place. Imported once, in main.tsx, before
-   styles.css; everything else uses the variables below (var(--text), ...)
-   and never a color of its own. To change the look, change it here. */
+@import "../public/porcelain.css";
 
+/* The editor and project library use light paper surfaces around media. */
 :root {
-  /* The palette: cool off-white, classic graphite, silver. */
-  --cream: #f5f4f1;
-  --graphite: #2c2c2e;
-  --silver: #bfc1c5;
-  /* Neighbours of the palette: a softer graphite, and the deepest one. */
-  --graphite-soft: #626468;
-  --graphite-deep: #1c1c1e;
+  --card: #fffef9;
+  --surface-2: #f3ecdc;
+  --lead: #53665b;
+  --sky: #fbe5c2;
+  --pale: #f8e8d3;
+  --soft: #e4ecdf;
+  --rose: #f7deca;
+  --olive: #e8edda;
+  --rail-ink: #e5eddf;
+  --rail-active: #ffe2ae;
+  --shadow: 0 1px 2px rgb(63 53 25 / 4%), 0 6px 20px rgb(84 58 18 / 6%);
+  --lift: 0 8px 24px rgb(69 51 17 / 8%), 0 2px 4px rgb(52 47 29 / 4%);
 
-  /* What the page is made of, in light mode. */
-  --bg: var(--cream);
-  --surface: var(--cream);
-  --surface-2: color-mix(in srgb, var(--surface) 92%, var(--text));
-  --card: var(--cream);
-  --border: var(--silver);
-  --text: var(--graphite);
-  --muted: var(--graphite);
-  --lead: var(--graphite-soft);
-  --accent: var(--graphite);
-  --accent-text: var(--cream);
-  --button-dark: var(--graphite);
-  --button-dark-text: var(--cream);
-  --canvas-bg: var(--cream);
-  --canvas-dots: var(--silver);
-  --dots: var(--silver);
-  --media-bg: var(--graphite-deep);
-  --minimap-mask: rgb(236 234 230 / 60%);
-  --minimap-node: var(--silver);
-  --shadow: 0 1px 2px rgb(44 44 46 / 6%), 0 4px 16px rgb(44 44 46 / 6%);
+  --canvas-bg: #f4efe2;
+  --canvas-dots: #c9bfa9;
+  --edge: #617b6c;
+  --handle: #325c49;
+  --media-bg: #1a211e;
+  --minimap-mask: rgb(160 152 123 / 25%);
+  --minimap-node: #95ab98;
+  --guide: #ffdc9c;
 
-  /* Status colors. */
-  --danger: #b42318;
-  --danger-bg: #fef3f2;
-  --danger-text: #ffffff;
-  --ok: #1f7a4d;
-  --warn: #9a5b00;
-
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--graphite-deep);
-    --surface: var(--graphite);
-    --surface-2: #38383b;
-    --card: var(--graphite);
-    --border: #48494d;
-    --text: var(--cream);
-    --muted: #a3a5aa;
-    --lead: var(--silver);
-    --accent: var(--silver);
-    --accent-text: var(--graphite-deep);
-    --canvas-bg: #232325;
-    --canvas-dots: #48494d;
-    --dots: #3a3b3e;
-    --minimap-mask: rgb(20 20 22 / 55%);
-    --minimap-node: #55565a;
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 20px rgb(0 0 0 / 35%);
-
-    --danger: #ff8f84;
-    --danger-bg: #3a1714;
-    --danger-text: #2a0d0a;
-    --ok: #5fd39a;
-    --warn: #f0b45a;
-
-    color-scheme: dark;
-  }
+  --danger: #a1212a;
+  --danger-bg: #ffedeb;
+  --danger-text: #fff;
+  --ok: #256146;
+  --warn: #975700;
 }
 
 /* Public landing page only. */

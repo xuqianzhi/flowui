@@ -12,7 +12,8 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font: 14px/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -20,6 +21,16 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+:where(.app, .home, .signin) input {
+  font-family: inherit;
+  accent-color: var(--accent);
+}
+
+:where(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
 }
 
 .app {
@@ -73,10 +84,11 @@ code {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 9px 16px 9px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  min-height: 56px;
 }
 
 .topbar__spacer {
@@ -91,16 +103,17 @@ code {
 select {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 4px 6px;
 }
 
 .button {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 12px;
+  border-radius: 999px;
+  padding: 7px 15px;
   cursor: pointer;
+  font-weight: 550;
 }
 
 .button:hover:not(:disabled) {
@@ -111,12 +124,11 @@ select {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
-  font-weight: 500;
 }
 
 .button--primary:hover:not(:disabled) {
-  background: var(--accent);
-  filter: brightness(1.08);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .button:disabled {
@@ -134,10 +146,10 @@ select {
   --xy-controls-button-background-color-hover: var(--surface-2);
   --xy-controls-button-color: var(--text);
   --xy-controls-button-border-color: var(--border);
-  --xy-edge-stroke: var(--muted);
-  --xy-edge-stroke-selected: var(--accent);
-  --xy-edge-stroke-width: 2;
-  --xy-connectionline-stroke: var(--accent);
+  --xy-edge-stroke: var(--edge);
+  --xy-edge-stroke-selected: var(--highlight);
+  --xy-edge-stroke-width: 2.4;
+  --xy-connectionline-stroke: var(--highlight);
   --xy-connectionline-stroke-width: 2;
   --xy-background-color: var(--canvas-bg);
   --xy-background-pattern-color: var(--canvas-dots);
@@ -151,42 +163,46 @@ select {
   justify-content: center;
   color: var(--muted);
   pointer-events: none;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
+  text-align: center;
+  padding: 0 24px;
+}
+
+.canvas__empty::before {
+  content: "";
+  width: 194px;
+  height: 156px;
+  background: var(--canvas-bg) url("./assets/landing/instruments.webp") right center / 300% auto no-repeat;
+  background-blend-mode: multiply;
+  border-radius: 50%;
 }
 
 /* --- generation node ------------------------------------------------------ */
 
-.gen-node--selected {
-  border-color: var(--accent);
-}
-
-.gen-node__header {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--border);
-}
-
 .segmented {
   display: inline-flex;
   background: var(--surface-2);
-  border-radius: 7px;
-  padding: 2px;
+  border-radius: 999px;
+  padding: 3px;
   cursor: default;
 }
 
 .segmented button {
   border: 0;
   background: transparent;
-  padding: 3px 10px;
-  border-radius: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
   cursor: pointer;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .segmented button.is-active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .gen-node__preview {
@@ -256,19 +272,21 @@ select {
 .react-flow__handle.gen-node__handle {
   width: 14px;
   height: 14px;
-  background: var(--surface);
-  border: 2px solid var(--muted);
-  top: 120px;
+  background: var(--card);
+  border: 2px solid var(--handle);
+  box-shadow: 0 0 0 1.5px var(--card);
+  z-index: 4;
 }
 
+.gen-node--selected .react-flow__handle.gen-node__handle:not(.gen-node__handle--locked),
 .react-flow__handle.gen-node__handle:hover,
 .react-flow__handle.connectingto {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--highlight);
+  background: var(--highlight);
 }
 
 .react-flow__handle.connectingfrom {
-  border-color: var(--accent);
+  border-color: var(--highlight);
 }
 
 .gen-node__refs {
@@ -409,16 +427,18 @@ select {
   flex-direction: column;
 }
 
-.home__title {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+.home__title,
+.billing h1 {
+  margin: 0 0 10px;
+  letter-spacing: -0.03em;
+  font: 400 clamp(44px, 4.1vw, 62px)/1.05 var(--display);
+  overflow-wrap: anywhere;
 }
 
 .home__help {
-  margin: 0 0 18px;
+  margin: 0 0 24px;
   color: var(--muted);
+  line-height: 1.55;
 }
 
 .home__error {
@@ -434,35 +454,37 @@ select {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
 }
 
 .pj-item {
   position: relative;
   display: flex;
-  min-height: 248px;
+  min-height: 260px;
+  min-width: 0;
 }
 
 .pj-card {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 10px 12px;
+  gap: 4px;
+  padding: 10px 10px 15px;
   color: var(--text);
   text-decoration: none;
-  background: var(--surface);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 17px;
   transition: border-color 0.12s, box-shadow 0.12s;
+  box-shadow: var(--shadow);
+  min-width: 0;
 }
 
 .pj-card:hover,
 .pj-card:focus-visible {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: var(--lift);
 }
 
 .pj-cover {
@@ -472,14 +494,14 @@ select {
   place-items: center;
   overflow: hidden;
   background: var(--surface-2);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .pj-cover img,
 .pj-cover video {
   width: 100%;
   height: 150px;
-  object-fit: contain;
+  object-fit: cover;
   background: var(--media-bg);
   display: block;
 }
@@ -494,23 +516,21 @@ select {
 }
 
 .pj-name {
-  padding: 0 2px;
-  font-size: 14px;
-  font-weight: 650;
+  padding: 0 5px;
+  font-size: 17px;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  letter-spacing: -0.025em;
 }
 
 .pj-meta,
 .pj-when {
-  padding: 0 2px;
+  padding: 0 5px;
   font-size: 12px;
   color: var(--muted);
-}
-
-.pj-when {
-  opacity: 0.8;
+  overflow-wrap: anywhere;
 }
 
 .pj-delete {
@@ -547,34 +567,35 @@ select {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 14px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--muted);
-  background: transparent;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--soft) 52%, var(--bg));
   cursor: pointer;
-  border: 1.5px dashed var(--border);
-  border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 44%, var(--bg));
+  border-radius: 17px;
   transition: border-color 0.12s, color 0.12s;
 }
 
 .pj-new:hover,
 .pj-new:focus-visible {
-  outline: none;
   border-color: var(--accent);
   color: var(--accent);
+  background: var(--soft);
 }
 
 .pj-new__plus {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   font-size: 24px;
   font-weight: 400;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  line-height: 1;
 }
 
 .pj-new-form {
@@ -586,16 +607,18 @@ select {
   padding: 16px;
   background: var(--surface);
   border: 1.5px solid var(--accent);
-  border-radius: 12px;
+  border-radius: 17px;
+  min-width: 0;
 }
 
 .pj-new-form input {
   font: inherit;
   color: inherit;
-  background: var(--bg);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 9px;
   padding: 6px 8px;
+  min-width: 0;
 }
 
 .pj-new-form__actions {
@@ -624,17 +647,17 @@ a.button {
 
 .topbar__name {
   field-sizing: content;
-  min-width: 120px;
-  max-width: 560px;
+  min-width: 72px;
+  max-width: min(360px, 24vw);
   padding: 4px 8px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 650;
+  font: 400 26px/1.05 var(--display);
   color: var(--text);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
   outline: none;
+  letter-spacing: -0.01em;
+  height: 38px;
 }
 
 .topbar__name:hover {
@@ -644,6 +667,29 @@ a.button {
 .topbar__name:focus {
   border-color: var(--accent);
   background: var(--bg);
+  font: 500 16px/1.25 var(--sans);
+}
+
+.topbar .button--ghost {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 940px) {
+  .topbar {
+    gap: 6px;
+    padding: 8px;
+    flex-wrap: wrap;
+  }
+
+  .topbar__name {
+    flex: 1 1 130px;
+    max-width: 100%;
+  }
+
+  .topbar__spacer {
+    display: none;
+  }
 }
 
 /* --- drag-to-create menu -------------------------------------------------------- */
@@ -692,7 +738,7 @@ a.button {
 /* --- uniform node layout -------------------------------------------------------- */
 
 .button--small {
-  padding: 3px 10px;
+  padding: 5px 12px;
   font-size: 12px;
 }
 
@@ -749,7 +795,7 @@ a.button {
   gap: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 999px;
   box-shadow: var(--shadow);
   font-size: 13px;
 }
@@ -763,7 +809,13 @@ a.button {
   color: var(--muted);
   font-size: 12px;
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
+  background: var(--canvas-bg);
+  border-radius: 999px;
+  padding: 2px 9px;
+  max-width: calc(100% - 340px);
+  text-align: center;
+  width: max-content;
 }
 
 .react-flow__selection {
@@ -788,12 +840,35 @@ a.button {
   cursor: default;
 }
 
+.react-flow__controls,
 .canvas__map {
   cursor: grab;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   box-shadow: var(--shadow);
+}
+
+@media (max-width: 600px) {
+  .canvas__map {
+    transform-origin: bottom right;
+    transform: scale(0.65);
+  }
+
+  .canvas__empty {
+    padding-bottom: 80px;
+    font-size: 14px;
+  }
+
+  .canvas__empty::before {
+    width: 120px;
+    height: 102px;
+  }
+}
+
+.react-flow__controls-button {
+  width: 31px;
+  height: 30px;
 }
 
 .canvas__map:active {
@@ -805,6 +880,7 @@ a.button {
 .topbar__history {
   display: flex;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .icon-button--plain:hover:not(:disabled),
@@ -851,11 +927,12 @@ a.button {
 .sidebar__rail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   width: 64px;
-  padding: 10px 6px;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  padding: 15px 6px 10px;
+  background: var(--accent);
+  color: var(--rail-ink);
+  overflow-y: auto;
 }
 
 .rail-button {
@@ -865,11 +942,16 @@ a.button {
   gap: 3px;
   padding: 8px 2px 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
-  color: var(--muted);
-  font-size: 10.5px;
+  color: var(--rail-ink);
+  font-size: 11.5px;
   cursor: pointer;
+  font-weight: 500;
+  line-height: 1.3;
+  min-height: 49px;
+  letter-spacing: -0.015em;
+  justify-content: center;
 }
 
 .rail-button svg {
@@ -885,13 +967,17 @@ a.button {
 .rail-button:hover,
 .rail-button:focus-visible {
   outline: none;
-  color: var(--text);
-  background: var(--surface-2);
+  color: var(--rail-ink);
+  background: color-mix(in srgb, var(--rail-ink) 12%, transparent);
 }
 
 .rail-button.is-active {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--rail-active);
+  background: color-mix(in srgb, var(--rail-active) 14%, transparent);
+}
+
+.rail-button:focus-visible {
+  outline: 2px solid var(--rail-active);
 }
 
 .sidebar__panel {
@@ -904,8 +990,8 @@ a.button {
 
 /* The hand / select tool buttons: the one in use is lit. */
 .canvas .canvas__tool.is-active {
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .canvas .canvas__tool svg path {
@@ -1259,9 +1345,8 @@ a.button {
 
 .home__rail {
   flex: none;
-  overflow-y: auto;
   /* Wider than a project's rail: "Collections", "Instruction" fit. */
-  width: 76px;
+  width: 88px;
 }
 
 a.rail-button {
@@ -1271,11 +1356,14 @@ a.rail-button {
 /* A small heading in the rail over the items that set new-project defaults. */
 .home__rail-label {
   margin: 10px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--rail-ink) 20%, transparent);
   font-weight: 600;
   text-align: center;
-  color: var(--muted);
+  color: var(--rail-active);
+  padding: 11px 3px 3px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  max-height: 3.8em;
 }
 
 /* Each landing page fills the space right of the rail and scrolls itself. */
@@ -1289,7 +1377,7 @@ a.rail-button {
 .home__inner {
   max-width: 1236px;
   margin: 0 auto;
-  padding: 26px 22px 40px;
+  padding: clamp(24px, 3.2vw, 52px) clamp(16px, 3vw, 28px) 42px;
 }
 
 /* The instruction page: the text box takes all the height there is. */
@@ -1318,7 +1406,7 @@ a.rail-button {
 }
 
 .globals__head .home__help {
-  margin-bottom: 12px;
+  margin-bottom: 24px;
 }
 
 .globals__grid {
@@ -1326,8 +1414,8 @@ a.rail-button {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 20px;
 }
 
 .globals__empty-item {
@@ -1345,14 +1433,20 @@ a.rail-button {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding: 9px 9px 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border-radius: 16px;
 }
 
 .global-card__thumb {
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
+  aspect-ratio: 3 / 2;
+  border-radius: 9px;
   overflow: hidden;
   background: var(--media-bg);
-  border: 1px solid var(--border);
+  border: 0;
+  margin-bottom: 6px;
 }
 
 .global-card__thumb img,
@@ -1368,7 +1462,7 @@ a.rail-button {
   min-width: 0;
   padding: 3px 6px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -1393,7 +1487,7 @@ a.rail-button {
 
 .global-card__meta {
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1468,7 +1562,7 @@ a.rail-button {
 /* No ID: nothing can refer to this node. A grey, unconnectable circle. */
 .react-flow__handle.gen-node__handle--locked {
   background: var(--border);
-  border-color: var(--border);
+  border-color: var(--muted);
   cursor: not-allowed;
   /* React Flow ignores the pointer on unconnectable handles; take it back,
      only so the hint shows on hover (it still can't start a link). */
@@ -1561,10 +1655,9 @@ a.rail-button {
   border-bottom-color: transparent;
 }
 
-/* Copied from seedance-ui's `mark.linked` (its --ok / --ok-soft colours). */
 .mention-prompt__backdrop mark {
-  color: #4fb286;
-  background: rgba(79, 178, 134, 0.14);
+  color: var(--accent);
+  background: var(--soft);
   border-radius: 4px;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
@@ -1653,9 +1746,12 @@ a.rail-button {
 .home__instruction-input {
   flex: 1;
   min-height: 200px;
-  padding: 14px 16px;
-  font-size: 14px;
+  padding: 20px 22px;
+  font-size: 16px;
   line-height: 1.6;
+  box-shadow: var(--shadow);
+  background: var(--card);
+  border-radius: 16px;
 }
 
 .panel--fill {
@@ -1766,8 +1862,8 @@ a.rail-button {
 .wf-bar {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 6px 12px;
+  gap: 20px;
+  padding: 9px 18px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
@@ -1775,9 +1871,10 @@ a.rail-button {
 
 .wf-bar__title {
   flex: none;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent);
+  letter-spacing: 0.025em;
 }
 
 .wf-bar__steps {
@@ -1809,6 +1906,8 @@ a.rail-button {
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .wf-step:hover {
@@ -1816,8 +1915,8 @@ a.rail-button {
 }
 
 .wf-step.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: var(--border);
+  background: var(--surface-2);
 }
 
 .wf-step__dot {
@@ -1826,10 +1925,11 @@ a.rail-button {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1.5px solid var(--border);
+  border: 0;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--muted);
+  background: var(--surface-2);
 }
 
 .wf-step__label {
@@ -1842,22 +1942,21 @@ a.rail-button {
 }
 
 .wf-step--done .wf-step__dot {
-  border-color: var(--ok);
-  background: var(--ok);
-  color: var(--surface);
+  background: var(--soft);
+  color: var(--ok);
 }
 
 .wf-step--in_progress .wf-step__dot {
-  border-color: var(--accent);
-  color: var(--accent);
+  color: var(--highlight);
+  background: var(--pale);
 }
 
 .wf-step.is-current .wf-step__label {
   font-weight: 650;
+  color: var(--accent);
 }
 
-.wf-step.is-current:not(.wf-step--done) .wf-step__dot {
-  border-color: var(--accent);
+.wf-step.is-current .wf-step__dot {
   background: var(--accent);
   color: var(--accent-text);
 }
@@ -1865,39 +1964,45 @@ a.rail-button {
 .state-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   color: var(--muted);
   background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .state-pill--done {
   color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  background: var(--soft);
 }
 
 .state-pill--in_progress {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--highlight);
+  background: var(--pale);
 }
 
 /* A workflow node's header: its step and number. */
 .wf-badge {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-2);
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  color: var(--accent);
+  max-width: 47%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wf-badge:hover {
-  border-color: var(--accent);
   color: var(--accent);
+  background: var(--surface-2);
 }
 
 .react-flow__edge.edge--workflow .react-flow__edge-path {
@@ -1931,14 +2036,15 @@ a.rail-button {
 }
 
 .step-panel__heading small {
-  color: var(--muted);
+  color: var(--highlight);
   font-size: 11px;
+  font-weight: 600;
 }
 
 .step-panel__heading h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
+  font: 400 28px/1.15 var(--display);
+  overflow-wrap: anywhere;
 }
 
 .step-panel__head .icon-button {
@@ -1954,6 +2060,38 @@ a.rail-button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Keep the canvas visible while a step is open on a narrow screen. */
+@media (max-width: 760px) {
+  .app__main {
+    flex-direction: column;
+  }
+
+  .app__main .canvas {
+    min-height: 0;
+  }
+
+  .step-panel {
+    width: 100%;
+    height: 47%;
+    max-width: none;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .step-panel__head {
+    padding: 7px 12px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .canvas__hint,
+  .canvas .selection-bar {
+    top: 10px;
+    bottom: auto;
+    max-width: calc(100% - 24px);
+  }
 }
 
 /* (shared muted text) */
@@ -2076,18 +2214,31 @@ a.rail-button {
   align-items: center;
   gap: 24px;
   justify-content: space-between;
-  max-width: 640px;
-  padding: 16px 0;
+  max-width: 760px;
+  padding: 20px 0;
   border-top: 1px solid var(--border);
 }
 
 .settings__label {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.settings__row input:not([type="checkbox"]),
+.settings__row select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--card);
 }
 
 .settings__row .home__help {
-  margin: 0;
+  margin: 3px 0 0;
 }
 
 .settings__row .toggle {
@@ -2105,16 +2256,16 @@ a.rail-button {
   flex: none;
   white-space: nowrap;
   display: inline-flex;
-  padding: 2px;
+  padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface-2);
 }
 
 .lang-picker button {
   padding: 3px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font-size: 12.5px;
@@ -2122,17 +2273,16 @@ a.rail-button {
 }
 
 .lang-picker button.is-active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .pj-new-form select {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: 9px;
+  background: var(--card);
   font: inherit;
 }
 
@@ -2159,17 +2309,20 @@ a.rail-button {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 11px 13px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .designer__item.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-color: transparent;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .designer__editor {
@@ -2184,6 +2337,7 @@ a.rail-button {
   display: flex;
   align-items: flex-end;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .designer__steps {
@@ -2201,8 +2355,10 @@ a.rail-button {
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
 }
 
 .designer__field {
@@ -2231,12 +2387,14 @@ a.rail-button {
 .designer__field textarea {
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: 9px;
+  background: var(--card);
   font: inherit;
   font-size: 13px;
   color: var(--text);
   outline: none;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .designer__field textarea {
@@ -2276,12 +2434,13 @@ a.rail-button {
    its highlighted copy behind it share the same size and padding. */
 .run__box {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
 }
 
 .run__box:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .run__box .run__prompt {
@@ -2312,6 +2471,7 @@ a.rail-button {
   gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
+  flex-wrap: wrap;
 }
 
 .stepper {
@@ -2348,14 +2508,18 @@ a.rail-button {
   border-inline: 1px solid var(--border);
 }
 
-/* A step's two buttons: for the empty nodes (70%) and for them all (30%). */
+/* Give the secondary action enough room for its label in the step panel. */
 .run__buttons {
   display: grid;
   gap: 8px;
 }
 
 .run__buttons--two {
-  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 7fr) minmax(min(126px, 45%), 3fr);
+}
+
+.run__buttons .button {
+  padding-inline: 10px;
 }
 
 .run__buttons .spinner {
@@ -2372,7 +2536,8 @@ a.rail-button {
   flex: none;
   width: 18px;
   padding-bottom: 8px;
-  color: var(--muted);
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .designer__step-tools {
@@ -2399,33 +2564,79 @@ a.rail-button {
   width: min(380px, 100%);
   padding: 32px 28px;
   border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+  border-radius: 18px;
+  background: var(--card);
   color: var(--text);
   text-align: center;
+  box-shadow: var(--shadow);
 }
 
-/* The sign-in page: the header, then its card in what's left. */
+/* The artwork stays clear of the form, even with validation messages. */
 .signin-page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(420px, 37vw, 650px);
   min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.signin-page .site-header {
+  position: static;
+  justify-content: center;
+  padding: 0 0 min(30vh, 20vw);
+  border: 0;
+  background:
+    linear-gradient(var(--sky), transparent 12%) center bottom / 100% 32vw no-repeat,
+    var(--sky) url("./assets/landing/porcelain-cinema.webp") center bottom / 100% auto no-repeat;
+}
+
+.signin-page .logo {
+  height: clamp(48px, 5.5vw, 96px);
 }
 
 .signin-page .signin {
-  flex: 1;
   min-height: 0;
+  padding: 32px 24px;
+  background: var(--surface);
+}
+
+.signin-page .signin__card {
+  width: min(365px, 100%);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.signin-page .signin__form .button {
+  padding-block: 11px;
+}
+
+@media (max-width: 840px) {
+  .signin-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(140px, 46vw, 270px) 1fr;
+  }
+
+  .signin-page .site-header {
+    align-items: flex-start;
+    padding: 24px 0 0;
+  }
+
+  .signin-page .logo {
+    height: clamp(28px, 7vw, 44px);
+  }
 }
 
 .signin__brand {
   margin: 0;
-  font-size: 20px;
+  font: 400 clamp(44px, 4.5vw, 56px)/1.06 var(--display);
+  letter-spacing: -0.03em;
 }
 
 .signin__help {
   margin: 0;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.5;
 }
 
@@ -2451,18 +2662,6 @@ a.rail-button {
 .google-button:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-@media (prefers-color-scheme: dark) {
-  .google-button {
-    border-color: #8e918f;
-    background: #131314;
-    color: #e3e3e3;
-  }
-
-  .google-button:hover {
-    background: #1f1f20;
-  }
 }
 
 .signin__or {
@@ -2493,10 +2692,10 @@ a.rail-button {
 }
 
 .signin__form input {
-  padding: 8px 10px;
+  padding: 11px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-2);
+  border-radius: 9px;
+  background: var(--card);
   color: var(--text);
   font: inherit;
 }
@@ -2508,7 +2707,7 @@ a.rail-button {
 
 .signin__error {
   margin: 0;
-  color: var(--danger, #d14b4b);
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -2523,10 +2722,10 @@ a.rail-button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 65px;
-  padding: 12px clamp(16px, 4vw, 40px);
+  min-height: 68px;
+  padding: 12px clamp(16px, 4vw, 32px);
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  background: var(--surface);
   backdrop-filter: blur(8px);
   color: var(--text);
   font-size: 16px;
@@ -2542,7 +2741,10 @@ a.rail-button {
 .logo {
   display: block;
   width: auto;
-  height: 32px;
+  height: 24px;
+  filter: brightness(0) saturate(100%) invert(18%) sepia(27%) saturate(760%) hue-rotate(103deg);
+  min-width: 0;
+  min-height: 0;
 }
 
 .site-header__brand:hover .logo,
@@ -2591,7 +2793,7 @@ a.rail-button {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 8px 16px;
+  padding: 10px 18px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -2613,9 +2815,10 @@ a.rail-button {
   flex: 1;
   overflow: hidden;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
 }
 
 .showcase__actions {
@@ -2659,15 +2862,7 @@ a.rail-button {
   gap: 8px;
 }
 
-/* The demo's guide (showcase/Guide.tsx). Soft lime: stands apart from the
-   violet buttons it points at, without fighting them. */
-.guide-note,
-.guide-dim,
-[data-guide-on] {
-  --guide: #d6f28b;
-  --guide-text: #14160f;
-}
-
+/* Warm callouts for the guided demo (showcase/Guide.tsx). */
 /* Marked by the guide: on the thing itself, so it moves with it and stays
    under whatever is over it. */
 [data-guide-on] {
@@ -2700,25 +2895,23 @@ a.rail-button {
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--guide);
-  color: var(--guide-text);
+  color: var(--text);
   box-shadow: var(--shadow);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
 }
 
-/* Its buttons (Start, Got it) can be clicked through the guide layer. The
-   bubble is light lime in both themes, so they stay light too (the theme's
-   surface would be dark under the bubble's dark text). */
+/* The guide's buttons stay clickable through its overlay. */
 .guide__bubble .button {
   flex-shrink: 0;
   border-color: transparent;
-  background: #ffffff;
-  color: var(--guide-text);
+  background: var(--card);
+  color: var(--accent);
 }
 
 .guide__bubble .button:hover:not(:disabled) {
-  background: color-mix(in srgb, #ffffff 80%, var(--guide));
+  background: var(--surface-2);
 }
 
 /* A bubble's own room in the page, by what it is about. */
@@ -2783,6 +2976,8 @@ a.rail-button {
   place-items: center;
   padding: 16px;
   background: rgb(0 0 0 / 45%);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
 }
 
 .guide-dim--start {
@@ -2795,6 +2990,8 @@ a.rail-button {
   justify-items: center;
   gap: 22px;
   max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
 }
 
 .guide-intro__video {
@@ -2813,6 +3010,7 @@ a.rail-button {
   max-width: 100%;
   padding: 16px 18px 16px 22px;
   font-size: 18px;
+  width: fit-content;
 }
 
 /* Ringed and flashing like what the guide points at. */
@@ -2853,15 +3051,14 @@ a.rail-button {
   gap: 8px;
 }
 
-/* The demo's Workflows page on a narrow screen: the list of workflows above
-   the editor, not beside it. */
+/* The workflow list moves above the editor on small screens. */
 @media (max-width: 760px) {
-  .demo-collection .designer {
+  .designer {
     flex-direction: column;
     align-items: stretch;
   }
 
-  /* The steps are below the bubble here, not beside it. */
+  /* The guide points down when the steps are below its bubble. */
   .guide-note--right {
     padding: 4px 0 8px;
   }
@@ -2874,7 +3071,7 @@ a.rail-button {
     translate: -50% 0;
   }
 
-  .demo-collection .designer__list {
+  .designer__list {
     position: static;
     width: auto;
   }
@@ -2886,7 +3083,23 @@ a.rail-button {
   }
 
   .showcase__bar {
+    gap: 6px;
     justify-content: space-between;
+    padding: 8px;
+  }
+
+  .showcase__bar .button {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .showcase__brand .logo {
+    height: 20px;
+  }
+
+  .guide__bubble--intro {
+    padding: 12px;
+    font-size: 15px;
   }
 }
 
@@ -2907,6 +3120,7 @@ a.rail-button {
 .settings__usage dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
+  color: var(--accent);
 }
 
 /* --- collections and sharing ----------------------------------------------------- */
@@ -2914,8 +3128,6 @@ a.rail-button {
 /* The rail's heading over a collection's sections: its name. */
 .home__rail-label {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   max-width: 100%;
   text-transform: none;
   letter-spacing: 0;
@@ -2934,15 +3146,50 @@ a.rail-button {
   border-color: transparent;
   background: transparent;
   color: var(--danger);
+  font-weight: 500;
+  font-size: 12px;
 }
 
 .button--danger-ghost:hover:not(:disabled) {
   background: var(--danger-bg);
 }
 
-.collection-card__cover,
+.collection__head .button--danger-ghost {
+  margin-top: 10px;
+}
+
 .pj-cover {
   position: relative;
+}
+
+/* Reuse the landing page's notebook, typewriter and film reel. */
+.collection-card__cover {
+  background: var(--pale);
+  isolation: isolate;
+}
+
+.collection-card__cover::before {
+  content: "";
+  width: 140px;
+  height: 136px;
+  background: url("./assets/landing/instruments.webp") left center / 300% auto no-repeat;
+  mix-blend-mode: multiply;
+}
+
+.pj-item:nth-child(3n) .collection-card__cover {
+  background: var(--olive);
+}
+
+.pj-item:nth-child(3n) .collection-card__cover::before {
+  background-position: center;
+}
+
+.pj-item:nth-child(3n + 1) .collection-card__cover {
+  background: var(--rose);
+}
+
+.pj-item:nth-child(3n + 1) .collection-card__cover::before {
+  background-position: right center;
 }
 
 .role-pill {
@@ -2953,11 +3200,11 @@ a.rail-button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--muted);
+  background: var(--card);
+  border: 0;
+  color: var(--accent);
   font-size: 11px;
   font-weight: 600;
 }
@@ -3051,11 +3298,14 @@ a.rail-button {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .limits-editor {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .limits-editor__field {
@@ -3070,8 +3320,8 @@ a.rail-button {
   width: 84px;
   padding: 5px 7px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: 9px;
+  background: var(--card);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -3090,7 +3340,7 @@ a.rail-button {
 }
 
 .invite-form .designer__field--grow {
-  min-width: 240px;
+  min-width: min(240px, 100%);
 }
 
 .invite-form__help {
@@ -3247,6 +3497,73 @@ a.rail-button {
   color: var(--text);
 }
 
+@media (max-width: 600px) {
+  .home__rail {
+    width: 76px;
+    padding-inline: 3px;
+  }
+
+  .collection__head,
+  .globals__head,
+  .settings__row,
+  .invitation {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .collection__head,
+  .globals__head {
+    margin-bottom: 20px;
+  }
+
+  .collection__head .button--danger-ghost,
+  .collection__head .home__help,
+  .globals__head .home__help {
+    margin: 0;
+  }
+
+  .collection__head .button--danger-ghost {
+    padding-inline: 0;
+  }
+
+  .settings__row {
+    overflow-wrap: anywhere;
+  }
+
+  .settings__row--stack {
+    align-items: stretch;
+    overflow-x: auto;
+  }
+
+  .readonly-fence.cs-defaults {
+    justify-content: flex-start;
+  }
+
+  .designer__step--row .designer__field--description {
+    padding-left: 0;
+  }
+
+  .designer__head .designer__field {
+    flex-basis: 100%;
+  }
+
+  .designer__field {
+    position: relative;
+    max-width: 100%;
+  }
+
+  .designer__field .info-tip {
+    position: static;
+  }
+
+  .designer__field .info-tip__text {
+    left: 0;
+    width: min(240px, 100%);
+    transform: none;
+  }
+}
+
 /* --- reordering workflow steps by drag and drop ----------------------------------- */
 
 .designer__grip {
@@ -3307,7 +3624,7 @@ a.rail-button {
   padding: 2px;
   margin-bottom: 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
 }
 
@@ -3315,7 +3632,7 @@ a.rail-button {
   flex: 1;
   padding: 5px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -3324,7 +3641,7 @@ a.rail-button {
 }
 
 .mode-switch button.is-active {
-  background: var(--surface);
+  background: var(--card);
   color: var(--text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
@@ -3498,39 +3815,71 @@ a.rail-button {
 
 /* --- nodes: an output square over a prompt card ------------------------------------ */
 
-/* The node itself draws nothing: a header, the output square and the card.
-   It's as wide as the card (480); the output square is centred above it. */
+/* Put the outline behind the node so it doesn't shift the handles or
+   intercept drags through the gaps around a preview. */
 .gen-node {
+  position: relative;
+  isolation: isolate;
   width: 480px;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: visible;
 }
 
-.gen-node--selected {
+.gen-node::before {
+  content: "";
+  position: absolute;
+  inset: -9px 0 0;
+  z-index: -1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+
+.gen-node--selected::before {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 6px color-mix(in srgb, var(--accent) 13%, transparent),
+    var(--lift);
+}
+
+.canvas--far .gen-node::before {
   box-shadow: none;
+}
+
+.gen-node--selected .wf-badge {
+  color: var(--highlight);
+  background: var(--pale);
 }
 
 .gen-node__header {
   height: 30px;
   margin-bottom: 6px;
-  padding: 0 2px;
-  gap: 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: 0 12px;
+  gap: 8px;
+  display: flex;
+  align-items: center;
 }
 
-/* The output's box, the same rule in every view: a fixed square, whatever is
-   in it, which keeps its own shape inside. A view only sets how wide it is
-   (and so how tall). Invisible on the canvas. */
+/* Keep the square for NodePreview's aspect-ratio placeholders and for
+   the 320px output height used to position the canvas handles. */
 .gen-node__media {
   position: relative;
   width: 320px;
   aspect-ratio: 1;
   margin: 0 auto;
+}
+
+/* Finished media can use the card's width. The output still fits inside
+   the original height, including for portraits and square footage. */
+.gen-node .gen-node__preview:has(.gen-node__output, .gen-node__text) {
+  inset-inline: -64px;
+}
+
+.gen-node .gen-node__frame:has(.gen-node__output) {
+  width: 100%;
+  align-items: center;
+  justify-content: center;
 }
 
 .gen-node__preview {
@@ -3561,13 +3910,17 @@ a.rail-button {
 
 .gen-node__preview .gen-node__output {
   display: block;
-  width: auto;
+  width: 100%;
   height: auto;
-  max-width: 320px;
+  max-width: 100%;
   max-height: 320px;
   object-fit: contain;
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  border-radius: 10px;
+}
+
+/* Neutral letterboxing behind portrait clips and the player controls. */
+.gen-node__preview video.gen-node__output {
+  background: var(--media-bg);
 }
 
 .gen-node__placeholder {
@@ -3587,12 +3940,11 @@ a.rail-button {
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 12px 14px;
+  padding: 16px 19px;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  background: var(--bg);
   white-space: pre-wrap;
   /* Written like the prompt below it. */
   font-size: 14px;
@@ -3626,23 +3978,23 @@ a.rail-button {
   line-height: 1.3;
 }
 
-/* Selected: the output and the card get the accent ring. */
-.gen-node--selected .gen-node__card,
-.gen-node--selected .gen-node__output,
-.gen-node--selected .gen-node__placeholder,
-.gen-node--selected .gen-node__text {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.gen-node .gen-node__preview .gen-node__text {
+  font-size: 16.5px;
+  line-height: 1.53;
+}
+
+.gen-node .gen-node__prompt {
+  font-size: 15.5px;
+  line-height: 1.45;
 }
 
 /* The prompt card. */
 .gen-node__card {
   position: relative;
   margin-top: 10px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding-inline: 5px;
 }
 
 .gen-node__card .gen-node__refs {
@@ -3745,26 +4097,28 @@ a.rail-button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-height: 40px;
-  padding: 6px 8px 6px 10px;
+  padding: 9px 6px;
 }
 
 .gen-node__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-left: auto;
 }
 
 .gen-node__bar select {
   max-width: 88px;
-  padding: 2px 4px;
+  padding: 4px 2px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-2);
+  border-radius: 7px;
+  background: var(--surface);
   color: var(--text);
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 /* Wide enough to tell the models of one family apart. */
@@ -3781,9 +4135,14 @@ a.rail-button {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--text);
-  color: var(--card);
+  background: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
+}
+
+.round-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-text);
 }
 
 .round-button svg {
@@ -3988,6 +4347,10 @@ a.rail-button {
   width: auto;
   min-width: 48px;
   max-width: 220px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .gen-node__header .node-name__error {
@@ -4027,7 +4390,7 @@ a.rail-button {
 /* --- links: the hovered (or selected) node's stand out ---------------------------- */
 
 .canvas--focus .react-flow__edge {
-  opacity: 0.22;
+  opacity: 0.35;
   transition: opacity 0.12s;
 }
 
@@ -4036,8 +4399,8 @@ a.rail-button {
 }
 
 .react-flow__edge.edge--active .react-flow__edge-path {
-  stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke: var(--highlight);
+  stroke-width: 3;
 }
 
 /* The selection bar says what's selected (Backspace or Delete removes it). */
@@ -4048,14 +4411,14 @@ a.rail-button {
 /* --- "Edit prompt with AI" on a node: a box under its card -------------------------------- */
 
 .round-button--ghost {
-  background: transparent;
-  color: var(--muted);
+  background: var(--soft);
+  color: var(--accent);
 }
 
 .round-button--ghost:hover,
 .round-button--ghost.is-active {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .round-button--ghost svg {
@@ -4145,21 +4508,48 @@ a.rail-button {
   margin-right: 8px;
 }
 
+@media (max-width: 600px) {
+  .topbar__name {
+    flex-basis: 84px;
+    font-size: 22px;
+  }
+
+  .topbar .button,
+  .topbar .balance-chip,
+  .topbar__views button {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .topbar__views {
+    margin: 0;
+  }
+
+  .topbar__save {
+    margin-left: auto;
+  }
+
+  .wf-bar {
+    gap: 10px;
+    padding: 7px 10px;
+  }
+}
+
 /* One step per page, scrolling under the workflow bar. */
 .basic {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  background: var(--canvas-bg);
+  background: var(--bg);
 }
 
 .basic__page {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 24px 16px 40px;
+  padding: 32px 16px 40px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .basic__head {
@@ -4170,13 +4560,18 @@ a.rail-button {
 }
 
 .basic__head small {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--highlight);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 700;
 }
 
 .basic__head h1 {
-  margin: 2px 0 0;
-  font-size: 22px;
+  margin: 4px 0;
+  font: 400 48px/1.07 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .basic__head .state-pill {
@@ -4201,10 +4596,12 @@ a.rail-button {
 /* The video's description and the step's run form, as cards. */
 .basic__card {
   max-width: 640px;
-  padding: 14px 16px;
+  padding: 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  min-width: 0;
 }
 
 .basic__description {
@@ -4214,7 +4611,9 @@ a.rail-button {
 
 .basic__results h2 {
   margin: 0 0 10px;
-  font-size: 15px;
+  font: italic 400 28px/1.1 var(--display);
+  color: var(--highlight);
+  letter-spacing: -0.01em;
 }
 
 /* A layout for each kind of step: images as a gallery, videos larger (a
@@ -4234,6 +4633,28 @@ a.rail-button {
   grid-template-columns: minmax(0, 760px);
 }
 
+/* A single result can sit next to its form. Keep the full width for
+   multi-shot galleries, the storyboard and the guided walkthrough. */
+@media (min-width: 1120px) {
+  .app:has(.topbar) .basic__page:has(.basic__grid > .basic-card:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .basic__head,
+  .basic__page > .step-desc,
+  .basic__nav {
+    grid-column: 1 / -1;
+  }
+
+  .basic__results {
+    grid-column: 2;
+    min-width: 0;
+  }
+}
+
 .basic__nav {
   display: flex;
   align-items: center;
@@ -4241,6 +4662,35 @@ a.rail-button {
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .basic__page {
+    padding: 20px 10px 32px;
+  }
+
+  .basic__card {
+    padding: 12px 10px;
+  }
+
+  .basic__head h1 {
+    font-size: 38px;
+  }
+
+  .run__buttons .button,
+  .mode-switch button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  .run__buttons--two {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  }
+
+  .basic__page select,
+  .step-panel select {
+    max-width: 100%;
+  }
 }
 
 .basic__spacer {
@@ -4255,7 +4705,7 @@ a.rail-button {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow);
 }
@@ -4269,7 +4719,7 @@ a.rail-button {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 12px;
 }
 
@@ -4311,6 +4761,21 @@ a.rail-button {
   object-fit: contain;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* Let an individual result follow its own aspect ratio. A gallery
+   keeps uniform frames, and a tall clip still fits in the viewport. */
+.basic-card:only-child .basic-card__media:has(.gen-node__output) {
+  aspect-ratio: auto;
+}
+
+.basic-card:only-child .gen-node__preview:has(.gen-node__output) {
+  position: static;
+}
+
+.basic-card:only-child .gen-node__preview .gen-node__output {
+  height: auto;
+  max-height: min(62vh, 520px);
 }
 
 .basic-card .gen-node__placeholder {
@@ -4447,6 +4912,12 @@ a.rail-button {
   visibility: hidden;
 }
 
+.gen-node__actions .tip::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .tip:hover::after,
 .tip:focus-visible::after {
   visibility: visible;
@@ -4460,9 +4931,6 @@ a.rail-button {
 .gen-node__preview .gen-node__text.gen-node__editor {
   display: block;
   resize: none;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.4;
   color: var(--text);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -4484,6 +4952,7 @@ a.rail-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-weight: 600;
 }
 
 .info-tip {
@@ -4631,6 +5100,10 @@ a.rail-button {
   cursor: copy;
 }
 
+.wf-result {
+  background: var(--bg);
+}
+
 .wf-result:hover,
 .wf-results__more:hover {
   background: var(--surface);
@@ -4762,21 +5235,49 @@ a.rail-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .balance-chip {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
+  padding: 7px 14px;
+  border: 1px solid transparent;
   border-radius: 999px;
   font-size: 13px;
   text-decoration: none;
-  color: inherit;
+  color: var(--accent);
   white-space: nowrap;
+  background: var(--soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  transform: rotate(45deg);
 }
 .balance-chip:hover {
   border-color: var(--accent);
 }
+.billing h2 {
+  margin: 27px 0 14px;
+  font: 400 36px/1.1 var(--display);
+}
+
+.billing__balance {
+  margin: 22px 0 10px;
+}
+
 .billing__balance strong {
   font-size: 32px;
+  font-weight: 550;
+  color: var(--accent);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 .billing__balance small {
   display: block;
@@ -4793,6 +5294,7 @@ a.rail-button {
 .billing__hint {
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.5;
 }
 .billing__notice {
   padding: 10px 14px;
@@ -4800,7 +5302,7 @@ a.rail-button {
   border-radius: 8px;
 }
 .billing__notice--warn {
-  border-color: #d08a1f;
+  border-color: var(--warn);
 }
 .billing__lines {
   border-collapse: collapse;
@@ -4829,12 +5331,22 @@ a.rail-button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px;
+  padding: 21px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  background: var(--card);
+  line-height: 1.45;
 }
 .plans__card.is-current {
   border-color: var(--accent);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.plans__card h3 {
+  font-size: 17px;
+  letter-spacing: -0.01em;
 }
 .plans__card h3,
 .plans__card p {
@@ -4846,17 +5358,16 @@ a.rail-button {
   padding-left: 18px;
 }
 .plans__price {
-  font-size: 30px;
-  font-weight: 600;
+  font: 400 42px/1.1 var(--display);
+  letter-spacing: -0.01em;
 }
 .plans__price small {
-  font-size: 13px;
-  font-weight: 400;
   color: var(--muted);
+  font: 13px var(--sans);
 }
 .plans__current {
   color: var(--accent);
-  font-weight: 600;
+  font: italic 400 26px/1.1 var(--display);
 }
 .paywall {
   position: fixed;
@@ -4889,7 +5400,7 @@ a.rail-button {
 }
 /* A node's price, beside its model. */
 .gen-node__bar .cost {
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .legal-links a {
@@ -4916,8 +5427,8 @@ a.rail-button {
   gap: 4px;
 }
 .delete-account__go:not(:disabled) {
-  border-color: #d33;
-  color: #d33;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 .billing__admin {
   display: flex;

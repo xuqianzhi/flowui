@@ -359,6 +359,7 @@ export function Canvas() {
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        defaultMarkerColor={null}
         onNodeMouseEnter={(_, node) => setHovered(node.id)}
         onNodeMouseLeave={() => setHovered(null)}
         onNodesChange={onNodesChange}
@@ -429,6 +430,7 @@ export function Canvas() {
           pannable
           zoomable
           className="canvas__map"
+          style={{ width: 144, height: 108 }}
           ariaLabel={t("map_aria")}
         />
         {!readOnly && (selectedNodeIds.length > 0 || selectedEdgeIds.length > 0) && (
