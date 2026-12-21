@@ -225,7 +225,12 @@ def create_checkout(
     try:
         if plan:
             key = plan.lookup_key
-            session |= {"mode": "subscription", "subscription_data": {"metadata": metadata}}
+            session |= {
+                "mode": "subscription",
+                "subscription_data": {"metadata": metadata},
+                "allow_promotion_codes": True,
+                "payment_method_types": ["card"],
+            }
         else:
             key = plans.TOPUP_SUBSCRIBER_KEY if subscribed else plans.TOPUP_KEY
             session |= {"mode": "payment", "payment_intent_data": {"metadata": metadata}}

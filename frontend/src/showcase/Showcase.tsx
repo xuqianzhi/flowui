@@ -185,7 +185,7 @@ export function Showcase({
 function DemoCollection({ onElsewhere }: { onElsewhere: () => void }) {
   return (
     <div
-      className="home__body demo-collection"
+      className="home__body"
       onClickCapture={(e) => {
         if (!(e.target as Element).closest("a")) return;
         e.preventDefault();

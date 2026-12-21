@@ -64,13 +64,18 @@ def list_collections(store: StoreDep, user: UserDep) -> list[CollectionSummary]:
     "/collections", status_code=201, operation_id="createCollection", responses=responses(403)
 )
 def create_collection(
-    body: CollectionCreate, store: StoreDep, user: UserDep, spending: SpendingDep
+    body: CollectionCreate,
+    store: StoreDep,
+    user: UserDep,
+    spending: SpendingDep,
+    catalog: CatalogDep,
 ) -> Collection:
     """A new collection, yours (its owner), with one workflow: ``workflow``
     if given (copy one from another collection), else the built-in one.
     403 ``plan_limit`` if your plan has no room for another."""
-    most = store.account_plan(user.id).collections if spending.billing else None
-    return store.create_collection(user.id, body, most)
+    plan = store.account_plan(user.id) if spending.billing else None
+    defaults = catalog.collection_defaults(spending.models_of(plan))
+    return store.create_collection(user.id, body, defaults, plan.collections if plan else None)
 
 
 @router.get(

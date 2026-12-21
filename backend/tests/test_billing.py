@@ -39,7 +39,7 @@ from .conftest import (
     wait_for_job,
 )
 from .helpers import run_step
-from .test_api import new_project
+from .test_api import new_collection, new_project, patch_collection
 
 
 def user_id(settings) -> str:
@@ -406,7 +406,11 @@ def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
     paid, billing_settings, monkeypatch
 ):
     give(billing_settings, 100)
-    project = new_project(paid)
+    collection = new_collection(paid)
+    image = {"model": "gpt-image-2.6-sunburst", "quality": "medium"}
+    saved = patch_collection(paid, collection, node_defaults={"image": image})
+    assert saved.status_code == 200, saved.text
+    project = new_project(paid, collection=collection)
     assert run_step(paid, project, "characters", "a fox", 3, generate=False).status_code == 200
     before = balance(paid)
     store = paid.app.state.store
@@ -424,7 +428,7 @@ def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
     first = made[0][0].id  # the node whose job was made
     if active := store.active_job(first):
         wait_for_job(paid, active.id)
-    assert balance(paid) == before - 2  # only the one that ran
+    assert balance(paid) == before - 5  # one medium-quality Sunburst image
 
 
 def test_a_refund_after_the_credits_expired_can_still_be_spent(paid, billing_settings):

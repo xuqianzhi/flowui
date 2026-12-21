@@ -94,12 +94,15 @@ Or by hand: `cd backend && docker compose up -d api`, then
     - **Settings** (`/settings`): the collection's name (saved on leaving the
       field), and what new nodes in the collection start with, however they're made: the **model** for text, image and video
       nodes, image size and quality, and video ratio (9:16 unless changed),
-      length, resolution and sound. A workflow run's own video lengths win.
+      length, resolution and sound. New collections start with GPT-6 Luna,
+      GPT Image 2.6 Sunburst and Seedance 2.0 when the owner's plan and
+      server offer them. After a downgrade, new nodes use plan defaults
+      for unavailable models. A workflow run's own video lengths win.
       Changing a default **model** also switches the nodes already in every
       project of the collection; their other settings stay (except ones the
       new video model can't make), and nodes with a white model stay on
       theirs if the new one takes none. Other changes leave existing nodes
-      alone. **White model reference** (off unless turned on) adds that tile
+      alone. **White model reference** (on for new collections) adds that tile
       to the projects' video nodes.
     - **Share** (`/share`): the people (owner and editors, with what each
       generated today), inviting an editor by email with daily limits
@@ -112,9 +115,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
   - **Basic** (the default): one page per workflow step, with the step's
     form and its nodes as cards (click a card's ID to rename it). Under each step in the workflow bar, its
     results are listed with their IDs (click one to copy it).
-  - **Canvas**: every node on a canvas, with the open step in a panel on the
-    right. Adding and linking nodes, selecting and moving the view below are
-    the canvas's.
+  - **Canvas** shows every node. The open step appears in a panel on the
+    right or below the canvas on screens 760 px wide or narrower. Use the
+    canvas to add and link nodes, select them and move the view.
 - Inside a project, **← Projects** goes back to its collection, and the
   name in the header can be edited in place.
 - **One editor at a time:** opening a project takes its lock (renewed every
@@ -276,7 +279,8 @@ src/
               GET /api/demos/{slug}; publishing: see DEPLOY.md)
   landing/    the landing page's styles (landing.css) and animated parts
               (HeroDemo.tsx, Compare.tsx, Pricing.tsx, Steps.tsx with MiniWorkflow.tsx).
-              The illustrations, fonts and example media live in assets/landing/
+              Illustrations and example media live in assets/landing/.
+              Shared fonts and licenses live in public/fonts/.
   pages/      HomePage.tsx (collections and projects), CollectionAssets.tsx,
               CollectionInstruction.tsx, WorkflowDesigner.tsx, Share.tsx,
               CollectionSettings.tsx, Settings.tsx, DeleteAccount.tsx,

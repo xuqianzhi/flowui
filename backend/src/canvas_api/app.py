@@ -128,11 +128,13 @@ def create_app(
         files = make_files(
             resolved.storage, resolved.bucket, resolved.data_dir, resolved.link_bucket
         )
+        catalog = default_catalog(resolved, offline=generators is not None)
         store = Store(
             resolved.database_url,
             files,
             UrlSigner(resolved.url_secret),
             admin_emails=resolved.allowed_emails,
+            billing_catalog=catalog if resolved.billing else None,
             new_free_per_day=resolved.new_free_per_day if resolved.billing else 0,
         )
         model = text_model if text_model is not None else default_text_model(resolved)
@@ -140,7 +142,6 @@ def create_app(
             ops = {Operation.text_generate: TextGenerator(model), **generators}
         else:
             ops = default_generators(resolved, model)
-        catalog = default_catalog(resolved, offline=generators is not None)
         worker = Worker(store, ops, resolved.worker_concurrency, catalog, resolved.send_delay_s)
         app.state.settings = resolved
         app.state.store, app.state.worker, app.state.text_model = store, worker, model

@@ -82,7 +82,12 @@ and a `carry`: `all` (every later step is given its results) or `none`
 
 A node's `params.model` picks its model ("" is the default). A collection's
 `node_defaults` and `default_video_ratio` are what new nodes start with.
-`white_model_reference` lets its projects' video nodes set a `white_model_id`.
+New collections prefer GPT-6 Luna, GPT Image 2.6 Sunburst and Seedance 2.0.
+An unavailable model stays blank to use the plan default. New nodes also
+fall back to the owner's current plan when an inherited model becomes
+unavailable. Explicit model choices and existing nodes are preserved.
+`white_model_reference` starts enabled and lets the collection's video nodes
+set a `white_model_id`.
 
 `runStep` runs a step with a `prompt` (optional), a `count` and an optional
 `text_model` (AI edits take one too). With the

@@ -11,7 +11,7 @@ from canvas_api.billing.stripe import Stripe
 
 from .conftest import BOB, auth
 from .helpers import run_step
-from .test_api import new_collection, new_project
+from .test_api import new_collection, new_node, new_project, patch_collection
 from .test_billing import (
     balance,
     generate,
@@ -114,6 +114,32 @@ def test_subscribers_and_admins_get_no_free_credits(paid, billing_settings, stri
     assert balance(paid) == 300
 
 
+def test_downgrade_only_changes_what_new_nodes_inherit(paid, billing_settings, stripe):
+    subscribe(paid, billing_settings, stripe, "creator")
+    collection = new_collection(paid)
+    project = new_project(paid, collection=collection)
+    defaults = paid.get(f"/api/collections/{collection}").json()["node_defaults"]
+    defaults["video"]["resolution"] = "1080p"
+    saved = patch_collection(
+        paid, collection, node_defaults=defaults, default_video_ratio="21:9"
+    )
+    assert saved.status_code == 200, saved.text
+    existing = new_node(paid, project, "image")
+
+    subscribe(paid, billing_settings, stripe, "creator", "canceled")
+    add_free(paid)
+    image = new_node(paid, project, "image")
+    video = new_node(paid, project, "video")
+    assert image["params"]["model"] == video["params"]["model"] == ""
+    assert video["params"]["resolution"] == "480p"
+    assert video["params"]["ratio"] == "9:16"
+    assert generate(paid, image).status_code == 202
+    assert generate(paid, video).status_code == 202
+    refused(generate(paid, existing))
+    refused(generate(paid, image_node(paid, project, "gpt-image-2.6-sunburst")))
+    assert paid.get(f"/api/collections/{collection}").json()["node_defaults"] == defaults
+
+
 def test_collections_and_projects_are_limited_by_the_owners_plan(
     paid, billing_settings, stripe
 ):
@@ -205,11 +231,15 @@ def test_setup_adds_a_new_price_to_the_plans_product():
 def test_free_default_settings_are_checked_against_its_own_video_model(paid):
     add_free(paid)
     collection = new_collection(paid)
+    settings = paid.get(f"/api/collections/{collection}").json()
+    assert settings["white_model_reference"] is True
+    # Blank lets the owner's plan choose its own image and video models.
+    assert settings["node_defaults"]["image"]["model"] == ""
+    assert settings["node_defaults"]["video"]["model"] == ""
     # Seedance 2.0 makes 21:9; Wan 3.0, what Free runs, doesn't.
-    version = paid.get(f"/api/collections/{collection}").json()["version"]
     refused_ratio = paid.patch(
         f"/api/collections/{collection}",
-        json={"version": version, "default_video_ratio": "21:9"},
+        json={"version": settings["version"], "default_video_ratio": "21:9"},
     )
     assert refused_ratio.status_code == 422, refused_ratio.text
 

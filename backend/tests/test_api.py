@@ -196,7 +196,7 @@ def test_node_create_and_update(client):
     switched = client.patch(f"/api/nodes/{node['id']}", json={"kind": "image"}).json()
     assert switched["params"] == {
         "kind": "image",
-        "model": "",
+        "model": "gpt-image-2.6-sunburst",
         "size": "auto",
         "quality": "auto",
     }
@@ -283,7 +283,7 @@ def test_generate_image_end_to_end(client, fake_image):
     assert response.status_code == 202
     job = response.json()
     assert job["status"] in ("queued", "running", "succeeded")
-    assert job["provider"] == "openrouter"
+    assert job["provider"] == "openai"
     assert job["operation"] == "image_generate"
     assert job["input"]["prompt"] == "a red fox"
 

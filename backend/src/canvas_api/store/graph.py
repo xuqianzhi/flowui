@@ -73,7 +73,7 @@ class GraphMixin:
         """Settings for new nodes, one per item of `given`: it, with whatever
         it doesn't say taken from the collection's defaults."""
         row = self._one(
-            "SELECT c.default_video_ratio, c.node_defaults FROM projects p "
+            "SELECT c.owner_id, c.default_video_ratio, c.node_defaults FROM projects p "
             "JOIN collections c ON c.id = p.collection_id WHERE p.id = ?",
             project_id,
         )
@@ -81,6 +81,18 @@ class GraphMixin:
         defaults = getattr(collection, kind.value).model_dump()
         if kind == MediaKind.video:
             defaults["ratio"] = row["default_video_ratio"]
+        # Recheck inherited settings once per batch. The owner may have changed plans.
+        catalog = self.billing_catalog
+        if catalog and any(p is None or "model" not in p.model_fields_set for p in given):
+            plan = self.account_plan(row["owner_id"])
+            allowed = catalog.allowed(plan.models)
+            defaults["model"] = catalog.inherited_model(defaults["model"], allowed)
+            if kind == MediaKind.video and not defaults["model"]:
+                video = catalog.default(kind, allowed)
+                if video.ratios and defaults["ratio"] not in video.ratios:
+                    defaults.pop("ratio")
+                if plan.resolutions and defaults["resolution"] not in plan.resolutions:
+                    defaults.pop("resolution")
         result = []
         for params in (g or default_params(kind) for g in given):
             unset = {k: v for k, v in defaults.items() if k not in params.model_fields_set}

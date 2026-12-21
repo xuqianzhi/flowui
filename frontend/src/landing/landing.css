@@ -37,7 +37,6 @@
 
 .landing .logo {
   height: 25px;
-  filter: brightness(0) saturate(100%) invert(18%) sepia(27%) saturate(760%) hue-rotate(103deg);
 }
 
 .landing .site-header__nav {

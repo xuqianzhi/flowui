@@ -15,6 +15,7 @@ from .contract import (
     ImageParams,
     MediaKind,
     ModelInfo,
+    NodeDefaults,
     NodeParams,
     Provider,
     TextParams,
@@ -194,6 +195,24 @@ class Catalog:
 
     def models(self) -> list[Model]:
         return [m for m in MODELS if m.id in self._providers]
+
+    def inherited_model(self, model: str, allowed: frozenset[str] | None) -> str:
+        """Keep a preferred model only while the server and owner's plan offer it."""
+        if model not in self._providers or (allowed is not None and model not in allowed):
+            return ""
+        return model
+
+    def collection_defaults(self, allowed: frozenset[str] | None = None) -> NodeDefaults:
+        """Start new collections with these models. An unavailable choice stays
+        blank so the owner's plan and the server can pick a usable default."""
+        defaults = NodeDefaults()
+        for settings, model in (
+            (defaults.text, "gpt-6-luna"),
+            (defaults.image, "gpt-image-2.6-sunburst"),
+            (defaults.video, "seedance-2.0"),
+        ):
+            settings.model = self.inherited_model(model, allowed)
+        return defaults
 
     def default(self, kind: MediaKind, allowed: frozenset[str] | None = None) -> Model:
         """The model of a node that names none: the usual one, or for a plan

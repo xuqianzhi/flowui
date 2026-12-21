@@ -116,7 +116,11 @@ class CollectionsMixin:
         return self._collection(row)
 
     def create_collection(
-        self, user_id: str, body: CollectionCreate, most: int | None = None
+        self,
+        user_id: str,
+        body: CollectionCreate,
+        defaults: NodeDefaults,
+        most: int | None = None,
     ) -> Collection:
         """A new collection, owned by `user_id`, with one (active) workflow.
         403 ``plan_limit`` if they already own `most`."""
@@ -135,8 +139,18 @@ class CollectionsMixin:
             )
             db.execute(
                 "INSERT INTO collections (id, owner_id, name, instruction, active_workflow_id, "
-                "version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-                (collection_id, user_id, body.name, body.instruction, workflow_id, ts, ts),
+                "node_defaults, white_model_reference, version, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, TRUE, 1, ?, ?)",
+                (
+                    collection_id,
+                    user_id,
+                    body.name,
+                    body.instruction,
+                    workflow_id,
+                    defaults.model_dump_json(),
+                    ts,
+                    ts,
+                ),
             )
             db.execute(
                 "INSERT INTO collection_workflows (id, collection_id, definition, created_at, "

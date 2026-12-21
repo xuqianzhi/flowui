@@ -114,7 +114,9 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 - **Your old local data:** `python -m canvas_api.copy_local_data` copies the
   old local app's global assets, instruction and workflow templates into a
   new collection of yours (see the help at the top of
-  `backend/src/canvas_api/copy_local_data.py`).
+  `backend/src/canvas_api/copy_local_data.py`). The importer enables white
+  model reference and leaves model selections automatic because it cannot
+  see which providers the destination API has configured.
 - **Sharing:** whoever creates a collection owns it and pays for what's
   generated in it; they invite editors from its Share page.
 
@@ -134,8 +136,10 @@ Do these in order.
 1. **OpenRouter.** The deploy needs `OPEN_ROUTER_KEY` in `backend/.env`, pushed
    with `deploy/push-secrets.sh`. Try each model locally first (each try is
    billed); reference videos need the test bucket (`deploy/dev-bucket.sh`).
-   FLUX.2 Klein 4B is the default image model; admins (`ALLOWED_EMAILS`) can also
-   pick Seedance 2.0 Beijing (480p). OpenRouter is prepaid: when its credits or
+   New collections use GPT Image 2.6 Sunburst when the owner's plan allows it.
+   With OpenRouter, a blank image setting falls back to FLUX.2 Klein 4B.
+   Admins (`ALLOWED_EMAILS`) can also pick Seedance 2.0 Beijing (480p).
+   OpenRouter is prepaid. When its credits or
    the key's limit run out, every model on it fails. Running videos hold some of
    the balance too. A `fal-api-key` secret from before is no longer used: delete
    it once you won't go back to an older API.
@@ -162,7 +166,10 @@ Do these in order.
    its old key stays listed there: subscribers on the old price are known by
    it, and keep paying it until you move them.
 3. **Try it** with Stripe's test cards and test clocks: subscribe, renew, a
-   failed card, upgrade, cancel, a top-up, a refund.
+   failed card, upgrade, cancel, a top-up, a refund. Create a test promotion
+   code in Stripe for 100% off the first subscription invoice. With a new
+   customer, check that Checkout still requires a card when the total is
+   zero. Check that a credit top-up has no promotion code field.
    **Replacing a price:** create the new one before deploying, but change the
    live portal only **after**: the app that is live until then doesn't know the
    new price's key, and would give no credits for it. For the same reason,

@@ -95,9 +95,12 @@ def main(argv: list[str] | None = None) -> int:
         instruction = settings.get("instruction") or ""
         print(f"  instruction: {len(instruction)} characters")
         if not args.dry_run:
+            # This connection knows the target database, not the target API's providers.
+            # Leave models automatic so the API can resolve them for the owner.
             db.execute(
                 "INSERT INTO collections (id, owner_id, name, instruction, active_workflow_id, "
-                "version, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, 1, %s, %s)",
+                "white_model_reference, version, created_at, updated_at) "
+                "VALUES (%s, %s, %s, %s, %s, TRUE, 1, %s, %s)",
                 (collection_id, owner, args.name, instruction, active, ts, ts),
             )
             db.execute(

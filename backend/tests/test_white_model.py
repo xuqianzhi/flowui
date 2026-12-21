@@ -110,8 +110,8 @@ def test_what_cannot_run(model, refs, code):
 def set_up(client, enabled: bool = True) -> tuple[str, dict, str]:
     """A project, a video node in it, and an uploaded video's node ID."""
     project = new_project(client)
-    if enabled:
-        turn(client, True)
+    if not enabled:
+        turn(client, False)
     placed = client.post(
         f"/api/materials/{material(client, project, 'blockout.mp4', VIDEO)}/place",
         json={"position": {"x": 0, "y": 0}},

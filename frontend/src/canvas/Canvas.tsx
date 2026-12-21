@@ -13,7 +13,15 @@ import {
   type NodeTypes,
   type Viewport,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
 import { isActive } from "../api/types";
 import {
   useCanvas,
@@ -30,6 +38,17 @@ import { MATERIAL_MIME } from "./Sidebar";
 import { useT, type Key, type T } from "../i18n";
 
 const nodeTypes: NodeTypes = { gen: GenNode };
+
+// React Flow uses these dimensions to convert pointer movement into map movement.
+const narrowScreen = window.matchMedia("(max-width: 600px)");
+const smallMap = { width: 94, height: 70 };
+const largeMap = { width: 144, height: 108 };
+const mapSize = () => (narrowScreen.matches ? smallMap : largeMap);
+
+function watchMapSize(changed: () => void) {
+  narrowScreen.addEventListener("change", changed);
+  return () => narrowScreen.removeEventListener("change", changed);
+}
 
 /** The two drag tools, in the controls. */
 const TOOLS = [
@@ -116,6 +135,7 @@ interface CreateMenu {
 
 export function Canvas() {
   const t = useT();
+  const minimapSize = useSyncExternalStore(watchMapSize, mapSize);
   const flowNodes = useCanvas((s) => s.flowNodes);
   const project = useCanvas((s) => s.project);
   const onNodesChange = useCanvas((s) => s.onFlowNodesChange);
@@ -430,7 +450,7 @@ export function Canvas() {
           pannable
           zoomable
           className="canvas__map"
-          style={{ width: 144, height: 108 }}
+          style={minimapSize}
           ariaLabel={t("map_aria")}
         />
         {!readOnly && (selectedNodeIds.length > 0 || selectedEdgeIds.length > 0) && (

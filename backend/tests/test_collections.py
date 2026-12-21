@@ -382,6 +382,20 @@ def test_deleting_a_collection_deletes_everything_in_it(client, bob, carol, data
     assert me["breakdown"][0]["collection_id"] is None
 
 
+def test_new_collections_start_with_the_preferred_models_and_white_reference(client):
+    collection = new_collection(client)
+    settings = client.get(f"/api/collections/{collection}").json()
+    assert settings["white_model_reference"] is True
+    project = new_project(client, collection=collection)
+    for kind, model in (
+        ("text", "gpt-6-luna"),
+        ("image", "gpt-image-2.6-sunburst"),
+        ("video", "seedance-2.0"),
+    ):
+        assert settings["node_defaults"][kind]["model"] == model
+        assert new_node(client, project, kind)["params"]["model"] == model
+
+
 def test_a_new_default_model_moves_the_nodes_already_made(client):
     project = new_project(client)
     collection = graph_of(client, project)["project"]["collection_id"]
@@ -394,14 +408,14 @@ def test_a_new_default_model_moves_the_nodes_already_made(client):
 
     current = client.get(url).json()
     defaults = current["node_defaults"]
-    defaults["image"] |= {"model": "gpt-image-2.6-sunburst", "size": "1024x1024"}
+    defaults["image"] |= {"model": "gpt-image-2.6-flare", "size": "1024x1024"}
     defaults["video"] |= {"model": "veo-3.1", "resolution": "720p"}
     saved = client.patch(url, json={"version": current["version"], "node_defaults": defaults})
     assert saved.status_code == 200, saved.text
 
     nodes = {n["id"]: n["params"] for n in graph_of(client, project)["nodes"]}
     # The model moves; the size the user didn't pick for this node stays.
-    assert nodes[image]["model"] == "gpt-image-2.6-sunburst"
+    assert nodes[image]["model"] == "gpt-image-2.6-flare"
     assert nodes[image]["size"] == "auto"
     # Veo makes neither 480p, 1:1 nor 11 seconds; sound stays off.
     assert nodes[video] == nodes[video] | {
@@ -412,4 +426,4 @@ def test_a_new_default_model_moves_the_nodes_already_made(client):
         "generate_audio": False,
     }
     other = graph_of(client, elsewhere["project_id"])["nodes"]
-    assert other[0]["params"]["model"] == "gpt-image-2.6-sunburst"
+    assert other[0]["params"]["model"] == "gpt-image-2.6-flare"

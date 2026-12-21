@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import TypeAdapter
 
+from ..catalog import Catalog
 from ..contract import (
     Asset,
     Edge,
@@ -155,10 +156,12 @@ class StoreBase:
         *,
         admin_emails: frozenset[str] = frozenset(),
         new_free_per_day: int = 0,
+        billing_catalog: Catalog | None = None,
         pool_size: int = 4,
     ) -> None:
         # Lower-cased: who has the admin plan (store/billing.py).
         self.admin_emails = admin_emails
+        self.billing_catalog = billing_catalog
         # New accounts given the free plan's credits a day, at most.
         self.new_free_per_day = new_free_per_day
         self.files = files

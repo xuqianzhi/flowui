@@ -373,14 +373,10 @@ def _plan_run(
     )
 
 
-def _video_model(
-    store, catalog, project_id: str, allowed: frozenset[str] | None
-) -> Model | None:
-    try:
-        wanted = store.node_defaults(project_id).video.model
-        return catalog.get(MediaKind.video, wanted, allowed)
-    except ApiError:  # no longer offered: generating says so
-        return None
+def _video_model(store, catalog, project_id: str, allowed: frozenset[str] | None) -> Model:
+    wanted = store.node_defaults(project_id).video.model
+    model = catalog.inherited_model(wanted, allowed)
+    return catalog.get(MediaKind.video, model, allowed)
 
 
 @dataclass(frozen=True)

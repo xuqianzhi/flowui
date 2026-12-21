@@ -850,11 +850,6 @@ a.button {
 }
 
 @media (max-width: 600px) {
-  .canvas__map {
-    transform-origin: bottom right;
-    transform: scale(0.65);
-  }
-
   .canvas__empty {
     padding-bottom: 80px;
     font-size: 14px;
