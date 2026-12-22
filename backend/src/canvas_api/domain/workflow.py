@@ -4,8 +4,8 @@ is told when a step runs (and in an AI edit of a node), and layout.
 Steps are data (contract/workflow.py): a name and a node kind. Their names
 are the user's text and are never translated.
 
-What the model is told is one set of English wording (``W``), whatever the
-app's language: the user's own words (project description, step
+The instructions (``W`` and the video model's directions) are in English
+whatever the app's language: the user's own words (project description, step
 description, mentioned nodes, request) go inside tags, and the model
 is told to write in the language of those words. So a Chinese request gets
 Chinese results and IDs even with the app in English, and any language
@@ -30,6 +30,7 @@ from ..contract import (
     WorkflowStep,
 )
 from .mentions import mentioned
+from .video_prompt import VideoTarget, video_directions
 
 # --- the built-in template --------------------------------------------------------
 
@@ -88,8 +89,10 @@ def builtin_workflow() -> WorkflowDefinition:
                     "Write the video's script: a title, then numbered scenes. For each "
                     "scene: where it happens, which characters and dishes are in it (by "
                     "ID), what happens, any spoken line, and how many seconds it lasts "
-                    "(4 to 15). Keep it to about 1-2 minutes, with a clear beginning, "
-                    "middle and end."
+                    "(4 to 15). For each cooking scene, show how the food starts, "
+                    "what the cook does and the visible result. Carry that result into "
+                    "the next scene. Keep it to about 1-2 minutes, with a clear "
+                    "beginning, middle and end."
                 ),
             ),
             WorkflowStep(
@@ -151,6 +154,12 @@ W: dict[str, str] = {
         "Put them in `items`, in order."
     ),
     "task_video": (
+        "Write exactly {count} standalone video prompts in `items`, in the requested "
+        "order. When following a script, match each clip to its scene. Carry forward "
+        "the same cast, props, style and light unless the scene changes them. Make "
+        "alternatives distinct only when the request calls for alternatives."
+    ),
+    "task_video_generic": (
         "Write exactly {count} prompts for a video model, one per video, for the "
         "<request>. Each must stand alone: the subject and its look, the action, the "
         "setting, the camera and the light. Make them different from each other. "
@@ -182,6 +191,11 @@ W: dict[str, str] = {
         "prompt that doesn't show it must not name it (\"use A and B in these "
         "videos\" can mean A in some, B in others). In each prompt's `uses`, list the "
         "<reference> ids that prompt names (empty if none)."
+    ),
+    "video_ids": (
+        "For each clip, list in `uses` only the <reference> IDs it uses, including "
+        "style or motion references. Write each of those IDs in `content` with its "
+        "role. Leave `uses` empty if none apply. Keep <kept> IDs out of `uses`."
     ),
     "name_items": (
         "Give each result an `id`: a short name for what it is, like a character's or a "
@@ -215,7 +229,10 @@ W: dict[str, str] = {
         "add, drop or improve anything the <change> doesn't ask for. Put the whole new "
         "{what} in `content`."
     ),
-    "edit_seconds": (
+    "edit_video": (
+        "Keep existing audio directions unless <change> asks to modify them. "
+        "If it asks for background music, replace any conflicting ban only for the "
+        "requested part. Removing music alone must preserve dialogue and sound effects. "
         "Give the video's length in whole `seconds`, from {low} to {high}: {current}, "
         "unless the <change> asks for another length."
     ),
@@ -508,6 +525,7 @@ def run_messages(
     naming: Naming | None = None,
     decisions: list[Piece] | None = None,
     existing: list[Piece] | None = None,
+    videos: Sequence[VideoTarget] = (),
 ) -> tuple[str, str]:
     """(system, user) for running a step. `references` are the nodes the
     prompt mentions; `naming`, when results are to be named (see run_spec); `decisions`, what
@@ -517,10 +535,14 @@ def run_messages(
     parts = [W["base"], W["tags"], W["language_run"], *instructions.tagged()]
     if decisions:
         parts.append(W["decisions"])
-    task = W[f"task_{step.kind.value}"].format(count=count)
+    directions = video_directions(videos) if step.kind == MediaKind.video else ""
+    key = f"task_{step.kind.value}"
+    if step.kind == MediaKind.video and not directions:
+        key = "task_video_generic"
+    task = W[key].format(count=count)
     if step.kind != MediaKind.text:
         if references:
-            task += " " + W["keep_ids"]
+            task += " " + W["video_ids" if directions else "keep_ids"]
         if any(d.kind == "image" and d.name for d in decisions or []):
             task += " " + W["keep_kept_ids"]
     if step.kind == MediaKind.text:
@@ -533,6 +555,8 @@ def run_messages(
         task += " " + W["existing"]
     if not prompt.strip():
         task += " " + W["no_request"]
+    if directions:
+        task += "\n" + directions
     parts.append(_step_block(step, task))
     system = "\n\n".join(parts)
 
@@ -641,9 +665,7 @@ def edit_messages(
     settled on; `seconds`, a video's current length."""
     task = W["edit_task"].format(what=what)
     if seconds is not None:
-        task += " " + W["edit_seconds"].format(
-            low=MIN_SECONDS, high=MAX_SECONDS, current=seconds
-        )
+        task += " " + W["edit_video"].format(low=MIN_SECONDS, high=MAX_SECONDS, current=seconds)
     language = W["language_edit"].format(what=what)
     system, user = _node_messages(instructions, step, language, task, references, decisions)
     user += [_tag("current", current), _tag("change", change)]
@@ -682,6 +704,7 @@ def redo_messages(
     decisions: list[Piece],
     existing: list[Piece],
     seconds: int | None = None,
+    video: VideoTarget | None = None,
 ) -> tuple[str, str]:
     """(system, user) for writing one node's prompt (or text result) anew,
     from the context alone: an edit with nothing asked. `request` is the
@@ -697,6 +720,8 @@ def redo_messages(
         )
     if existing:
         task += " " + W["existing"]
+    if video and (directions := video_directions([video])):
+        task += "\n" + directions
     language = W["language_redo"].format(what=what)
     system, user = _node_messages(instructions, step, language, task, references, decisions)
     user += [_tag("existing", _body(e), id=e.name or "") for e in existing]

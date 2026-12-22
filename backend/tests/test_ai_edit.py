@@ -47,11 +47,27 @@ def test_a_video_edit_gets_its_length_and_returns_one(client, fake_text):
     assert edit["target"] == "prompt" and isinstance(edit["seconds"], int)
     call = fake_text.calls[-1]
     assert "4, unless the <change> asks for another length" in call["system"]  # its own: 4 s
+    assert "Keep existing audio directions" in call["system"]
     assert call["spec"].schema["required"] == ["content", "seconds"]
     # Other kinds are never asked for one.
     image = new_node(client, project, prompt="a fox")
     assert ai_edit(client, image["id"], "red").json()["seconds"] is None
     assert fake_text.calls[-1]["spec"].schema["required"] == ["content"]
+    assert "Keep existing audio directions" not in fake_text.calls[-1]["system"]
+
+
+def test_video_music_edits_preserve_other_sounds(client, fake_text):
+    prompt = "She says “Ready.” Footsteps on gravel. No background music."
+    node = new_node(client, new_project(client), kind="video", prompt=prompt)
+    change = "Add piano music just for the last second."
+    assert ai_edit(client, node["id"], change).status_code == 200
+    [call] = fake_text.calls
+    assert "replace any conflicting ban only for the requested part" in call["system"]
+    assert "Removing music alone must preserve dialogue and sound effects" in call["system"]
+    assert "No background music" not in call["system"]
+    user = call["messages"][0]["content"]
+    assert f"<current>\n{prompt}\n</current>" in user
+    assert f"<change>\n{change}\n</change>" in user
 
 
 def test_a_workflow_text_result_is_edited_as_a_take(client, fake_text):

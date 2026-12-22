@@ -4628,28 +4628,6 @@ a.rail-button {
   grid-template-columns: minmax(0, 760px);
 }
 
-/* A single result can sit next to its form. Keep the full width for
-   multi-shot galleries, the storyboard and the guided walkthrough. */
-@media (min-width: 1120px) {
-  .app:has(.topbar) .basic__page:has(.basic__grid > .basic-card:only-child) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
-    column-gap: 32px;
-    align-items: start;
-  }
-
-  .basic__head,
-  .basic__page > .step-desc,
-  .basic__nav {
-    grid-column: 1 / -1;
-  }
-
-  .basic__results {
-    grid-column: 2;
-    min-width: 0;
-  }
-}
-
 .basic__nav {
   display: flex;
   align-items: center;

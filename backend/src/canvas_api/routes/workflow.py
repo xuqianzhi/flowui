@@ -21,7 +21,7 @@ from fastapi.responses import Response, StreamingResponse
 from ..auth import is_admin
 from ..billing import costs
 from ..billing.plans import Plan
-from ..catalog import Model
+from ..catalog import Catalog
 from ..contract import (
     AiEdit,
     AiEditRequest,
@@ -54,6 +54,7 @@ from ..deps import (
     UserDep,
     WorkerDep,
 )
+from ..domain.video_prompt import VideoTarget
 from ..domain.workflow import (
     Instructions,
     Naming,
@@ -113,8 +114,8 @@ class _Run:
     media: bool
     # The text model that writes the results or prompts.
     model: str
-    # A video step's: the model its new nodes get, whose lengths they keep to.
-    video_model: Model | None = None
+    # In output order. Empty nodes can each have different settings.
+    videos: tuple[VideoTarget, ...] = ()
     # The owner's, who pays (None: billing is off).
     owner_plan: Plan | None = None
     # The empty nodes being filled; none: the step's nodes are replaced.
@@ -349,12 +350,23 @@ def _plan_run(
     media = step.kind != MediaKind.text
     owner_plan = spending.plan_of(project.collection_id)
     allowed = spending.models_of(owner_plan)
-    count, fill = body.count, ()
+    count = body.count
+    fill: list[tuple[int, Node]] = []
     if body.mode == "empty":
-        fill = tuple(n.id for n in store.step_nodes(project_id, step_key) if is_empty(n))
+        nodes = store.step_nodes(project_id, step_key)
+        fill = [(i, n) for i, n in enumerate(nodes, 1) if is_empty(n)]
         if not fill:
             raise ApiError(409, ErrorCode.workflow_blocked, "this step has no empty node")
         count = len(fill)
+    videos: tuple[VideoTarget, ...] = ()
+    if step.kind == MediaKind.video:
+        if fill:
+            videos = tuple(_video_target(catalog, node, allowed, i) for i, node in fill)
+        else:
+            defaults = store.node_defaults(project_id).video
+            wanted = catalog.inherited_model(defaults.model, allowed)
+            model = catalog.get(MediaKind.video, wanted, allowed)
+            videos = (VideoTarget(model, defaults.generate_audio),) * count
     # The prompt is optional: the instructions, the step's description and
     # earlier steps may be enough.
     return _Run(
@@ -365,18 +377,31 @@ def _plan_run(
         count,
         media,
         catalog.get(MediaKind.text, body.text_model).id,
-        _video_model(store, catalog, project_id, allowed)
-        if step.kind == MediaKind.video
-        else None,
+        videos,
         owner_plan,
-        fill,
+        tuple(n.id for _, n in fill),
     )
 
 
-def _video_model(store, catalog, project_id: str, allowed: frozenset[str] | None) -> Model:
-    wanted = store.node_defaults(project_id).video.model
-    model = catalog.inherited_model(wanted, allowed)
-    return catalog.get(MediaKind.video, model, allowed)
+def _video_target(
+    catalog: Catalog, node: Node, allowed: frozenset[str] | None, position: int | None
+) -> VideoTarget:
+    """An existing node keeps its own choices. Only a blank model follows the plan."""
+    assert isinstance(node.params, VideoParams)
+    try:
+        model = catalog.get(MediaKind.video, node.params.model, allowed)
+    except ApiError as exc:
+        # Keep old prompts editable even when their video model is unavailable.
+        # Generation still validates the choice in the planner.
+        if exc.detail.code != ErrorCode.validation_error:
+            raise
+        model = None
+    return VideoTarget(
+        model,
+        node.params.generate_audio,
+        white_model=node.white_model_id is not None,
+        position=position,
+    )
 
 
 @dataclass(frozen=True)
@@ -416,7 +441,7 @@ async def _finish_run(
                 items = await _write_items(text_model, run, asked)
             finally:
                 await run_in_threadpool(_record_cost, store, charges, usage)
-        cancelled = await run_in_threadpool(_save_run, store, run, items, asked.mentioned)
+        cancelled = await run_in_threadpool(_save_run, store, run, items)
         await run_in_threadpool(spending.settle, charges)
         for job_id in cancelled:
             worker.abort(job_id)
@@ -438,13 +463,10 @@ def _record_cost(store, charges: list[str], usage: costs.Usage) -> None:
         log.exception("could not record a cost")
 
 
-def _save_run(store, run: _Run, items: list[RunItem], ids: list[str]) -> list[str]:
+def _save_run(store, run: _Run, items: list[RunItem]) -> list[str]:
     """Put a run's results in its nodes; returns the jobs canceled with the
     ones replaced."""
     if run.fill:
-        # A video's length, moved to one the video model makes (see _params).
-        fitted = [(i, _params(run, i, ids)) for i in items]
-        items = [replace(i, seconds=p.duration_s if p else None) for i, p in fitted]
         store.fill_step_nodes(run.project_id, run.step.key, list(run.fill), items)
         return []
     return store.replace_step_nodes(
@@ -455,20 +477,21 @@ def _save_run(store, run: _Run, items: list[RunItem], ids: list[str]) -> list[st
         run.count,
         names=[i.name for i in items],
         prompts=[i.prompt or "" for i in items],
-        params=[_params(run, i, ids) for i in items],
+        params=[
+            VideoParams(duration_s=i.seconds) if run.videos and i.seconds is not None else None
+            for i in items
+        ],
     )
 
 
-def _params(run: _Run, item: RunItem, ids: list[str]) -> VideoParams | None:
-    """A video node's settings: the defaults, with the length the text model
-    gave, moved to one the video model makes."""
-    if run.step.kind != MediaKind.video or item.seconds is None:
-        return None
-    seconds = item.seconds
-    if run.video_model:
-        uses_inputs = bool(mentioned(item.text, {i: i for i in ids}))
-        seconds = run.video_model.fit_duration(seconds, uses_inputs)
-    return VideoParams(duration_s=seconds)
+def _fit_seconds(
+    video: VideoTarget, seconds: int | None, text: str, pieces: list[Piece]
+) -> int | None:
+    """Fit after repairing mentions. A kept image counts too, a script ID doesn't."""
+    if seconds is None or video.model is None or not video.model.durations:
+        return seconds
+    kinds = {p.name: p.kind for p in pieces if p.name}
+    return video.model.fit_duration(seconds, "image" in mentioned(text, kinds))
 
 
 @router.post(
@@ -598,6 +621,7 @@ def _ask_for_run(store, run: _Run) -> _Asked:
         Naming(taken=taken),
         decisions,
         existing,
+        videos=run.videos,
     )
     return _Asked(
         system,
@@ -641,6 +665,10 @@ async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
                 run.model,
             )
             items = parse_run(answer, run.count)
+            # parse_run drops blanks. A missing scene would shift every following
+            # prompt onto the wrong clip and possibly a different model.
+            if run.videos and len(items) != run.count:
+                continue
             texts = name_images([i.text for i in items], asked.pieces)
             items = [replace(i, text=t) for t, i in zip(texts, items, strict=True)]
         except ProviderError as exc:
@@ -651,6 +679,11 @@ async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
             if run.media:
                 # Each prompt gets the mentioned references it uses, not all of them.
                 items = [keep_used(i, asked.mentioned) for i in items]
+            if run.videos:
+                items = [
+                    replace(i, seconds=_fit_seconds(video, i.seconds, i.text, asked.pieces))
+                    for i, video in zip(items, run.videos, strict=True)
+                ]
             return items
     raise ApiError(502, ErrorCode.provider_error, "the model returned no results; try again")
 
@@ -740,6 +773,8 @@ async def _ask_edit(text_model, edit: _EditAsk) -> AiEdit:
             )
             text, seconds = parse_edit(answer)
             [text] = name_images([text], edit.references)
+            if edit.rewrite:
+                seconds = _fit_seconds(edit.rewrite, seconds, text, edit.references)
         except ProviderError as exc:
             raise _provider_error(exc) from exc
         except RunFormatError:
@@ -754,18 +789,19 @@ class _EditAsk:
 
     system: str
     user: str
-    # The mentioned images, sent along, and what names them.
+    # Mentioned images go along. Carried images are known by ID only.
     images: list
     references: list[Piece]
     target: EditTarget
     video: bool
     model: str
     charges: list[str]
+    rewrite: VideoTarget | None = None
 
 
 def _step_so_far(
     store, node: Node, step: WorkflowStep
-) -> tuple[str, list[tuple[Node, Output]], list[Piece]]:
+) -> tuple[str, list[tuple[Node, Output]], list[Piece], int | None]:
     """What writing a node anew takes from its step: the last instruction
     given to it, the nodes that mentions (not the step's own) and what the
     step's other nodes hold."""
@@ -776,8 +812,11 @@ def _step_so_far(
         for n, o in store.mentioned_nodes(node.project_id, request)
         if n.workflow_step != step.key
     ]
-    others = [n for n in store.step_nodes(node.project_id, step.key) if n.id != node.id]
-    return request, requested, _existing(store, step.kind, others)
+    nodes = store.step_nodes(node.project_id, step.key)
+    # A deletion can leave gaps in workflow_item. Use the number seen in the editor.
+    position = next((i for i, n in enumerate(nodes, 1) if n.id == node.id), None)
+    others = [n for n in nodes if n.id != node.id]
+    return request, requested, _existing(store, step.kind, others), position
 
 
 def _prepare_edit(
@@ -805,9 +844,9 @@ def _prepare_edit(
     seconds = node.params.duration_s if video else None
     model = catalog.get(MediaKind.text, body.text_model)
     node_prompt = node.prompt if anew and target == EditTarget.text else ""
-    request, requested, existing = "", [], []
+    request, requested, existing, position = "", [], [], None
     if anew and step is not None:
-        request, requested, existing = _step_so_far(store, node, step)
+        request, requested, existing, position = _step_so_far(store, node, step)
     mentioned = store.mentioned_nodes(project.id, f"{current}\n{node_prompt}") + requested
     mentioned = list({n.id: (n, o) for n, o in mentioned if n.id != node.id}.values())
     references, decisions, files = _context(store, project, step, mentioned)
@@ -815,7 +854,11 @@ def _prepare_edit(
         images = [f.load() for f in files]  # before anything is charged
     except ProviderError as exc:
         raise _provider_error(exc) from exc
+    rewrite = owner_plan = None
     if anew:
+        if video:
+            owner_plan = spending.plan_of(project.collection_id)
+            rewrite = _video_target(catalog, node, spending.models_of(owner_plan), position)
         system, user = redo_messages(
             Instructions.of(project),
             step,
@@ -828,6 +871,7 @@ def _prepare_edit(
             decisions=decisions,
             existing=existing,
             seconds=seconds,
+            video=rewrite,
         )
     else:
         system, user = edit_messages(
@@ -840,8 +884,18 @@ def _prepare_edit(
             decisions,
             seconds,
         )
-    charges = spending.charge(actor, project.collection_id, [item(model)])
-    return _EditAsk(system, user, images, references, target, video, model.id, charges)
+    charges = spending.charge(actor, project.collection_id, [item(model)], owner_plan)
+    return _EditAsk(
+        system,
+        user,
+        images,
+        [*decisions, *references],
+        target,
+        video,
+        model.id,
+        charges,
+        rewrite,
+    )
 
 
 # --- settings --------------------------------------------------------------------------

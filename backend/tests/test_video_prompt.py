@@ -1,0 +1,285 @@
+"""Video prompt writing through the real workflow and edit routes, offline."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from canvas_api.providers.fake import FakeTextModel
+
+from .conftest import wait_for_job
+from .helpers import (
+    graph_of,
+    pipeline_template,
+    run_step,
+    set_count,
+    step_nodes,
+    wait_for_outputs,
+)
+from .test_ai_edit import ai_edit
+from .test_api import default_collection, generate, new_node, new_project, patch_collection
+from .test_plans import add_free, subscribe
+from .test_white_model import patch, set_up, turn
+
+SHOT = "one camera movement or a fixed view"
+STATE = "Carry the result of each physical action"
+PLOT = "Organize the existing story without adding plot"
+SOUND = "Write audio directions in each clip's `content`"
+NO_MUSIC = "No background music, instrumental backing or added score"
+SILENT = "This clip is silent"
+BLOCKOUT = "An attached white model"
+
+
+@pytest.mark.parametrize("audio", [True, False])
+@pytest.mark.parametrize(
+    ("model", "rule"),
+    [
+        ("seedance-2.0", SHOT),
+        ("seedance-2.0-beijing", SHOT),
+        ("seedance-2.5", STATE),
+        ("wan-3.0", PLOT),
+        ("veo-3.1", None),
+    ],
+)
+def test_step_and_full_rewrite_use_the_video_model(client, fake_text, model, rule, audio):
+    collection = default_collection(client)
+    defaults = client.get(f"/api/collections/{collection}").json()["node_defaults"]
+    defaults["video"].update(model=model, generate_audio=audio)
+    if model == "veo-3.1":
+        defaults["video"].update(resolution="720p", duration_s=8)
+    response = patch_collection(client, collection, node_defaults=defaults)
+    assert response.status_code == 200, response.text
+    project = new_project(client)
+    brief = "一镜到底，角色说“Ready.” 保留脚步声。只在第二段结尾加入钢琴配乐。"
+    graph = run_step(client, project, "videos", brief, 2, generate=False).json()
+    first, second = step_nodes(graph, "videos")
+    assert first["params"]["model"] == model
+    assert first["params"]["generate_audio"] is audio
+    assert ai_edit(client, second["id"], "").status_code == 200
+    draft, rewrite = fake_text.calls
+    assert draft["spec"].schema["properties"]["items"]["minItems"] == 2
+    assert rewrite["spec"].schema["required"] == ["content", "seconds"]
+    for call in (draft, rewrite):
+        system = call["system"]
+        assert f"<request>\n{brief}\n</request>" in call["messages"][0]["content"]
+        assert [r for r in (SHOT, STATE, PLOT) if r in system] == ([rule] if rule else [])
+        assert BLOCKOUT not in system  # enabling the picker alone is insufficient
+        if not rule:
+            assert NO_MUSIC not in system and SILENT not in system
+            continue
+        assert system.count("Never list unused IDs") == 1
+        assert "Preserve dialogue and on-screen text verbatim" in system
+        assert "inventing timestamps" in system
+        if audio:
+            assert system.count(NO_MUSIC) == 1
+            assert "Keep dialogue, synchronized sound effects and natural ambience" in system
+            assert "explicitly requests background music for this clip" in system
+            assert "Preserve explicit audio restrictions" in system
+            assert SILENT not in system
+        else:
+            assert NO_MUSIC not in system
+            assert SILENT in system and "inaudible" in system
+    if rule:
+        assert "Make them different" not in draft["system"]
+        assert "match each clip to its scene" in draft["system"]
+        assert "clip 2 in the step" in rewrite["system"]
+    else:
+        assert "Make them different" in draft["system"]
+
+
+def test_mixed_fill_follows_visible_positions_and_each_models_lengths(client, fake_text):
+    project, _, white = set_up(client)
+    nodes = step_nodes(set_count(client, project, "videos", 6).json(), "videos")
+    deleted, first, kept, third, fourth, fifth = nodes
+    assert client.delete(f"/api/nodes/{deleted['id']}").status_code == 204
+    patch(client, kept["id"], prompt="Keep this clip")
+    patch(
+        client,
+        first["id"],
+        params={**first["params"], "model": "veo-3.1", "resolution": "720p"},
+    )
+    patch(
+        client,
+        third["id"],
+        params={**third["params"], "model": "seedance-2.5", "generate_audio": False},
+        white_model_id=white,
+    )
+    patch(client, fourth["id"], params={**fourth["params"], "model": "wan-3.0"})
+    patch(client, fifth["id"], params={**fifth["params"], "model": "seedance-2.5"})
+
+    graph = run_step(
+        client, project, "videos", "Follow the script", 1, generate=False, mode="empty"
+    ).json()
+    [call] = fake_text.calls
+    system = call["system"]
+    assert "clip positions 1, 3, 4, 5" in system
+    assert "Apply only to output items 2, 4. Separate the roles" in system
+    assert f"Apply only to output item 2. {SILENT}" in system
+    assert f"Apply only to output items 3, 4. {SOUND}" in system
+    assert system.count(NO_MUSIC) == 1
+    assert f"Apply only to output item 2. {BLOCKOUT}" in system
+    assert f"Apply only to output item 3. {PLOT}" in system
+    assert SHOT not in system
+    filled = step_nodes(graph, "videos")
+    # The fake requests 5/6/7/8 s. Veo fits the first to 4, Wan keeps 7.
+    assert [n["params"]["duration_s"] for n in filled] == [4, 4, 6, 7, 8]
+    assert filled[1]["prompt"] == "Keep this clip"
+    assert filled[2]["white_model_id"] == white
+    assert not filled[2]["params"]["generate_audio"]
+    assert ai_edit(client, third["id"], "").status_code == 200
+    assert "clip 3 in the step" in fake_text.calls[-1]["system"]
+
+
+def test_blockout_only_on_full_rewrite_and_render_prefix_only_once(
+    client, fake_text, fake_video
+):
+    project, node, white = set_up(client)
+    text = "厨师打开盖子，说“Ready.”"
+    patch(
+        client,
+        node["id"],
+        prompt=text,
+        params={**node["params"], "model": "seedance-2.5"},
+        white_model_id=white,
+    )
+    turn(client, False)  # hiding the picker keeps the node's actual attachment
+    assert ai_edit(client, node["id"], "").status_code == 200
+    assert ai_edit(client, node["id"], "Only change the color").status_code == 200
+    rewrite, targeted = fake_text.calls
+    assert BLOCKOUT in rewrite["system"] and STATE in rewrite["system"]
+    assert NO_MUSIC in rewrite["system"] and NO_MUSIC not in targeted["system"]
+    assert SILENT not in rewrite["system"]
+    assert "smallest edit" in targeted["system"]
+    assert BLOCKOUT not in targeted["system"] and STATE not in targeted["system"]
+    assert text in targeted["messages"][0]["content"]
+    assert graph_of(client, project)["active_jobs"] == []
+    wait_for_job(client, generate(client, node["id"]).json()["id"])
+    [sent] = fake_video.requests
+    assert sent.prompt.count("白模参考视频") == 1
+    assert sent.prompt.endswith("\n\n" + text)
+    assert len(fake_text.calls) == 2
+
+
+def test_owner_plan_selects_the_writer_rules_after_downgrade(
+    paid, billing_settings, stripe, fake_text
+):
+    subscribe(paid, billing_settings, stripe, "creator")
+    project = new_project(paid)
+    subscribe(paid, billing_settings, stripe, "creator", "canceled")
+    add_free(paid)
+    graph = run_step(paid, project, "videos", "A handoff", 1, generate=False).json()
+    [video] = step_nodes(graph, "videos")
+    assert video["params"]["model"] == ""  # Free resolves this to Wan
+    assert ai_edit(paid, video["id"], "").status_code == 200
+    assert len(fake_text.calls) == 2
+    assert all(PLOT in c["system"] and SHOT not in c["system"] for c in fake_text.calls)
+
+
+def test_an_unavailable_video_model_does_not_prevent_editing(client, fake_text):
+    node = new_node(client, new_project(client), "video")
+    patch(client, node["id"], params={**node["params"], "model": "old-video-model"})
+    assert ai_edit(client, node["id"], "").status_code == 200
+    assert "filmable scene" not in fake_text.calls[-1]["system"]
+    assert generate(client, node["id"]).status_code == 422
+
+
+def test_a_blank_scene_cannot_shift_the_next_prompt_to_another_clip(client):
+    class MissingScene(FakeTextModel):
+        async def complete(self, *args, **kwargs):
+            answer = json.loads(await super().complete(*args, **kwargs))
+            answer["items"][0]["content"] = " "
+            return json.dumps(answer)
+
+    project = new_project(client)
+    nodes = step_nodes(set_count(client, project, "videos", 2).json(), "videos")
+    patch(client, nodes[1]["id"], params={**nodes[1]["params"], "model": "wan-3.0"})
+    writer = client.app.state.text_model = MissingScene()
+    result = run_step(client, project, "videos", "Two scenes", 2, generate=False, mode="empty")
+    assert result.status_code == 502
+    assert len(writer.calls) == 2  # the same retry as other malformed answers
+    assert all(not n["prompt"] for n in step_nodes(graph_of(client, project), "videos"))
+
+
+def test_reference_roles_keep_only_the_used_image_and_the_original_dialogue(client):
+    class Scene(FakeTextModel):
+        async def complete(self, *args, **kwargs):
+            await super().complete(*args, **kwargs)
+            item = {
+                "id": "揭盖",
+                "content": "厨师的外貌参考图片1。第4秒，厨师掀起盖子说“Ready.”",
+                "seconds": 8,
+                "uses": ["characters_1"],
+            }
+            return json.dumps({"items": [item]})
+
+    project = new_project(client)
+    run_step(client, project, "characters", "two cooks", 2)
+    wait_for_outputs(client, project, "characters")
+    writer = client.app.state.text_model = Scene()
+    request = "只用 characters_1，不用 characters_2。第4秒说“Ready.”，全长8秒。"
+    graph = run_step(client, project, "videos", request, 1, generate=False).json()
+    [call] = writer.calls
+    assert "only the <reference> IDs" in call["system"]
+    assert "Keep <kept> IDs out of `uses`" in call["system"]
+    assert len(call["images"]) == 2
+    [clip] = step_nodes(graph, "videos")
+    assert clip["name"] == "揭盖"
+    assert clip["prompt"] == "厨师的外貌参考characters_1。第4秒，厨师掀起盖子说“Ready.”"
+    assert clip["params"]["duration_s"] == 8
+    inputs = [e["source_node_id"] for e in graph["edges"] if e["target_node_id"] == clip["id"]]
+    assert inputs == [step_nodes(graph, "characters")[0]["id"]]
+
+
+def test_cooking_directions_belong_only_to_the_builtin_script(client, fake_text):
+    project = new_project(client)
+    custom = pipeline_template(client, "text", "video")
+    run_step(client, project, "script", "Slice one tomato", 1)
+    run_step(client, custom, "prompts", "A dance", 1)
+    run_step(client, custom, "scenes", "One take", 1, generate=False)
+    script, text, video = fake_text.calls
+    cooking = "what the cook does and the visible result"
+    assert cooking in script["system"]
+    assert cooking not in text["system"] and cooking not in video["system"]
+    assert NO_MUSIC not in script["system"] and NO_MUSIC not in text["system"]
+    assert NO_MUSIC in video["system"]
+    assert SHOT in video["system"]
+
+
+def test_veo_fits_a_carried_image_but_not_a_text_reference(client):
+    class Scenes(FakeTextModel):
+        async def complete(self, system, messages, spec=None, images=None, model=""):
+            if spec.name == "edit":
+                return json.dumps({"content": "Close up on characters_1.", "seconds": 5})
+            return json.dumps(
+                {
+                    "items": [
+                        {
+                            "id": "one",
+                            "content": "The cook in characters_1.",
+                            "seconds": 4,
+                            "uses": [],
+                        },
+                        {
+                            "id": "two",
+                            "content": "Follow script_1.",
+                            "seconds": 4,
+                            "uses": ["script_1"],
+                        },
+                    ]
+                }
+            )
+
+    project = new_project(client)
+    run_step(client, project, "characters", "a cook", 1)
+    wait_for_outputs(client, project, "characters")
+    run_step(client, project, "script", "the cook smiles", 1)
+    nodes = step_nodes(set_count(client, project, "videos", 2).json(), "videos")
+    for n in nodes:
+        patch(client, n["id"], params={**n["params"], "model": "veo-3.1", "resolution": "720p"})
+    client.app.state.text_model = Scenes()
+    graph = run_step(
+        client, project, "videos", "Use script_1", 2, generate=False, mode="empty"
+    ).json()
+    assert [n["params"]["duration_s"] for n in step_nodes(graph, "videos")] == [8, 4]
+    assert ai_edit(client, nodes[1]["id"], "").json()["seconds"] == 8
