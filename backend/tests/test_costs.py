@@ -54,7 +54,7 @@ def test_each_use_keeps_its_cost(paid, billing_settings, fake_text, fake_video):
 
     fake_text.complete, fake_video.run = counted, priced
     project = new_project(paid)
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    assert run_step(paid, project, "script", "soups", 1).status_code == 200
     wait_for_job(paid, generate(paid, video_node(paid, project)).json()["id"])
     text, video = rows(billing_settings)
     # One workflow charge records both planning and writing the single text node.

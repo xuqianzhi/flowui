@@ -47,21 +47,21 @@ def test_projects_read_the_collections_instruction_and_keep_their_description(cl
 def test_the_instruction_and_description_go_to_the_ai(client, fake_text):
     collection = new_collection(client, "Series", instruction="Always 3 scenes, 9:16.")
     project = new_project(client, "Ep 1", collection, description="A fox learns to cook.")
-    graph = run_step(client, project, "dishes", "soups", 1).json()
+    graph = run_step(client, project, "script", "soups", 1).json()
     system = fake_text.calls[-1]["system"]
     series = "<collection_instruction>\nAlways 3 scenes, 9:16.\n</collection_instruction>"
     video = "<project_description>\nA fox learns to cook.\n</project_description>"
     assert series in system and video in system
     assert system.index(series) < system.index(video)
 
-    node = step_nodes(graph, "dishes")[0]["id"]
+    node = step_nodes(graph, "script")[0]["id"]
     client.post(f"/api/nodes/{node}/ai-edit", json={"instruction": "shorter"})
     edit = fake_text.calls[-1]["system"]
     assert series in edit and video in edit
 
     # A project without a description sends only the collection's instruction.
     other = new_project(client, "Ep 2", collection)
-    run_step(client, other, "dishes", "soups", 1)
+    run_step(client, other, "script", "soups", 1)
     assert series in fake_text.calls[-1]["system"]
     assert "<project_description>\n" not in fake_text.calls[-1]["system"]
 

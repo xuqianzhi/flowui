@@ -9,9 +9,11 @@ from canvas_api.providers.base import ProviderError
 from .conftest import PNG, wait_for_job
 from .helpers import (
     complete,
+    cooking_project,
     graph_of,
     jpeg,
     material,
+    run_of,
     run_step,
     set_count,
     step_nodes,
@@ -79,7 +81,7 @@ def test_first_step_arrow_gets_the_episode_even_with_a_generic_prompt(client, fa
 
 
 def test_references_are_deduplicated_and_images_keep_their_ids(client, fake_text):
-    project = new_project(client)
+    project = cooking_project(client)
     a = material(client, project, "a.png", PNG)
     b = material(client, project, "b.jpg", jpeg())
     complete(
@@ -124,12 +126,12 @@ def test_references_are_deduplicated_and_images_keep_their_ids(client, fake_text
 
 def test_partial_run_keeps_visible_slots_and_named_empty_nodes(client, fake_text):
     project = new_project(client)
-    kept, deleted, empty = step_nodes(set_count(client, project, "dishes", 3).json(), "dishes")
+    kept, deleted, empty = step_nodes(set_count(client, project, "script", 3).json(), "script")
     patch(client, kept["id"], prompt="handwritten")
     assert client.delete(f"/api/nodes/{deleted['id']}").status_code == 204
     patch(client, empty["id"], name="reserved")
-    result = run_step(client, project, "dishes", "winter", 1, mode="empty").json()
-    first, second = step_nodes(result, "dishes")
+    result = run_step(client, project, "script", "winter", 1, mode="empty").json()
+    first, second = step_nodes(result, "script")
     assert first["prompt"] == "handwritten" and second["id"] == empty["id"]
     assert second["name"] == "reserved"
     plan, written = fake_text.calls
@@ -160,8 +162,8 @@ def test_batch_is_parallel_ordered_and_charged_once(paid, billing_settings, fake
         return result
 
     fake_text.complete = write
-    graph = run_step(paid, project, "dishes", "soups", 4).json()
-    nodes = step_nodes(graph, "dishes")
+    graph = run_step(paid, project, "script", "soups", 4).json()
+    nodes = step_nodes(graph, "script")
     assert peak == 2  # worker_concurrency in the test settings
     assert len(fake_text.calls) == 5
     outputs = {o["id"]: o["text"] for o in graph["outputs"]}
@@ -181,7 +183,7 @@ def test_one_failed_writer_preserves_all_old_takes_and_refunds(
 ):
     give(billing_settings, 10)
     project = new_project(paid)
-    before = run_step(paid, project, "dishes", "old", 2).json()
+    before = run_step(paid, project, "script", "old", 2).json()
     record = fake_text.complete
 
     async def write(*args):
@@ -191,17 +193,18 @@ def test_one_failed_writer_preserves_all_old_takes_and_refunds(
         return result
 
     fake_text.complete = write
-    failed = run_step(paid, project, "dishes", "new", 2)
+    failed = run_step(paid, project, "script", "new", 2)
     assert failed.status_code == 502 and "second writer failed" in failed.text
     after = graph_of(paid, project)
-    assert step_nodes(before, "dishes") == step_nodes(after, "dishes")
+    assert step_nodes(before, "script") == step_nodes(after, "script")
     assert after["outputs"] == before["outputs"]
-    assert after["runs"][0]["prompt"] == "old"
+    assert run_of(after, "script")["prompt"] == "old"
     assert balance(paid) == 9 and paid.get("/api/me").json()["used_today"]["text"] == 1
 
 
 def test_invalid_assignments_never_shift_a_result(client, fake_text):
     project = new_project(client)
+    before = step_nodes(graph_of(client, project), "script")
     record = fake_text.complete
 
     async def invalid(*args):
@@ -211,9 +214,9 @@ def test_invalid_assignments_never_shift_a_result(client, fake_text):
         )
 
     fake_text.complete = invalid
-    assert run_step(client, project, "dishes", "soups", 2).status_code == 502
+    assert run_step(client, project, "script", "soups", 2).status_code == 502
     assert len(fake_text.calls) == 2 and all(c["spec"] for c in fake_text.calls)
-    assert step_nodes(graph_of(client, project), "dishes") == []
+    assert step_nodes(graph_of(client, project), "script") == before
 
 
 def test_standalone_text_stays_plain(client, fake_text):

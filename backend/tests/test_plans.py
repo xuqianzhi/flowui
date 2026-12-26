@@ -53,7 +53,7 @@ def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
     ):
         assert "your plan doesn't include" in refused(generate(paid, node))
     run = {"prompt": "soups", "count": 1, "text_model": "gpt-6.1-terra"}
-    refused(paid.post(f"/api/projects/{project}/workflow/steps/dishes/run", json=run))
+    refused(paid.post(f"/api/projects/{project}/workflow/steps/script/run", json=run))
     too_big = generate(paid, video_node(paid, project, "720p"))
     assert too_big.json()["error"]["context"] == {"resolution": "720p"}
     assert (fake_video.requests, balance(paid)) == ([], 300)
@@ -61,7 +61,7 @@ def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
     node = video_node(paid, project, "480p", "")
     assert generate(paid, node).status_code == 202
     assert balance(paid) == 276  # 4 s of Wan at 6
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    assert run_step(paid, project, "script", "soups", 1).status_code == 200
     rules = paid.get("/api/billing").json()["rules"]
     assert (rules["id"], rules["resolutions"], rules["discount_pct"]) == ("free", ["480p"], 0)
     assert rules["models"] == ["flux-2-klein", "gpt-6-luna", "wan-3.0"]

@@ -147,15 +147,19 @@ Or by hand: `cd backend && docker compose up -d api`, then
   use its output: without one its output handle is a grey circle (hover it
   for why). Uploaded nodes start out with an ID made from the file name,
   and prompts that already contain it are linked to them.
-- **Using another node's output** — type `@` and select a node. Video prompts
-  use `@{name}` to insert text once. Ordinary words in video prompts stay
-  literal even if a text node has the same name. Other references use bare
-  IDs. Latin IDs match as whole words and Chinese needs no spaces.
+- **Using another node's output** — type `@` and select a node. In a video
+  step's instruction, `@{name}` gives the prompt writer that text as context.
+  In a video node, each `@{name}` keeps the name in **Scene Instructions**.
+  The selected text appears once per linked node in **Reference Context**
+  to guide appearance and continuity. Write the actions and dialogue you
+  want in the scene itself. Ordinary words in video prompts stay literal
+  even if a text node has the same name. Other references use bare IDs.
+  Latin IDs match as whole words and Chinese needs no spaces.
   Write `\{name}` in a video prompt to mention media without attaching it.
   This also lets generated prompts exclude characters by name.
   The eye button waits for the prompt and referenced text edits to save,
   then previews the resolved video prompt at no charge. Check the media
-  labels, inserted text and any white model directions here.
+  labels, reference context and any white model directions here.
   Deleting the ID from the text removes the link: a node's inputs are
   exactly the IDs its prompt contains. Every new link -- dragged onto a
   node, or made from the drag-to-create menu -- adds the source's ID to the
@@ -222,9 +226,23 @@ can use a video's prompt or an upload label. It never receives video frames.
 ## The workflow
 
 A **workflow** belongs to a collection (**Workflows** in its menu); every
-project in it runs on the active one. The default has five steps:
-**Character** (images) → **Dish brainstorming** (text) → **Dish image** →
-**Script overview** (text) → **Video per scene**.
+project in it runs on the active one. Creating a collection in the web app
+starts it with **General Video**. To reuse another collection's workflow,
+open **Workflows** afterward, copy the workflow and activate the copy.
+Existing collections keep their saved workflows.
+After **Describe this video**, the four steps are
+**Script** (text) → **Visual references** (images) →
+**Storyboard** (text) → **Video generation** (video).
+
+Script and Storyboard start with one text node each. Set the number of
+reference images you need. You can select any step in the workflow bar.
+When you reopen a project it resumes at the first unfinished step.
+Script, Visual references and Storyboard
+automatically share their results with later steps. Video generation follows
+the current storyboard scene unless you explicitly direct otherwise. Without
+a storyboard it uses the script or project description. Set the count to one
+clip per scene, up to 20 clips per step. Split longer stories across projects.
+Review each prompt before rendering.
 
 - **Designing**: a workflow is a name and a list of steps; each step has a
   name, what it makes (text, image, video), a description (sent to the AI,

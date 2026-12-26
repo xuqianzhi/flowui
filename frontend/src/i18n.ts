@@ -151,7 +151,7 @@ const en = {
   shared_instruction_toggle: "Show or hide the collection's instruction",
   shared_instruction_edit: "Edit it in the collection →",
   project_description_title: "Describe this video",
-  project_description_placeholder: "e.g. This episode: the fox learns to make dumplings for the chef…",
+  project_description_placeholder: "e.g. Follow a paper plane across a city as it wakes up…",
 
   // --- nodes ---
   add_id: "Add an ID",
@@ -307,7 +307,7 @@ const en = {
 
   // --- workflow runs ---
   run_instruction: "Instruction for this step",
-  run_count: "How many {step} to generate",
+  run_count: "Number of results for {step}",
   run_go: "Generate {n}",
   run_replace: "Generating again replaces this step's {n} nodes. Continue?",
   run_replace_edited:
@@ -336,7 +336,7 @@ const en = {
   wf_count: "Default count",
   wf_description: "Description (sent to the AI with this step)",
   wf_description_ph:
-    "What this step is for and what good results look like, e.g. “Two-line dish ideas a five-year-old could draw.”",
+    "What should this step produce? For example, “Describe each scene in two sentences and give its duration.”",
   wf_count_none: "None",
   wf_count_help: "How many empty nodes this step starts with in each project. Blank: none.",
   run_go_plain: "Generate",
@@ -443,7 +443,7 @@ const en = {
   collection_open_error: "Can't open this collection: {error}",
   back_to_collections: "Back to collections",
   new_collection: "New collection",
-  new_collection_help: "It starts with the built-in workflow; change it under Workflows.",
+  new_collection_help: "Start with General Video. Customize it under Workflows.",
   collection_name: "Collection name",
   collection_name_placeholder: "e.g. Anime",
   collection_yours: "Yours",
@@ -766,7 +766,7 @@ const zh: Record<Key, string> = {
   shared_instruction_toggle: "显示或隐藏合集指令",
   shared_instruction_edit: "去合集里修改 →",
   project_description_title: "描述这个视频",
-  project_description_placeholder: "例如：这一集，小狐狸学着给大厨包饺子……",
+  project_description_placeholder: "例如：跟随一架纸飞机，飞过清晨逐渐苏醒的城市……",
 
   add_id: "添加 ID",
   node_id_aria: "节点 ID",
@@ -917,7 +917,7 @@ const zh: Record<Key, string> = {
   download_all_title: "将这一步的所有结果打包为 zip 下载，按顺序编号",
 
   run_instruction: "本步骤的指令",
-  run_count: "生成多少个{step}",
+  run_count: "{step} 的生成数量",
   run_go: "生成 {n} 个",
   run_replace: "重新生成会替换这一步的 {n} 个节点。继续吗？",
   run_replace_edited: "重新生成会替换这一步的 {n} 个节点，其中 {edited} 个之后被你修改过（这些修改会丢失）。继续吗？",
@@ -944,7 +944,7 @@ const zh: Record<Key, string> = {
     "后续步骤如何拿到这一步的结果。自动：后面每一步都会把全部结果作为上下文。仅在 @ 时：只有提示词里用 @ 提到时，后面的步骤才会看到。",
   wf_count: "默认数量",
   wf_description: "说明（运行这一步时会发给 AI）",
-  wf_description_ph: "这一步要做什么、好的结果是什么样，例如：“五岁小孩能画出来的两行菜品创意。”",
+  wf_description_ph: "这一步要生成什么？例如，“用两句话描述每个分镜，并标明时长。”",
   wf_count_none: "无",
   wf_count_help: "每个项目中这一步开始时的空节点数。留空：没有节点。",
   run_go_plain: "生成",
@@ -1048,7 +1048,7 @@ const zh: Record<Key, string> = {
   collection_open_error: "无法打开这个合集：{error}",
   back_to_collections: "返回合集",
   new_collection: "新建合集",
-  new_collection_help: "它会以内置工作流开始；可在“工作流”中修改。",
+  new_collection_help: "默认使用通用视频工作流（General Video），可在“工作流”中修改。",
   collection_name: "合集名称",
   collection_name_placeholder: "例如：动漫",
   collection_yours: "你的",

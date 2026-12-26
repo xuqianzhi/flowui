@@ -29,11 +29,17 @@ and image/video outputs point at a stored **asset**.
 A node's `name` is its **ID** (the UI's word; `id` is the internal key):
 optional, unique per project ignoring case, letters/digits/`_`/`-`. Video
 steps and video node prompts reference text nodes explicitly with `@{name}`.
-Step references inform the writer. In a video node, the first mention
-inlines the selected text. Later mentions use its name. Standalone text
-and image nodes still inline every text occurrence. Media references use
-bare IDs. In videos, `\{name}` keeps the word literal without attaching
-the media. The preview and renderer remove those escape characters.
+Step references inform the writer. In a video node, every explicit text
+mention keeps its name in the scene. Preview and rendering include each
+linked node's selected text once in a separate reference section, in order
+of first mention. These descriptions guide appearance and continuity.
+The scene supplies the actions and dialogue. Videos without text links
+have no extra sections. Standalone text and image nodes still inline every
+text occurrence.
+
+Media references use bare IDs. In videos, `\{name}` keeps the word literal
+without attaching the media. The preview and renderer remove those escape
+characters.
 Generated video drafts use the writer's list of selected media to protect
 names in exclusions. Latin IDs match whole words, Chinese needs no spaces,
 and the longest eligible ID wins.
@@ -75,8 +81,10 @@ both.
 **Language** (`/settings`, `en` or `zh`, default `en`) controls the UI.
 Workflow writers receive English framing and follow the language and
 script of the user's brief. Workflow names and descriptions are user text.
-Media labels such as “image 1” and “图片1” follow the prompt. Old jobs can
-still include `job.input.language`.
+Media labels such as “image 1” and “图片1” follow the prompt. For video,
+the scene determines the language of labels and white model directions.
+Linked background text can be in another language. The Beijing provider
+always uses Chinese media labels. Old jobs can still include `job.input.language`.
 
 **Workflows** (`contract/workflow.py`): each collection has some
 (`/collections/{id}/workflows`), one active, which its projects run on. A

@@ -32,17 +32,18 @@ from .test_workflow_text import arrow
 def test_step_type_change_does_not_damage_saved_slots(client, fake_text, new_kind):
     collection = new_collection(client)
     project = new_project(client, collection=collection)
-    [slot] = step_nodes(set_count(client, project, "characters", 1).json(), "characters")
+    [slot] = step_nodes(set_count(client, project, "visuals", 1).json(), "visuals")
     [workflow] = workflows(client, collection)
-    workflow["definition"]["steps"][0]["kind"] = new_kind
+    visuals = next(s for s in workflow["definition"]["steps"] if s["key"] == "visuals")
+    visuals["kind"] = new_kind
     response = client.put(
         f"/api/workflows/{workflow['id']}", json={"definition": workflow["definition"]}
     )
     assert response.status_code == 200
-    result = run_step(client, project, "characters", "", 1, mode="empty")
+    result = run_step(client, project, "visuals", "", 1, mode="empty")
     assert result.status_code == 409 and error_code(result) == "workflow_blocked"
     assert not fake_text.calls
-    assert step_nodes(graph_of(client, project), "characters") == [slot]
+    assert step_nodes(graph_of(client, project), "visuals") == [slot]
 
 
 def test_too_many_images_rejected_before_planning_or_charging(client, fake_text):
@@ -50,9 +51,9 @@ def test_too_many_images_rejected_before_planning_or_charging(client, fake_text)
     image = material(client, project, "chef.jpg", jpeg())
     names = [f"chef_{i}" for i in range(11)]
     entries = [{"material_id": image, "id": name} for name in names]
-    response = complete(client, project, "characters", *entries)
+    response = complete(client, project, "visuals", *entries)
     assert response.status_code == 200
-    result = run_step(client, project, "dishes", " ".join(names), 1)
+    result = run_step(client, project, "storyboard", " ".join(names), 1)
     assert result.status_code == 409 and error_code(result) == "too_many_refs"
     assert not fake_text.calls
     assert client.get("/api/me").json()["used_today"]["text"] == 0
@@ -74,9 +75,9 @@ def test_rename_updates_saved_step_context_and_explicit_links(client):
 
 def test_exclusions_stay_literal_at_render_and_carried_images_set_veo_length(client, fake_text):
     project = new_project(client)
-    run_step(client, project, "characters", "two", 2)
-    wait_for_outputs(client, project, "characters")
-    maid, rabbit = step_nodes(graph_of(client, project), "characters")
+    run_step(client, project, "visuals", "two", 2)
+    wait_for_outputs(client, project, "visuals")
+    maid, rabbit = step_nodes(graph_of(client, project), "visuals")
     for node, name in [(maid, "女仆"), (rabbit, "兔子老板")]:
         client.patch(f"/api/nodes/{node['id']}", json={"name": name})
     new_node(client, project, "text", name="女仆上菜")
@@ -138,7 +139,7 @@ def test_workflow_text_gets_video_description_but_plain_text_rejects_it(client):
     wait_for_job(client, generate(client, video["id"]).json()["id"])
     plain = new_node(client, project, "text", prompt="describe clip")
     assert error_code(generate(client, plain["id"])) == "unsupported_ref"
-    [slot] = step_nodes(set_count(client, project, "dishes", 1).json(), "dishes")
+    [slot] = step_nodes(set_count(client, project, "script", 1).json(), "script")
     client.patch(f"/api/nodes/{slot['id']}", json={"prompt": "describe clip"})
     job = arrow(client, slot)
     assert "A spinning top" in job["prompt"] and job["refs"] == []
@@ -167,7 +168,7 @@ def test_failed_batch_drains_inflight_costs_and_skips_waiting_items(
         return result
 
     fake_text.complete = write
-    assert run_step(paid, project, "dishes", "soups", 4).status_code == 502
+    assert run_step(paid, project, "script", "soups", 4).status_code == 502
     assert len(fake_text.calls) == 3
     [charge] = paid.app.state.store._all("SELECT input_tokens FROM charges")
     assert charge["input_tokens"] == 91

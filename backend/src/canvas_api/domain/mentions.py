@@ -28,7 +28,7 @@ ID_RULE = "an ID can use letters, numbers, _ and - (no spaces)"
 
 
 def prompt_key(name: str, source_kind: str, target_kind: str | None) -> str:
-    """Text in a video script is prose unless the author opts into expansion."""
+    """Text in a video script is prose unless the author links it explicitly."""
     return f"@{{{name}}}" if target_kind == "video" and source_kind == "text" else name
 
 

@@ -10,9 +10,10 @@ A prompt refers to another node by containing its ID (its ``name``), e.g.
 ``"the fox from fox_1 running through snow"``; links exist exactly when a
 prompt mentions their source (see contract/README.md), except that a node of
 the same workflow step is linked only once it has an output. Video prompts
-require ``@{name}`` for text inputs. Video generation inlines the first
-text mention once per source. Standalone text and image prompts inline
-each occurrence. Providers label media in attachment order.
+require ``@{name}`` for text inputs. Each name stays in the scene and its
+selected text appears once in a separate reference section. Standalone
+text and image prompts inline each occurrence. Providers label media
+in attachment order.
 """
 
 from __future__ import annotations

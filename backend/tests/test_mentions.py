@@ -46,7 +46,10 @@ def test_video_text_links_are_explicit_even_on_rename_and_disconnect(client):
     client.patch(f"/api/nodes/{clip}", json={"prompt": script + " @{茶碗蒸} 再看@{茶碗蒸}"})
     client.patch(f"/api/nodes/{idea}", json={"name": "蛋羹"})
     assert prompt_of(client, project, clip) == script + " @{蛋羹} 再看@{蛋羹}"
-    assert client.get(url).json() == script + " 只拍这一口。 再看蛋羹"
+    scene, context = client.get(url).json().split("【参考资料】")
+    assert scene.strip() == "【本镜指令】\n" + script + " 蛋羹 再看蛋羹"
+    assert context.count("只拍这一口。") == 1
+    assert "蛋羹" in context and "茶碗蒸" not in context
     assert links(client, project) == [(idea, clip)]
     client.delete(f"/api/edges/{edge}")
     assert prompt_of(client, project, clip) == script + " 再看"

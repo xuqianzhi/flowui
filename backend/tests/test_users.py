@@ -118,9 +118,9 @@ def test_daily_limits(limited):
     assert limited.get("/api/me").json()["used_today"]["image"] == 2
     # Filling in a step's prompts is a text call; generating them, past the
     # images left, is refused whole.
-    filled = run_step(limited, project, "characters", "a fox", 1, generate=False)
+    filled = run_step(limited, project, "visuals", "a fox", 1, generate=False)
     assert filled.status_code == 200, filled.text
-    over = limited.post(f"/api/projects/{project}/workflow/steps/characters/generate")
+    over = limited.post(f"/api/projects/{project}/workflow/steps/visuals/generate")
     assert (over.status_code, error_code(over)) == (429, "quota_exceeded")
 
 
@@ -129,7 +129,7 @@ def test_text_calls_are_rate_limited(settings, fake_image, fake_text):
     app = create_app(tight, {Operation.image_generate: fake_image}, fake_text)
     with signed_in(app) as client:
         project = new_project(client)
-        url = f"/api/projects/{project}/workflow/steps/dishes/run"
+        url = f"/api/projects/{project}/workflow/steps/script/run"
         assert client.post(url, json={"prompt": "soups", "count": 1}).status_code == 202
         again = client.post(url, json={"prompt": "soups", "count": 1})
         assert (again.status_code, error_code(again)) == (429, "quota_exceeded")
@@ -148,11 +148,11 @@ def test_a_run_cut_off_by_a_restart_is_failed(settings, fake_image):
     with signed_in(create_app(settings, {Operation.image_generate: fake_image})) as client:
         project = new_project(client)
     store = open_store(settings)
-    store.start_run(project, "dishes", 2)
+    store.start_run(project, "script", 2)
     store.close()
     with signed_in(create_app(settings, {Operation.image_generate: fake_image})) as client:
         runs = client.get(f"/api/projects/{project}").json()["runs"]
-        run = next(r for r in runs if r["step"] == "dishes")
+        run = next(r for r in runs if r["step"] == "script")
         assert run["status"] == "failed" and "restart" in run["error"]
 
 

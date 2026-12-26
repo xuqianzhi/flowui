@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
-from canvas_api.contract import Asset, MediaKind, Node, VideoParams
+from canvas_api.contract import Asset, MediaKind, Node, Provider, VideoParams
 from canvas_api.domain.planner import Reference, plan
 from canvas_api.domain.white_model import WHITE_MODEL_PROMPTS
 from canvas_api.errors import ApiError
-from canvas_api.providers.base import GenerationRequest
+from canvas_api.providers.base import GenerationRequest, video_prompt
 from canvas_api.providers.openrouter import build_body
 
 from .conftest import wait_for_job
@@ -89,6 +89,30 @@ def test_without_a_white_model_prompts_are_as_written():
     plain = target(SEEDANCE).model_copy(update={"white_model_id": None})
     planned = plan(plain, [ref("nod_i", "image"), white_ref()])
     assert planned.job_input.prompt == "@{nod_i} walks"
+
+
+@pytest.mark.parametrize(
+    ("scene", "notes", "prefix", "line"),
+    [
+        ("chef serves @{dish}.", "白碗。", "video 1 is a white model", "image 1 serves dish."),
+        ("chef端上@{dish}。", "White bowl.", "视频1是白模参考视频", "图片1端上dish。"),
+    ],
+)
+def test_scene_controls_white_model_and_labels_even_with_foreign_notes(
+    scene, notes, prefix, line
+):
+    chef = ref("nod_i", "image")
+    chef.node.name = "chef"
+    dish = ref("nod_d", "text", notes)
+    dish.node.name = "dish"
+    planned = plan(target(SEEDANCE, scene), [chef, dish, white_ref()])
+    job = planned.job_input
+    preview = video_prompt(job.prompt, job.refs, planned.provider)
+    assert preview.startswith(prefix)
+    assert line in preview and notes in preview
+    assert preview == sent(planned)["prompt"]
+    ark = video_prompt(job.prompt, job.refs, Provider.seedance)
+    assert "图片1" in ark and "视频1" in ark
 
 
 @pytest.mark.parametrize(

@@ -31,8 +31,10 @@ _SCENE = (
     "Identify who does what. Show the action from onset through completion. Show cause "
     "before effect. Keep positions, contact and resulting motion physically consistent. "
     "Give each shot one focus. Cut repetition.\n"
-    "Use relevant text as context, never as a node link. Name only needed image and "
-    "video IDs exactly, with their roles."
+    "Take timing, actions and dialogue from the current storyboard scene. "
+    "Without a storyboard, follow the matching script scene or the project brief. "
+    "Use other text references only for appearance and continuity. Never link text nodes. "
+    "Name only needed image and video IDs exactly, with their roles."
 )
 _SOUND = (
     "Keep requested audio, including silence. By default retain dialogue and sound "
