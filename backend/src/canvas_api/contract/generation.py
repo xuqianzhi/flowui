@@ -21,7 +21,7 @@ from .common import (
 from .graph import NodeParams
 
 # Reference limits per generated kind. Generate fails with `too_many_refs`
-# past these. Text references are always allowed (they are inlined).
+# past these. Text references go into the prompt and use no media slots.
 MAX_IMAGE_REFS = {MediaKind.text: 10, MediaKind.image: 10, MediaKind.video: 9}
 MAX_VIDEO_REFS = {MediaKind.text: 0, MediaKind.image: 0, MediaKind.video: 3}
 

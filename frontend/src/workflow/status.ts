@@ -1,12 +1,7 @@
 // Where a project stands in its workflow, worked out from its runs and
 // nodes. A step is "done" once it has nodes and all of them have an output;
 // nothing here is stored.
-import {
-  type Node,
-  type StepRun,
-  type WorkflowDefinition,
-  type WorkflowStep,
-} from "../api/types";
+import type { Node, StepRun, WorkflowDefinition, WorkflowStep } from "../api/types";
 
 export type StepState =
   /** Nothing in it yet: no nodes, or only empty ones. */

@@ -10,9 +10,11 @@ from canvas_api.catalog import Catalog
 from canvas_api.contract import MediaKind
 from canvas_api.domain.video_prompt import VideoTarget, video_directions
 from canvas_api.providers.fake import FakeTextModel
+from canvas_api.providers.openrouter import build_body
 
 from .conftest import wait_for_job
 from .helpers import (
+    cooking_project,
     graph_of,
     pipeline_template,
     run_step,
@@ -21,7 +23,14 @@ from .helpers import (
     wait_for_outputs,
 )
 from .test_ai_edit import ai_edit
-from .test_api import default_collection, generate, new_node, new_project, patch_collection
+from .test_api import (
+    default_collection,
+    generate,
+    new_collection,
+    new_node,
+    new_project,
+    patch_collection,
+)
 from .test_plans import add_free, subscribe
 from .test_white_model import patch, set_up, turn
 
@@ -68,6 +77,9 @@ def test_shared_video_principles_in_drafts_and_rewrites(client, fake_text, audio
         assert system.count(ACTION) == 1
         assert "Follow the user's explicit directions over these defaults" in system
         assert "without replaying or anticipating" in system
+        assert "timing, actions and dialogue from the current storyboard scene" in system
+        assert "Without a storyboard, follow the matching script scene" in system
+        assert "Use other text references only for appearance and continuity" in system
         assert "contact and resulting motion" in system
         assert "Preserve requested timing and verbatim dialogue" in system
         assert "one camera movement" not in system
@@ -82,7 +94,7 @@ def test_shared_video_principles_in_drafts_and_rewrites(client, fake_text, audio
             assert NO_MUSIC not in system
             assert SILENT in system
     assert "Make them different" not in draft["system"]
-    assert "match each clip to its scene" in draft["system"]
+    assert "Match each clip to its scene" in draft["system"]
     assert "clip 2 in the step" in rewrite["system"]
 
 
@@ -210,15 +222,15 @@ def test_reference_roles_keep_only_the_used_image_and_the_original_dialogue(clie
                 "id": "揭盖",
                 "content": "厨师的外貌参考图片1。第4秒，厨师掀起盖子说“Ready.”",
                 "seconds": 8,
-                "uses": ["characters_1"],
+                "uses": ["visuals_1"],
             }
             return json.dumps({"items": [item]})
 
     project = new_project(client)
-    run_step(client, project, "characters", "two cooks", 2)
-    wait_for_outputs(client, project, "characters")
+    run_step(client, project, "visuals", "two cooks", 2)
+    wait_for_outputs(client, project, "visuals")
     writer = client.app.state.text_model = Scene()
-    request = "只用 characters_1，不用 characters_2。第4秒说“Ready.”，全长8秒。"
+    request = "只用 visuals_1，不用 visuals_2。第4秒说“Ready.”，全长8秒。"
     graph = run_step(client, project, "videos", request, 1, generate=False).json()
     [call] = writer.calls
     assert "only the exact image and video IDs" in call["system"]
@@ -226,10 +238,10 @@ def test_reference_roles_keep_only_the_used_image_and_the_original_dialogue(clie
     assert len(call["images"]) == 2
     [clip] = step_nodes(graph, "videos")
     assert clip["name"] == "揭盖"
-    assert clip["prompt"] == "厨师的外貌参考characters_1。第4秒，厨师掀起盖子说“Ready.”"
+    assert clip["prompt"] == "厨师的外貌参考visuals_1。第4秒，厨师掀起盖子说“Ready.”"
     assert clip["params"]["duration_s"] == 8
     inputs = [e["source_node_id"] for e in graph["edges"] if e["target_node_id"] == clip["id"]]
-    assert inputs == [step_nodes(graph, "characters")[0]["id"]]
+    assert inputs == [step_nodes(graph, "visuals")[0]["id"]]
 
 
 def test_video_writer_uses_only_explicit_text_and_does_not_pass_the_link_on(client):
@@ -250,7 +262,7 @@ def test_video_writer_uses_only_explicit_text_and_does_not_pass_the_link_on(clie
         client.post(f"/api/nodes/{node['id']}/takes", json={"text": text})
     writer = client.app.state.text_model = Writer()
     graph = run_step(
-        client, project, "videos", "端上茶碗蒸，参考@{动作}", 1, generate=False
+        client, project, "videos", "端上茶碗蒸，参考@{动作}，重复@{动作}", 1, generate=False
     ).json()
     [call] = writer.calls
     sent = call["messages"][0]["content"]
@@ -261,16 +273,46 @@ def test_video_writer_uses_only_explicit_text_and_does_not_pass_the_link_on(clie
     assert not any(edge["target_node_id"] == clip["id"] for edge in graph["edges"])
 
 
-def test_cooking_directions_belong_only_to_the_builtin_script(client, fake_text):
+def test_video_preview_and_render_keep_five_mentions_but_one_background_copy(
+    client, fake_video, fake_text
+):
     project = new_project(client)
+    dish = new_node(client, project, "text", name="茶碗蒸")
+    description = "白瓷碗里的蒸蛋。\n结尾客人点烟，烟灰落进碗里。"
+    client.post(f"/api/nodes/{dish['id']}/takes", json={"text": description})
+    guest = new_node(client, project, "image", name="客人")
+    wait_for_job(client, generate(client, guest["id"]).json()["id"])
+    script = "客人端起@{茶碗蒸}，闻@{茶碗蒸}，看@{茶碗蒸}，尝@{茶碗蒸}，放下@{茶碗蒸}。"
+    clip = new_node(client, project, "video", script)
+    preview = client.get(f"/api/nodes/{clip['id']}/video-prompt").json()
+    scene, context = preview.split("【参考资料】")
+    assert scene.strip() == "【本镜指令】\n" + script.replace("客人", "图片1").replace(
+        "@{茶碗蒸}", "茶碗蒸"
+    )
+    assert "动作和台词" in context
+    assert "茶碗蒸" in context and context.count(description) == 1
+    assert not fake_video.requests
+    job = wait_for_job(client, generate(client, clip["id"]).json()["id"])
+    assert [r["node_id"] for r in job["input"]["refs"]] == [guest["id"], dish["id"]]
+    [sent] = fake_video.requests
+    assert build_body(sent)["prompt"] == preview
+    assert not fake_text.calls
+
+
+def test_saved_cooking_directions_stay_with_their_collection(client, fake_text):
+    old = cooking_project(client)
+    saved = graph_of(client, old)["project"]["workflow"]
+    project = new_project(client, collection=new_collection(client, "Single shots"))
     custom = pipeline_template(client, "text", "video")
-    run_step(client, project, "script", "Slice one tomato", 1)
+    assert graph_of(client, old)["project"]["workflow"] == saved
+    run_step(client, old, "script", "Slice one tomato", 1)
+    run_step(client, project, "script", "Unfold a paper plane", 1)
     run_step(client, custom, "prompts", "A dance", 1)
     run_step(client, custom, "scenes", "One take", 1, generate=False)
-    script_plan, script, text_plan, text, video = fake_text.calls
-    cooking = "what the cook does and the visible result"
-    assert all(cooking in call["system"] for call in (script_plan, script))
-    assert all(cooking not in call["system"] for call in (text_plan, text, video))
+    old_plan, old_script, plan, script, text_plan, text, video = fake_text.calls
+    cooking = "what the cook does"
+    assert all(cooking in call["system"] for call in (old_plan, old_script))
+    assert all(cooking not in call["system"] for call in (plan, script, text_plan, text, video))
     assert all(NO_MUSIC not in call["system"] for call in fake_text.calls[:-1])
     assert NO_MUSIC in video["system"]
     assert ACTION in video["system"]
@@ -281,16 +323,16 @@ def test_veo_fits_a_carried_image_but_not_a_text_reference(client):
         async def complete(self, system, messages, spec=None, images=None, model=""):
             if spec.name == "edit":
                 return json.dumps(
-                    {"content": "Show characters_1.", "seconds": 5, "uses": ["characters_1"]}
+                    {"content": "Show visuals_1.", "seconds": 5, "uses": ["visuals_1"]}
                 )
             return json.dumps(
                 {
                     "items": [
                         {
                             "id": "one",
-                            "content": "The cook in characters_1.",
+                            "content": "The cook in visuals_1.",
                             "seconds": 4,
-                            "uses": ["characters_1"],
+                            "uses": ["visuals_1"],
                         },
                         {
                             "id": "two",
@@ -303,8 +345,8 @@ def test_veo_fits_a_carried_image_but_not_a_text_reference(client):
             )
 
     project = new_project(client)
-    run_step(client, project, "characters", "a cook", 1)
-    wait_for_outputs(client, project, "characters")
+    run_step(client, project, "visuals", "a cook", 1)
+    wait_for_outputs(client, project, "visuals")
     run_step(client, project, "script", "the cook smiles", 1)
     nodes = step_nodes(set_count(client, project, "videos", 2).json(), "videos")
     for n in nodes:

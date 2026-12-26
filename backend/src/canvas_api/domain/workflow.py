@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ..contract import (
+    MAX_ITEMS,
     Carry,
     MediaKind,
     Node,
@@ -41,68 +42,56 @@ def builtin_workflow() -> WorkflowDefinition:
     return WorkflowDefinition(
         id=BUILTIN_ID,
         version=1,
-        name="Default",
+        name="General Video",
         steps=[
             WorkflowStep(
-                key="characters",
-                name="Character",
-                kind=MediaKind.image,
-                carry=Carry.all,
-                description=(
-                    "Design the recurring characters of this video, one image per "
-                    "character: full body, facing the camera, on a plain background, so "
-                    "later steps can use them by ID (characters_1, characters_2...). Give "
-                    "each a distinctive, easy-to-repeat look (face, hair, clothes, "
-                    "colours), all in one shared art style."
-                ),
-            ),
-            WorkflowStep(
-                key="dishes",
-                name="Dish brainstorming",
-                kind=MediaKind.text,
-                description=(
-                    "Brainstorm dishes the video could feature. For each: its name, one "
-                    "sentence on what it is, and what makes it look good on camera. Keep "
-                    "them varied in cuisine, colour and difficulty."
-                ),
-                # A brainstorm: later steps get a dish only by mentioning it.
-                carry=Carry.none,
-            ),
-            WorkflowStep(
-                key="dish_images",
-                name="Dish image",
-                kind=MediaKind.image,
-                carry=Carry.all,
-                description=(
-                    "One appetising image per dish: the finished dish, plated and "
-                    "styled, in the same art style as the characters, so it can appear "
-                    "in the video."
-                ),
-            ),
-            WorkflowStep(
                 key="script",
-                name="Script overview",
+                name="Script",
+                kind=MediaKind.text,
+                count=1,
+                carry=Carry.all,
+                description=(
+                    "Develop the project description into a complete script. Describe "
+                    "what the viewer sees and hears in order. Follow the requested format, "
+                    "tone and length. Include dialogue or narration only where it fits."
+                ),
+            ),
+            WorkflowStep(
+                key="visuals",
+                name="Visual references",
+                kind=MediaKind.image,
+                carry=Carry.all,
+                description=(
+                    "Create one reference image per recurring character, product, "
+                    "object or location that needs a consistent look. Show the features "
+                    "that should stay recognizable across scenes in a shared visual style."
+                ),
+            ),
+            WorkflowStep(
+                key="storyboard",
+                name="Storyboard",
                 kind=MediaKind.text,
                 carry=Carry.all,
                 count=1,
                 description=(
-                    "Write the video's script: a title, then numbered scenes. For each "
-                    "scene: where it happens, which characters and dishes are in it (by "
-                    "ID), what happens, any spoken line, and how many seconds it lasts "
-                    "(4 to 15). For each cooking scene, show how the food starts, "
-                    "what the cook does and the visible result. Carry that result into "
-                    "the next scene. Keep it to about 1-2 minutes, with a clear "
-                    "beginning, middle and end."
+                    f"Break the script or project description into at most {MAX_ITEMS} "
+                    "numbered scenes, one per clip. "
+                    f"Give each a duration of {MIN_SECONDS} to {MAX_SECONDS} seconds. "
+                    "Describe the setting, subjects, action and framing. Include camera "
+                    "movement, dialogue and sound where relevant. Use available visual "
+                    "reference IDs for subjects on screen. Keep transitions consistent."
                 ),
             ),
             WorkflowStep(
                 key="videos",
-                name="Video per scene",
+                name="Video generation",
                 kind=MediaKind.video,
-                carry=Carry.all,
+                carry=Carry.none,
                 description=(
-                    "One short clip per scene of the script, in order, one scene per result. "
-                    "Keep the characters, style and light consistent from clip to clip."
+                    "Write one standalone video prompt per scene in storyboard order. "
+                    "Follow each scene's timing, action and dialogue. Use the script or "
+                    "project description if there is no storyboard. Reference only the "
+                    "visual assets needed for that scene."
                 ),
             ),
         ],
@@ -165,7 +154,7 @@ W: dict[str, str] = {
     ),
     "task_video": (
         "Write exactly {count} standalone video prompts in `items`, in the requested "
-        "order. When following a script, match each clip to its scene."
+        "order. Match each clip to its scene."
     ),
     "seconds": (
         "Give each video its length in whole `seconds`, from {low} to {high}: the length "
@@ -265,6 +254,18 @@ _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 
 def has_cjk(text: str) -> bool:
     return bool(_CJK.search(text))
+
+
+VIDEO_SCENE_EN = "[Scene Instructions]\n"
+VIDEO_CONTEXT_EN = "\n\n[Reference Context]\n"
+
+
+def video_uses_cjk(prompt: str) -> bool:
+    """Ignore background notes on an English scene, including after a white model prefix."""
+    end = prompt.find(VIDEO_CONTEXT_EN)
+    if end >= 0 and prompt.find(VIDEO_SCENE_EN, 0, end) >= 0:
+        prompt = prompt[:end]
+    return has_cjk(prompt)
 
 
 def image_label(n: int, text: str = "") -> str:

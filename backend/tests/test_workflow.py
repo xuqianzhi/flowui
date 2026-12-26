@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 from fastapi.testclient import TestClient
 
+from canvas_api.contract import MAX_ITEMS
 from canvas_api.domain.workflow import (
     Piece,
     RunItem,
@@ -23,8 +24,10 @@ from canvas_api.providers.fake import FakeTextModel
 
 from .conftest import signed_in, wait_for_job
 from .helpers import (
+    cooking_project,
     graph_of,
     pipeline_template,
+    run_of,
     run_step,
     set_count,
     step_nodes,
@@ -62,17 +65,21 @@ def test_a_collection_starts_with_the_builtin_workflow_active(client):
         client.get(f"/api/collections/{collection}").json()["active_workflow_id"]
         == (builtin["id"])
     )
+    assert builtin["definition"]["name"] == "General Video"
     steps = builtin["definition"]["steps"]
-    assert [(s["name"], s["kind"]) for s in steps] == [
-        ("Character", "image"),
-        ("Dish brainstorming", "text"),
-        ("Dish image", "image"),
-        ("Script overview", "text"),
-        ("Video per scene", "video"),
+    assert [(s["key"], s["name"], s["kind"]) for s in steps] == [
+        ("script", "Script", "text"),
+        ("visuals", "Visual references", "image"),
+        ("storyboard", "Storyboard", "text"),
+        ("videos", "Video generation", "video"),
     ]
     assert all("output" not in s for s in steps)
     assert all(s["description"] for s in steps)
-    project = graph_of(client, new_project(client, collection=collection))["project"]
+    storyboard = next(s for s in steps if s["key"] == "storyboard")
+    assert f"at most {MAX_ITEMS} numbered scenes" in storyboard["description"]
+    graph = graph_of(client, new_project(client, collection=collection))
+    assert [len(step_nodes(graph, s["key"])) for s in steps] == [1, 0, 1, 0]
+    project = graph["project"]
     expected = builtin_workflow().model_copy(update={"id": builtin["id"]})
     assert project["workflow"] == expected.model_dump(mode="json")
     # Or start it with a copy of another workflow.
@@ -128,7 +135,7 @@ def test_a_step_can_have_a_default_count(client):
         wrong = [{**steps[0], "count": bad}, steps[1]]
         assert add_workflow(client, collection, {**mini(), "steps": wrong}).status_code == 422
     [builtin] = [w for w in workflows(client, collection) if w["active"]]
-    assert [s["count"] for s in builtin["definition"]["steps"]] == [None, None, None, 1, None]
+    assert [s["count"] for s in builtin["definition"]["steps"]] == [1, None, 1, None]
 
 
 def test_a_steps_description_goes_to_the_ai(client, fake_text):
@@ -162,17 +169,17 @@ def test_switching_workflows_hides_steps_without_deleting_them(client):
     collection = new_collection(client)
     [builtin] = workflows(client, collection)
     project = new_project(client, collection=collection)
-    graph = run_step(client, project, "dishes", "soups", 2).json()
-    dishes = [n["id"] for n in step_nodes(graph, "dishes")]
+    graph = run_step(client, project, "script", "soups", 2).json()
+    scripts = [n["id"] for n in step_nodes(graph, "script")]
     other = add_workflow(client, collection, mini()).json()
 
     client.post(f"/api/workflows/{other['id']}/activate")
     graph = graph_of(client, project)
-    assert step_nodes(graph, "dishes") == [] and graph["runs"] == []
+    assert step_nodes(graph, "script") == [] and graph["runs"] == []
     client.post(f"/api/workflows/{builtin['id']}/activate")
     graph = graph_of(client, project)
-    assert [n["id"] for n in step_nodes(graph, "dishes")] == dishes
-    assert [r["step"] for r in graph["runs"]] == ["dishes", "script"]
+    assert [n["id"] for n in step_nodes(graph, "script")] == scripts
+    assert [r["step"] for r in graph["runs"]] == ["script", "storyboard"]
 
 
 def test_the_active_workflow_cant_change_while_a_step_runs(settings, fake_image):
@@ -190,7 +197,7 @@ def test_the_active_workflow_cant_change_while_a_step_runs(settings, fake_image)
         other = add_workflow(client, collection, mini()).json()
         project = new_project(client, collection=collection)
         started = client.post(
-            f"/api/projects/{project}/workflow/steps/dishes/run",
+            f"/api/projects/{project}/workflow/steps/script/run",
             json={"prompt": "soups", "count": 1},
         )
         assert started.status_code == 202
@@ -210,19 +217,19 @@ def test_the_active_workflow_cant_change_while_a_step_runs(settings, fake_image)
 def test_a_text_step_makes_one_node_per_result(client, fake_text):
     collection = new_collection(client, "Kids", instruction="Cozy, for kids.")
     project = new_project(client, collection=collection)
-    response = run_step(client, project, "dishes", "winter soups", 3)
+    response = run_step(client, project, "script", "winter soups", 3)
     assert response.status_code == 200, response.text
     graph = response.json()
-    nodes = step_nodes(graph, "dishes")
+    nodes = step_nodes(graph, "script")
     assert [(n["name"], n["kind"], n["workflow_item"]) for n in nodes] == [
-        ("dishes_1", "text", 1),
-        ("dishes_2", "text", 2),
-        ("dishes_3", "text", 3),
+        ("script_1", "text", 1),
+        ("script_2", "text", 2),
+        ("script_3", "text", 3),
     ]
     outputs = {o["id"]: o for o in graph["outputs"]}
     assert outputs[nodes[0]["selected_output_id"]]["text"].startswith("Result 1:")
-    assert graph["runs"][0] | {"updated_at": None} == {
-        "step": "dishes",
+    assert run_of(graph, "script") | {"updated_at": None} == {
+        "step": "script",
         "prompt": "winter soups",
         "count": 3,
         "status": "done",
@@ -237,7 +244,7 @@ def test_a_text_step_makes_one_node_per_result(client, fake_text):
         "Cozy, for kids." in call["system"]
         and "<collection_instruction>\nCozy, for kids.\n</collection_instruction>"
         in call["system"]
-        and "This step is called “Dish brainstorming”" in call["system"]
+        and "This step is called “Script”" in call["system"]
     )
     assert "exactly 3" in call["system"]
     assert call["messages"][0]["content"] == "<request>\nwinter soups\n</request>"
@@ -245,13 +252,13 @@ def test_a_text_step_makes_one_node_per_result(client, fake_text):
     assert (schema["minItems"], schema["maxItems"]) == (3, 3)
 
     # Running again replaces the step's nodes.
-    again = run_step(client, project, "dishes", "summer salads", 2).json()
-    assert [n["name"] for n in step_nodes(again, "dishes")] == ["dishes_1", "dishes_2"]
-    assert all(n["id"] not in {m["id"] for m in nodes} for n in step_nodes(again, "dishes"))
+    again = run_step(client, project, "script", "summer salads", 2).json()
+    assert [n["name"] for n in step_nodes(again, "script")] == ["script_1", "script_2"]
+    assert all(n["id"] not in {m["id"] for m in nodes} for n in step_nodes(again, "script"))
 
 
 def test_independent_results_are_used_by_mentioning_their_ids(client, fake_text, fake_image):
-    project = new_project(client)
+    project = cooking_project(client)
     run_step(client, project, "dishes", "winter soups", 2)
     # Nothing flows to the next step by itself.
     run_step(client, project, "characters", "a mascot", 1)
@@ -280,29 +287,29 @@ def test_independent_results_are_used_by_mentioning_their_ids(client, fake_text,
 
 def test_mentioned_images_are_shown_to_the_model(client, fake_text, fake_image):
     project = new_project(client)
-    run_step(client, project, "characters", "a fox", 1)
-    wait_for_outputs(client, project, "characters")
-    run_step(client, project, "dishes", "a soup for characters_1", 2)
+    run_step(client, project, "visuals", "a fox", 1)
+    wait_for_outputs(client, project, "visuals")
+    run_step(client, project, "storyboard", "a soup for visuals_1", 2)
     call = fake_text.calls[-1]
     assert call["messages"][0]["content"].startswith(
-        '<reference id="characters_1">\n(an image, attached as image 1. In what you '
-        "write, call it characters_1, never image 1.)\n</reference>"
+        '<reference id="visuals_1">\n(an image, attached as image 1. In what you '
+        "write, call it visuals_1, never image 1.)\n</reference>"
     )
     assert len(call["images"]) == 1
 
 
 def test_image_labels_in_written_prompts_become_ids(client, fake_text, fake_image):
     project = new_project(client)
-    run_step(client, project, "characters", "a fox", 1)
-    wait_for_outputs(client, project, "characters")
+    run_step(client, project, "visuals", "a fox", 1)
+    wait_for_outputs(client, project, "visuals")
     # The fake model echoes the request: as if it wrote "image 1" itself.
     graph = run_step(
-        client, project, "dishes", "a soup for characters_1, in the style of image 1", 1
+        client, project, "storyboard", "a soup for visuals_1, in the style of image 1", 1
     ).json()
     text = next(
-        o for o in graph["outputs"] if o["node_id"] == step_nodes(graph, "dishes")[0]["id"]
+        o for o in graph["outputs"] if o["node_id"] == step_nodes(graph, "storyboard")[0]["id"]
     )
-    assert "for characters_1, in the style of characters_1" in text["text"]
+    assert "for visuals_1, in the style of visuals_1" in text["text"]
     assert "image 1" not in text["text"]
 
 
@@ -332,36 +339,36 @@ def download(client: TestClient, project: str, step: str):
 def test_download_a_step_as_a_zip_in_order(client, fake_text, fake_image):
     project = new_project(client, "Winter / menu")
     # Nothing yet.
-    assert download(client, project, "dishes").status_code == 404
+    assert download(client, project, "script").status_code == 404
     assert download(client, project, "nope").status_code == 404
 
-    run_step(client, project, "dishes", "winter soups", 3)
-    response = download(client, project, "dishes")
+    run_step(client, project, "script", "winter soups", 3)
+    response = download(client, project, "script")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
     disposition = unquote(response.headers["content-disposition"])
-    assert disposition.endswith("Winter-menu_step2_Dish-brainstorming.zip")
+    assert disposition.endswith("Winter-menu_step1_Script.zip")
     archive = zipfile.ZipFile(io.BytesIO(response.content))
-    assert archive.namelist() == ["dishes_01.txt", "dishes_02.txt", "dishes_03.txt"]
+    assert archive.namelist() == ["script_01.txt", "script_02.txt", "script_03.txt"]
     graph = graph_of(client, project)
     outputs = {o["id"]: o for o in graph["outputs"]}
-    for node in step_nodes(graph, "dishes"):
+    for node in step_nodes(graph, "script"):
         text = outputs[node["selected_output_id"]]["text"]
-        assert archive.read(f"dishes_0{node['workflow_item']}.txt").decode() == text
+        assert archive.read(f"script_0{node['workflow_item']}.txt").decode() == text
 
-    run_step(client, project, "characters", "a fox", 2)
-    wait_for_outputs(client, project, "characters")
-    archive = zipfile.ZipFile(io.BytesIO(download(client, project, "characters").content))
+    run_step(client, project, "visuals", "a fox", 2)
+    wait_for_outputs(client, project, "visuals")
+    archive = zipfile.ZipFile(io.BytesIO(download(client, project, "visuals").content))
     names = archive.namelist()
-    assert [n.rsplit(".", 1)[0] for n in names] == ["characters_01", "characters_02"]
+    assert [n.rsplit(".", 1)[0] for n in names] == ["visuals_01", "visuals_02"]
     assert all(archive.read(n) for n in names)
 
 
 def test_editors_can_download_but_outsiders_cannot(client, fake_text, fake_image):
     project = new_project(client)
-    run_step(client, project, "dishes", "soups", 1)
+    run_step(client, project, "script", "soups", 1)
     stranger = signed_in(client.app, "stranger@example.com")
-    assert download(stranger, project, "dishes").status_code == 404
+    assert download(stranger, project, "script").status_code == 404
 
 
 def test_old_one_to_one_steps_read_as_plain_steps(client):
@@ -383,9 +390,9 @@ def test_old_one_to_one_steps_read_as_plain_steps(client):
 
 def test_runs_are_checked(client):
     project = new_project(client)
-    assert run_step(client, project, "dishes", "x", None).status_code == 422  # how many?
-    assert run_step(client, project, "dishes", "x", 0).status_code == 422
-    assert run_step(client, project, "dishes", "x", 21).status_code == 422
+    assert run_step(client, project, "script", "x", None).status_code == 422  # how many?
+    assert run_step(client, project, "script", "x", 0).status_code == 422
+    assert run_step(client, project, "script", "x", 21).status_code == 422
     assert run_step(client, project, "nope", "x", 1).status_code == 404
     assert parse_run('{"items": [" a ", "", "b", "c"]}', 2) == [RunItem("a"), RunItem("b")]
     named = '{"items": [{"id": " 怪人 ", "content": " x "}, {"id": "", "content": "y"}, "z"]}'
@@ -415,29 +422,29 @@ def test_the_model_names_a_steps_nodes(client, fake_text, fake_image):
     project = new_project(client)
     new_node(client, project, name="小獭女仆")
     answer_with(fake_text, ("怪人", "角色名：怪人，狂野"), ("帅气科学家", "角色名：帅气科学家"))
-    graph = run_step(client, project, "characters", "怪人和帅气科学家", 2).json()
-    assert [n["name"] for n in step_nodes(graph, "characters")] == ["怪人", "帅气科学家"]
+    graph = run_step(client, project, "visuals", "怪人和帅气科学家", 2).json()
+    assert [n["name"] for n in step_nodes(graph, "visuals")] == ["怪人", "帅气科学家"]
     call = fake_text.calls[-1]
     assert call["spec"].schema["properties"]["items"]["items"]["required"] == ["id", "content"]
     assert "IDs already in the project (小獭女仆)" in call["system"]
 
-    wait_for_outputs(client, project, "characters")
+    wait_for_outputs(client, project, "visuals")
 
     # A node generated on its own keeps its ID.
-    first = step_nodes(graph_of(client, project), "characters")[0]
+    first = step_nodes(graph_of(client, project), "visuals")[0]
     job = client.post(f"/api/nodes/{first['id']}/generate").json()
     assert wait_for_job(client, job["id"])["status"] == "succeeded"
-    assert step_nodes(graph_of(client, project), "characters")[0]["name"] == "怪人"
+    assert step_nodes(graph_of(client, project), "visuals")[0]["name"] == "怪人"
 
     # Run again: named afresh. The step's own IDs aren't "taken" (they're
     # being replaced), and the model isn't asked to keep them.
     answer_with(fake_text, ("狂野怪人", "a"), ("老科学家", "b"))
-    graph = run_step(client, project, "characters", "怪人和帅气科学家", 2).json()
-    assert [n["name"] for n in step_nodes(graph, "characters")] == ["狂野怪人", "老科学家"]
+    graph = run_step(client, project, "visuals", "怪人和帅气科学家", 2).json()
+    assert [n["name"] for n in step_nodes(graph, "visuals")] == ["狂野怪人", "老科学家"]
     call = fake_text.calls[-1]
     assert "IDs already in the project (小獭女仆)" in call["system"]
     assert "帅气科学家" not in call["system"]
-    wait_for_outputs(client, project, "characters")
+    wait_for_outputs(client, project, "visuals")
 
 
 def test_given_names_are_cleaned_and_made_unique(client, fake_text):
@@ -453,12 +460,12 @@ def test_given_names_are_cleaned_and_made_unique(client, fake_text):
         ("dish", "f"),
         ("DISH", "g"),  # the same ignoring case
     )
-    graph = run_step(client, project, "dishes", "soups", 7).json()
-    assert [n["name"] for n in step_nodes(graph, "dishes")] == [
+    graph = run_step(client, project, "script", "soups", 7).json()
+    assert [n["name"] for n in step_nodes(graph, "script")] == [
         "怪人_2",
         "狂野_怪人",
-        "dishes_3",
-        "dishes_4",
+        "script_3",
+        "script_4",
         "A-very-long-name-that-go",
         "dish",
         "DISH_2",
@@ -470,20 +477,20 @@ def test_a_name_in_a_siblings_prompt_gets_its_number(client, fake_text, fake_ima
     # input before it has an image, and that generation would fail.
     project = new_project(client)
     answer_with(fake_text, ("怪人", "a wild man"), ("科学家", "怪人 turned scientist"))
-    graph = run_step(client, project, "characters", "two looks", 2).json()
-    nodes = step_nodes(graph, "characters")
+    graph = run_step(client, project, "visuals", "two looks", 2).json()
+    nodes = step_nodes(graph, "visuals")
     assert [n["name"] for n in nodes] == ["怪人_1", "科学家"]
     assert not [e for e in graph["edges"] if e["target_node_id"] == nodes[1]["id"]]
-    wait_for_outputs(client, project, "characters")
+    wait_for_outputs(client, project, "visuals")
     assert all(
-        n["selected_output_id"] for n in step_nodes(graph_of(client, project), "characters")
+        n["selected_output_id"] for n in step_nodes(graph_of(client, project), "visuals")
     )
 
 
 def test_the_prompt_is_optional_when_the_model_writes(client, fake_text):
     project = new_project(client)
-    graph = run_step(client, project, "dishes", "  ", 2).json()
-    assert len(step_nodes(graph, "dishes")) == 2
+    graph = run_step(client, project, "script", "  ", 2).json()
+    assert len(step_nodes(graph, "script")) == 2
     call = fake_text.calls[-1]
     assert "There's no <request> this time" in call["system"]
     assert "<request>" not in call["messages"][0]["content"]
@@ -491,11 +498,11 @@ def test_the_prompt_is_optional_when_the_model_writes(client, fake_text):
 
 def test_media_steps_are_filled_in_then_generated(client, fake_text, fake_image):
     project = new_project(client)
-    url = f"/api/projects/{project}/workflow/steps/characters"
+    url = f"/api/projects/{project}/workflow/steps/visuals"
     early = client.post(f"{url}/generate")
     assert (early.status_code, error_code(early)) == (409, "workflow_blocked")
-    graph = run_step(client, project, "characters", "a fox", 2, generate=False).json()
-    nodes = step_nodes(graph, "characters")
+    graph = run_step(client, project, "visuals", "a fox", 2, generate=False).json()
+    nodes = step_nodes(graph, "visuals")
     assert [bool(n["prompt"]) for n in nodes] == [True, True]
     assert graph["active_jobs"] == [] and not any(n["selected_output_id"] for n in nodes)
     # A blank prompt holds the step back.
@@ -507,9 +514,9 @@ def test_media_steps_are_filled_in_then_generated(client, fake_text, fake_image)
     graph = client.post(f"{url}/generate").json()
     assert len(graph["active_jobs"]) == 2
     fake_image.gate.set()
-    text = client.post(f"/api/projects/{project}/workflow/steps/dishes/generate")
+    text = client.post(f"/api/projects/{project}/workflow/steps/script/generate")
     assert (text.status_code, error_code(text)) == (409, "not_generatable")
-    wait_for_outputs(client, project, "characters")
+    wait_for_outputs(client, project, "visuals")
 
 
 def test_video_lengths_come_from_the_model(client, fake_text, fake_video):
@@ -529,9 +536,7 @@ def test_video_lengths_come_from_the_model(client, fake_text, fake_video):
 
 def test_a_workflow_node_is_editable_but_keeps_its_kind(client):
     project = new_project(client)
-    node = step_nodes(run_step(client, project, "characters", "a fox", 1).json(), "characters")[
-        0
-    ]
+    node = step_nodes(run_step(client, project, "visuals", "a fox", 1).json(), "visuals")[0]
     retyped = client.patch(f"/api/nodes/{node['id']}", json={"kind": "text"})
     assert (retyped.status_code, error_code(retyped)) == (409, "workflow_locked")
     assert (
@@ -549,28 +554,28 @@ def test_a_steps_count_is_its_nodes(client):
     assert client.delete(f"/api/nodes/{script['id']}").status_code == 204
     assert step_nodes(graph_of(client, project), "script") == []
 
-    made = step_nodes(set_count(client, project, "characters", 3).json(), "characters")
+    made = step_nodes(set_count(client, project, "visuals", 3).json(), "visuals")
     assert [n["position"]["y"] for n in made] == sorted({n["position"]["y"] for n in made})
     first, second, third = (n["id"] for n in made)
     client.patch(f"/api/nodes/{second}", json={"prompt": "a fox"})
     # Fewer removes empty ones, from the end; never one with something in it.
-    left = step_nodes(set_count(client, project, "characters", 2).json(), "characters")
+    left = step_nodes(set_count(client, project, "visuals", 2).json(), "visuals")
     assert [n["id"] for n in left] == [first, second]
-    left = step_nodes(set_count(client, project, "characters", 1).json(), "characters")
+    left = step_nodes(set_count(client, project, "visuals", 1).json(), "visuals")
     assert [n["id"] for n in left] == [second]
-    refused = set_count(client, project, "characters", 0)
+    refused = set_count(client, project, "visuals", 0)
     assert (refused.status_code, error_code(refused)) == (409, "workflow_blocked")
     assert client.delete(f"/api/nodes/{second}").status_code == 204
-    assert step_nodes(set_count(client, project, "characters", 0).json(), "characters") == []
+    assert step_nodes(set_count(client, project, "visuals", 0).json(), "visuals") == []
 
 
 def test_a_run_can_fill_only_the_empty_nodes(client, fake_text):
     project = new_project(client)
-    [kept] = step_nodes(run_step(client, project, "dishes", "soups", 1).json(), "dishes")
-    set_count(client, project, "dishes", 3)
+    [kept] = step_nodes(run_step(client, project, "script", "soups", 1).json(), "script")
+    set_count(client, project, "script", 3)
 
-    graph = run_step(client, project, "dishes", "soups", 1, mode="empty").json()
-    nodes = step_nodes(graph, "dishes")
+    graph = run_step(client, project, "script", "soups", 1, mode="empty").json()
+    nodes = step_nodes(graph, "script")
     assert nodes[0] == kept
     assert all(n["selected_output_id"] and n["name"] for n in nodes)
     assert len({n["name"] for n in nodes}) == 3
@@ -578,7 +583,7 @@ def test_a_run_can_fill_only_the_empty_nodes(client, fake_text):
     assert "Plan exactly 2 separate results" in call["system"]
     assert all("<existing" not in w["messages"][0]["content"] for w in writers)
     assert f'<existing id="{kept["name"]}">' in call["messages"][0]["content"]
-    full = run_step(client, project, "dishes", "soups", 1, mode="empty")
+    full = run_step(client, project, "script", "soups", 1, mode="empty")
     assert (full.status_code, error_code(full)) == (409, "workflow_blocked")
 
 
@@ -595,11 +600,11 @@ def test_filling_empty_videos_gives_prompts_and_lengths(client):
 
 def test_generating_only_the_nodes_without_a_result(client, fake_image):
     project = new_project(client)
-    url = f"/api/projects/{project}/workflow/steps/characters/generate"
-    made = step_nodes(run_step(client, project, "characters", "a fox", 1).json(), "characters")
-    wait_for_outputs(client, project, "characters")
-    set_count(client, project, "characters", 3)
-    _, second, third = step_nodes(graph_of(client, project), "characters")
+    url = f"/api/projects/{project}/workflow/steps/visuals/generate"
+    made = step_nodes(run_step(client, project, "visuals", "a fox", 1).json(), "visuals")
+    wait_for_outputs(client, project, "visuals")
+    set_count(client, project, "visuals", 3)
+    _, second, third = step_nodes(graph_of(client, project), "visuals")
     client.patch(f"/api/nodes/{second['id']}", json={"prompt": "a grey fox"})
     blank = client.post(url, json={"mode": "empty"})  # the third has no prompt
     assert (blank.status_code, error_code(blank)) == (409, "workflow_blocked")
@@ -614,7 +619,7 @@ def test_generating_only_the_nodes_without_a_result(client, fake_image):
 
 def test_takes_on_text_nodes(client):
     project = new_project(client)
-    node = step_nodes(run_step(client, project, "dishes", "soups", 1).json(), "dishes")[0]
+    node = step_nodes(run_step(client, project, "script", "soups", 1).json(), "script")[0]
     take = client.post(f"/api/nodes/{node['id']}/takes", json={"text": "my own"}).json()
     outputs = client.get(f"/api/nodes/{node['id']}/outputs").json()
     assert outputs[0]["id"] == take["id"] and len(outputs) == 2
@@ -674,7 +679,7 @@ def test_media_runs_ask_which_mentions_each_prompt_uses(client, fake_image):
             ]
             return json.dumps({"items": items})
 
-    project = new_project(client)
+    project = cooking_project(client)
     run_step(client, project, "characters", "a fox", 1)
     wait_for_outputs(client, project, "characters")
     model = client.app.state.text_model = Forgetful()
@@ -831,8 +836,8 @@ def test_a_prompt_links_a_node_of_its_own_step_only_once_generated(
     client, fake_text, fake_image
 ):
     project = new_project(client)
-    graph = run_step(client, project, "characters", "mascots", 2, generate=False).json()
-    first, second = step_nodes(graph, "characters")
+    graph = run_step(client, project, "visuals", "mascots", 2, generate=False).json()
+    first, second = step_nodes(graph, "visuals")
     client.patch(f"/api/nodes/{second['id']}", json={"prompt": f"{first['name']} from behind"})
 
     def into_second():
@@ -849,12 +854,12 @@ def test_a_prompt_links_a_node_of_its_own_step_only_once_generated(
 
 def test_an_ungenerated_node_of_the_step_cant_be_linked_by_hand(client, fake_text, fake_image):
     project = new_project(client)
-    graph = run_step(client, project, "characters", "mascots", 2, generate=False).json()
-    first, second = step_nodes(graph, "characters")
+    graph = run_step(client, project, "visuals", "mascots", 2, generate=False).json()
+    first, second = step_nodes(graph, "visuals")
     client.patch(f"/api/nodes/{second['id']}", json={"prompt": "a mascot"})
 
     refused = connect(client, project, first["id"], second["id"])
     assert (refused.status_code, error_code(refused)) == (409, "missing_ref_output")
     after = graph_of(client, project)
     assert after["edges"] == []
-    assert step_nodes(after, "characters")[1]["prompt"] == "a mascot"
+    assert step_nodes(after, "visuals")[1]["prompt"] == "a mascot"

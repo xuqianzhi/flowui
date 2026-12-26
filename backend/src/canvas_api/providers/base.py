@@ -10,7 +10,7 @@ from typing import Protocol
 
 from ..contract import MediaKind, NodeParams, Operation, Provider, ResolvedRef
 from ..domain.graph import MENTION
-from ..domain.workflow import has_cjk, image_label
+from ..domain.workflow import video_uses_cjk
 from .media import compact_image, fit_aspect
 
 log = logging.getLogger(__name__)
@@ -155,7 +155,7 @@ def label_mentions(
     for its position, e.g. ``label=lambda n: f"image {n}"`` (1-based).
 
     Mentions of nodes that are not among `files` are left alone (text
-    references were already inlined by the planner).
+    references were already resolved by the planner).
     """
     numbers = {f.node_id: i for i, f in enumerate(files, start=1)}
 
@@ -170,11 +170,9 @@ def video_prompt(prompt: str, refs: Sequence[RefFile | ResolvedRef], provider: P
     """The exact text for live video providers and preview. No file reads."""
     images = [r for r in refs if r.kind == MediaKind.image]
     videos = [r for r in refs if r.kind == MediaKind.video]
-    if provider == Provider.seedance:
-        prompt = label_mentions(prompt, images, lambda n: f"图片{n}")
-        return label_mentions(prompt, videos, lambda n: f"视频{n}")
-    video_name = "视频" if has_cjk(prompt) else "video "
-    prompt = label_mentions(prompt, images, lambda n: image_label(n, prompt))
+    chinese = provider == Provider.seedance or video_uses_cjk(prompt)
+    image_name, video_name = ("图片", "视频") if chinese else ("image ", "video ")
+    prompt = label_mentions(prompt, images, lambda n: f"{image_name}{n}")
     return label_mentions(prompt, videos, lambda n: f"{video_name}{n}")
 
 

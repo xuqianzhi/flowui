@@ -127,14 +127,14 @@ def test_a_generation_costs_credits_and_a_failed_one_neither_costs_nor_counts(
 def test_a_text_run_is_charged_and_refunded_when_it_fails(paid, billing_settings, fake_text):
     give(billing_settings, 10)
     project = new_project(paid)
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    assert run_step(paid, project, "script", "soups", 1).status_code == 200
     assert balance(paid) == 9
 
     async def broken(*args, **kwargs):
         return "not json"
 
     fake_text.complete = broken
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 502
+    assert run_step(paid, project, "script", "soups", 1).status_code == 502
     assert balance(paid) == 9
 
 
@@ -355,7 +355,7 @@ def test_what_was_delivered_is_not_given_back_at_the_next_start(
 ):
     give(billing_settings, 100)
     project = new_project(paid)
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    assert run_step(paid, project, "script", "soups", 1).status_code == 200
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "succeeded"
     assert refund_unfinished(billing_settings) == 0
@@ -396,7 +396,7 @@ def test_failing_to_record_our_cost_fails_nothing(paid, billing_settings, monkey
         raise RuntimeError("no")
 
     monkeypatch.setattr(paid.app.state.store, "record_cost", broken)
-    assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
+    assert run_step(paid, project, "script", "soups", 1).status_code == 200
     job = generate(paid, image_node(paid, project)).json()
     assert wait_for_job(paid, job["id"])["status"] == "succeeded"
     assert balance(paid) == 97
@@ -411,7 +411,7 @@ def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
     saved = patch_collection(paid, collection, node_defaults={"image": image})
     assert saved.status_code == 200, saved.text
     project = new_project(paid, collection=collection)
-    assert run_step(paid, project, "characters", "a fox", 3, generate=False).status_code == 200
+    assert run_step(paid, project, "visuals", "a fox", 3, generate=False).status_code == 200
     before = balance(paid)
     store = paid.app.state.store
     make, made = store.create_job, []
@@ -424,7 +424,7 @@ def test_a_batch_that_stops_halfway_gives_back_what_didnt_start(
 
     monkeypatch.setattr(store, "create_job", second_fails)
     with pytest.raises(RuntimeError):
-        paid.post(f"/api/projects/{project}/workflow/steps/characters/generate")
+        paid.post(f"/api/projects/{project}/workflow/steps/visuals/generate")
     first = made[0][0].id  # the node whose job was made
     if active := store.active_job(first):
         wait_for_job(paid, active.id)

@@ -117,6 +117,30 @@ def pipeline_template(client, first: str = "text", second: str = "image") -> str
     return new_project(client, "P", collection)
 
 
+def cooking_project(client: TestClient) -> str:
+    """A saved five-step workflow with an opt-in brainstorm and two image steps."""
+    definition = {
+        "id": "cooking",
+        "name": "Default",
+        "steps": [
+            {"key": "characters", "name": "Character", "kind": "image", "carry": "all"},
+            {"key": "dishes", "name": "Dish brainstorming", "kind": "text", "carry": "none"},
+            {"key": "dish_images", "name": "Dish image", "kind": "image", "carry": "all"},
+            {
+                "key": "script",
+                "name": "Script overview",
+                "kind": "text",
+                "description": "For each cooking scene, show what the cook does.",
+                "carry": "all",
+                "count": 1,
+            },
+            {"key": "videos", "name": "Video per scene", "kind": "video", "carry": "all"},
+        ],
+    }
+    collection = new_collection(client, "Cooking", workflow=definition)
+    return new_project(client, collection=collection)
+
+
 def complete(client: TestClient, project: str, step: str, *entries: dict):
     return client.post(
         f"/api/projects/{project}/workflow/steps/{step}/complete",

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .workflow import has_cjk
+from .workflow import video_uses_cjk
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class WhiteModelPrompt:
     zh: str = ""
 
     def before(self, prompt: str, video: str) -> str:
-        text = self.zh if self.zh and has_cjk(prompt) else self.en
+        text = self.zh if self.zh and video_uses_cjk(prompt) else self.en
         return f"{text.replace('{video}', video)}\n\n{prompt}"
 
 

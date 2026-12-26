@@ -26,7 +26,7 @@ from ..errors import ApiError
 from .graph import MENTION
 from .mentions import LITERAL, mentioned, prompt_key, replace_mentions
 from .white_model import WHITE_MODEL_PROMPTS
-from .workflow import W
+from .workflow import VIDEO_CONTEXT_EN, VIDEO_SCENE_EN, W, has_cjk
 
 
 @dataclass(frozen=True)
@@ -73,22 +73,43 @@ def _route(kind: MediaKind, image_refs: int, video_refs: int) -> Operation:
     return Operation.video_generate
 
 
-def _resolve_prompt(prompt: str, refs: list[Reference], video: bool) -> str:
-    """Only video clips collapse repeated text references to their names."""
+def _video_prompt(scene: str, texts: dict[str, Reference]) -> str:
+    """Keep the scene intact and give each linked text its own background entry."""
+    if not texts:
+        return scene
+    context = "\n\n".join(f"[{r.node.name}]\n{r.output.text or ''}" for r in texts.values())
+    if has_cjk(scene):
+        return (
+            f"【本镜指令】\n{scene}\n\n【参考资料】\n"
+            "以下资料仅供外观和场景衔接参考。只呈现本镜指令中指定的动作和台词。\n\n"
+            f"{context}"
+        )
+    return (
+        f"{VIDEO_SCENE_EN}{scene}{VIDEO_CONTEXT_EN}"
+        "Use these descriptions only for appearance and continuity. "
+        f"Only show actions and dialogue specified in the scene.\n\n{context}"
+    )
+
+
+def _resolve_prompt(node: Node, refs: list[Reference], ids: dict[str, str]) -> str:
+    """Video text links stay readable. Other prompts inline each occurrence."""
+    video = node.kind == MediaKind.video
     texts = {r.node.id: r for r in refs if r.output.kind == MediaKind.text}
-    expanded: set[str] = set()
 
-    def replace(match):
-        node_id = match.group(1)
-        if node_id not in texts:
-            return match.group(0)
-        ref = texts[node_id]
-        if video and node_id in expanded:
-            return ref.node.name or ""
-        expanded.add(node_id)
-        return ref.output.text or ""
+    def token(node_id: str, written: str) -> str:
+        if video and node_id in texts:
+            return written[2:-1]  # Strip @{...} while preserving the author's casing.
+        return f"@{{{node_id}}}"
 
-    return MENTION.sub(replace, prompt).strip()
+    prompt = replace_mentions(node.prompt, ids, token).strip()
+    if video:
+        return LITERAL.sub(r"\1", _video_prompt(prompt, texts))
+
+    def inline(match):
+        ref = texts.get(match.group(1))
+        return (ref.output.text or "") if ref else match.group(0)
+
+    return MENTION.sub(inline, prompt).strip()
 
 
 def _white_model(node: Node, refs: list[Reference]) -> Reference | None:
@@ -122,9 +143,7 @@ def plan(
     The wording the backend adds follows the prompt's language. A white model is
     the first video sent, after its model's fixed prompt (white_model.py).
     """
-    # Inputs go in the order the prompt first mentions their IDs, and each
-    # mention becomes an internal token the providers turn into their labels
-    # (image 1, 图片1...) or, for text, the text itself.
+    # First mention sets the order of media labels and video text context.
     ids = {
         prompt_key(r.node.name, r.node.kind, node.kind): r.node.id for r in refs if r.node.name
     }
@@ -134,10 +153,6 @@ def plan(
     refs = sorted(
         refs, key=lambda r: order.index(r.node.id) if r.node.id in order else len(order)
     )
-    node = node.model_copy(
-        update={"prompt": replace_mentions(node.prompt, ids, lambda nid, _: f"@{{{nid}}}")}
-    )
-
     white = _white_model(node, refs)
     if white:
         refs = [white, *(r for r in refs if r is not white)]
@@ -157,10 +172,7 @@ def plan(
         params = params.model_copy(update={"resolution": "480p"})
     catalog.check(model, params, image_refs, video_refs, white is not None)
 
-    video = node.kind == MediaKind.video
-    prompt = _resolve_prompt(node.prompt, refs, video)
-    if video:
-        prompt = LITERAL.sub(r"\1", prompt)
+    prompt = _resolve_prompt(node, refs, ids)
     if not prompt:
         raise ApiError(422, ErrorCode.validation_error, "the prompt is empty")
     if white:

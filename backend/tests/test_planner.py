@@ -87,6 +87,34 @@ def test_non_video_prompts_still_inline_repeated_references(kind):
     assert result.prompt == "clear broth then clear broth"
 
 
+def test_video_keeps_scene_wording_and_orders_text_context_by_first_link():
+    dish = ref("nod_d", "text", "A clear broth.\nLater the waiter returns.")
+    dish.node.name = "soup"
+    cook = ref("nod_c", "text", "A chef in a blue apron.")
+    cook.node.name = "chef"
+    stale = ref("nod_s", "text", "A different dish.")
+    stale.node.name = "bread"
+    target = node("nod_t", "video", "@{Chef} serves @{soup} with bread. Cut to @{SOUP}.")
+    job = plan(target, [dish, stale, cook]).job_input
+    scene, context = job.prompt.split("[Reference Context]")
+    assert scene.strip() == "[Scene Instructions]\nChef serves soup with bread. Cut to SOUP."
+    assert "Only show actions and dialogue specified in the scene" in context
+    assert context.index(cook.output.text) < context.index(dish.output.text)
+    assert context.count(dish.output.text) == 1
+    assert stale.output.text not in job.prompt
+    assert [r.node_id for r in job.refs] == ["nod_c", "nod_d"]
+
+
+def test_video_removes_media_escapes_from_both_scene_and_linked_take():
+    notes = ref("nod_n", "text", r"Exclude \{rabbit}.")
+    notes.node.name = "notes"
+    target = node("nod_t", "video", r"Use @{notes} without \{rabbit}.")
+    job = plan(target, [notes]).job_input
+    assert "Use notes without rabbit." in job.prompt
+    assert "Exclude rabbit." in job.prompt
+    assert [r.node_id for r in job.refs] == ["nod_n"]
+
+
 def test_cycle_detection():
     from canvas_api.contract import Edge
 

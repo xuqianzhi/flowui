@@ -72,16 +72,16 @@ def test_video_music_edits_preserve_other_sounds(client, fake_text):
 
 def test_a_workflow_text_result_is_edited_as_a_take(client, fake_text):
     project = new_project(client)
-    node = step_nodes(run_step(client, project, "dishes", "soups", 1).json(), "dishes")[0]
+    node = step_nodes(run_step(client, project, "script", "soups", 1).json(), "script")[0]
     edit = ai_edit(client, node["id"], "spicier").json()
     assert edit["target"] == "text" and edit["text"].startswith("Result 1:")
-    assert "This step is called “Dish brainstorming”" in fake_text.calls[-1]["system"]
+    assert "This step is called “Script”" in fake_text.calls[-1]["system"]
 
 
 def test_with_nothing_asked_the_node_is_written_anew(client, fake_text):
     project = new_project(client)
-    graph = run_step(client, project, "dishes", "spicy soups", 2).json()
-    first, second = step_nodes(graph, "dishes")
+    graph = run_step(client, project, "script", "spicy soups", 2).json()
+    first, second = step_nodes(graph, "script")
     edit = ai_edit(client, first["id"], "  ").json()
     assert edit["target"] == "text"
     call = fake_text.calls[-1]
@@ -91,7 +91,7 @@ def test_with_nothing_asked_the_node_is_written_anew(client, fake_text):
     assert f'<existing id="{second["name"]}">' in user
     assert f'<existing id="{first["name"]}">' not in user
     # An empty node of a text step gets a result too, not a prompt.
-    empty = step_nodes(set_count(client, project, "dishes", 3).json(), "dishes")[-1]
+    empty = step_nodes(set_count(client, project, "script", 3).json(), "script")[-1]
     assert client.post(f"/api/nodes/{empty['id']}/ai-edit", json={}).json()["target"] == "text"
 
 
@@ -108,20 +108,20 @@ def test_uploaded_nodes_have_nothing_to_edit(client):
 
 def test_changing_a_workflow_nodes_prompt_marks_it_edited(client, fake_text, fake_image):
     project = new_project(client)
-    graph = run_step(client, project, "characters", "a fox", 2, generate=False).json()
-    first, second = step_nodes(graph, "characters")
+    graph = run_step(client, project, "visuals", "a fox", 2, generate=False).json()
+    first, second = step_nodes(graph, "visuals")
     assert not first["edited"]
     changed = client.patch(f"/api/nodes/{first['id']}", json={"prompt": "a dog"}).json()
     assert changed["edited"] is True
     moved = client.patch(f"/api/nodes/{second['id']}", json={"position": {"x": 1, "y": 2}})
     assert moved.json()["edited"] is False  # only the prompt counts
     # A text result written by hand counts too; a fresh run clears it all.
-    dish = step_nodes(run_step(client, project, "dishes", "soups", 1).json(), "dishes")[0]
+    dish = step_nodes(run_step(client, project, "script", "soups", 1).json(), "script")[0]
     client.post(f"/api/nodes/{dish['id']}/takes", json={"text": "my soup"})
     graph = graph_of(client, project)
     assert next(n for n in graph["nodes"] if n["id"] == dish["id"])["edited"] is True
-    graph = run_step(client, project, "characters", "a fox", 2, generate=False).json()
-    assert not any(n["edited"] for n in step_nodes(graph, "characters"))
+    graph = run_step(client, project, "visuals", "a fox", 2, generate=False).json()
+    assert not any(n["edited"] for n in step_nodes(graph, "visuals"))
     # Free nodes are never "edited": nothing would replace them.
     free = new_node(client, project)
     assert (
