@@ -15,6 +15,19 @@ one address (no CORS). The API runs as **at most one instance**. With
 jobs or step runs to finish (it then requests itself to stay up); with 1 it
 stays up all the time.
 
+## Upgrading video references
+
+Before the first release with explicit video text references, follow the
+[reference upgrade plan](contract/README.md#upgrading-video-text-references).
+It includes a review of existing prompts, a backup and a rollback plan.
+Deployment does not convert saved prompts automatically.
+
+A workflow text action plans the batch and writes each result separately.
+In `deploy/deploy.env`, `TEXT_PROVIDER_PER_MINUTE` sets
+`CANVAS_TEXT_PROVIDER_PER_MINUTE` (default 60) for each API process. It
+queues excess OpenAI text calls over a rolling minute. Set it to 0 to
+disable this limit. Account limits and credit prices still apply per action.
+
 ## First deploy
 
 Run everything from the repo root, on your Mac, signed in to `gcloud` and

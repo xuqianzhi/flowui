@@ -31,14 +31,15 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..billing import costs
-from ..contract import ImageParams, MediaKind, VideoParams
-from ..domain.workflow import has_cjk, image_label
+from ..contract import ImageParams, MediaKind, Provider, VideoParams
+from ..domain.workflow import image_label
 from .base import (
     GenerationRequest,
     GenerationResult,
     ProviderError,
     RefFile,
     label_mentions,
+    video_prompt,
 )
 from .billing_safety import GaveUp, MaybeCreated, TimedOut, download, read, send_once
 from .media import mp4_info, sniff_image
@@ -107,9 +108,7 @@ def _image_body(request: GenerationRequest, params: ImageParams) -> dict[str, An
 def _video_body(request: GenerationRequest, params: VideoParams) -> dict[str, Any]:
     images = [f for f in request.files if f.kind == MediaKind.image]
     videos = [f for f in request.files if f.kind == MediaKind.video]
-    video_name = "视频" if has_cjk(request.prompt) else "video "
-    prompt = label_mentions(request.prompt, images, lambda n: image_label(n, request.prompt))
-    prompt = label_mentions(prompt, videos, lambda n: f"{video_name}{n}")
+    prompt = video_prompt(request.prompt, request.files, Provider.openrouter)
     body: dict[str, Any] = {
         "model": VIDEO_MODELS[params.model],
         "prompt": prompt,

@@ -57,10 +57,11 @@ def test_each_use_keeps_its_cost(paid, billing_settings, fake_text, fake_video):
     assert run_step(paid, project, "dishes", "soups", 1).status_code == 200
     wait_for_job(paid, generate(paid, video_node(paid, project)).json()["id"])
     text, video = rows(billing_settings)
+    # One workflow charge records both planning and writing the single text node.
     assert (text["model"], text["input_tokens"], text["output_tokens"]) == (
         "gpt-6-luna",
-        1000,
-        100,
+        2000,
+        200,
     )
-    assert text["cost_usd"] == pytest.approx(0.00015)
+    assert text["cost_usd"] == pytest.approx(0.00030)
     assert (video["model"], video["cost_usd"]) == ("wan-3.0", pytest.approx(0.2))

@@ -1,8 +1,6 @@
-// The app's language: English or Chinese, picked in the landing page's Settings.
-//
-// The choice is saved on the backend (it also words every prompt the
-// backend writes for the models) and cached in localStorage, so the UI
-// starts in the last language picked without waiting for the server.
+// The Account language controls the UI. Media labels follow the prompt.
+// Cache it in localStorage so the UI can start before settings arrive.
+// Workflow writers follow the language of the user's brief.
 //
 // Components call `useT()` and re-render when the language changes; code
 // outside components (store notices) calls `t()` at the time it runs.
@@ -61,6 +59,9 @@ const en = {
   text_empty: "Click to type",
   prompt_aria: "Prompt",
   ai_edit_title: "Edit prompt with AI",
+  unsaved_prompt: "Save the prompt before continuing.",
+  slot_kind: "This step changed type. Remove its old empty nodes and add them again.",
+  video_prompt_preview: "Preview final video prompt",
   ai_edit_ph: "What should change? For example: a dog, not a cat. Leave empty for a new one.",
   ai_edit_busy: "Rewriting…",
   ai_edit_go: "Rewrite",
@@ -366,8 +367,9 @@ const en = {
   wf_make_active: "Make active",
   wf_copy_from: "Copy from another collection…",
   wf_copy_none: "No other collections yet",
-  wf_save: "Save",
-  wf_unsaved: "Unsaved changes",
+  wf_names_required: "Enter a workflow name and a name for every step to save changes.",
+  wf_wait_for_run: "A step is running. Try again when it finishes.",
+  wf_discard: "Changes have not been saved. Discard them?",
   wf_name: "Name",
   wf_version: "Version {n}",
   wf_add_step: "Add step",
@@ -424,7 +426,7 @@ const en = {
   account_help: "Signed in as {email}.",
   usage_title: "Today's usage",
   usage_help: "Counted per day (UTC). Limits keep the model costs in check.",
-  usage_text: "Text calls",
+  usage_text: "Text generations",
   usage_image: "Images",
   usage_video: "Videos",
   usage_of: "{used} of {limit}",
@@ -471,7 +473,7 @@ const en = {
     "{email} owns this collection and pays for what's generated in it; your own daily limits here are below.",
   share_members: "People",
   share_you: "(you)",
-  share_used: "Today: {image} images, {video} videos, {text} text calls",
+  share_used: "Today: {image} images, {video} videos, {text} text generations",
   share_owner_pays: "Pays for everything here",
   share_limits: "Daily limits: {limits}",
   share_save_limits: "Save limits",
@@ -679,6 +681,9 @@ const zh: Record<Key, string> = {
   text_empty: "点击输入",
   prompt_aria: "提示词",
   ai_edit_title: "用 AI 修改提示词",
+  unsaved_prompt: "请先保存提示词。",
+  slot_kind: "步骤类型已更改，请删除原来的空节点后重新添加。",
+  video_prompt_preview: "预览最终视频提示词",
   ai_edit_ph: "要改什么？例如：把猫换成狗。留空则重新写一条。",
   ai_edit_busy: "正在改写…",
   ai_edit_go: "改写",
@@ -969,8 +974,9 @@ const zh: Record<Key, string> = {
   wf_make_active: "设为启用",
   wf_copy_from: "从其他合集复制…",
   wf_copy_none: "还没有其他合集",
-  wf_save: "保存",
-  wf_unsaved: "有未保存的更改",
+  wf_names_required: "请填写工作流名称和每个步骤的名称，填写后会自动保存。",
+  wf_wait_for_run: "有步骤正在运行，请在运行结束后重试。",
+  wf_discard: "更改尚未保存，确定放弃这些更改吗？",
   wf_name: "名称",
   wf_version: "版本 {n}",
   wf_add_step: "添加步骤",
@@ -1026,7 +1032,7 @@ const zh: Record<Key, string> = {
   account_help: "当前登录：{email}。",
   usage_title: "今日用量",
   usage_help: "按天计算（UTC）。上限用来控制模型费用。",
-  usage_text: "文本调用",
+  usage_text: "文本生成次数",
   usage_image: "图片",
   usage_video: "视频",
   usage_of: "{used} / {limit}",
@@ -1069,7 +1075,7 @@ const zh: Record<Key, string> = {
   share_help_editor: "{email} 是这个合集的所有者，并为其中生成的内容付费；你在这里的每日上限见下方。",
   share_members: "成员",
   share_you: "（你）",
-  share_used: "今天：{image} 张图片，{video} 个视频，{text} 次文本调用",
+  share_used: "今天：{image} 张图片，{video} 个视频，{text} 次文本生成",
   share_owner_pays: "为这里的一切付费",
   share_limits: "每日上限：{limits}",
   share_save_limits: "保存上限",
@@ -1336,6 +1342,8 @@ export function errorText(error: unknown): string {
   const raw =
     error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
   const language = useLanguage.getState().language;
+  if (error instanceof ApiError && error.code === "workflow_blocked" &&
+      error.body.error.context.reason === "slot_kind") return t("slot_kind");
   if (language === "en" || !(error instanceof ApiError)) return raw;
   const key = `err_${error.code}` as Key;
   return key in en ? translate(language, key, { message: raw }) : raw;

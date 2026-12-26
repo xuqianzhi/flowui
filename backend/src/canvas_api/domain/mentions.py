@@ -1,8 +1,8 @@
 """Node IDs mentioned in prompts.
 
 A node's optional ID (the API field ``name``) is letters (any script),
-digits, ``_`` and ``-``. A prompt mentions a node simply by containing its
-ID -- no "@" (the UI's "@" picker inserts the bare ID):
+digits, ``_`` and ``-``. Video prompts use explicit @{name} for text inputs.
+Other inputs use the bare ID:
 
 - At each position the longest existing ID that matches wins, ignoring case;
   matches don't overlap.
@@ -20,9 +20,36 @@ import re
 from collections.abc import Callable, Mapping
 
 ID_RE = re.compile(r"^[\w-]+$")
+# An AI-authored exclusion can contain an exact media name without attaching it.
+LITERAL = re.compile(r"\\\{([\w-]+)\}")
 _ASCII_WORD = re.compile(r"[A-Za-z0-9_-]")
 
 ID_RULE = "an ID can use letters, numbers, _ and - (no spaces)"
+
+
+def prompt_key(name: str, source_kind: str, target_kind: str | None) -> str:
+    """Text in a video script is prose unless the author opts into expansion."""
+    return f"@{{{name}}}" if target_kind == "video" and source_kind == "text" else name
+
+
+def legacy_text_mentions(text: str, kinds: Mapping[str, str]) -> list[tuple[int, int, str]]:
+    """Candidate spans under v1 matching, excluding already explicit links."""
+    keys = {name: name for name in kinds}
+    keys.update({token: "" for token in re.findall(r"@\{[\w-]+\}", text)})
+    return [span for span in find_mentions(text, keys) if kinds.get(span[2]) == "text"]
+
+
+def explicit_links(text: str, spans: list[tuple[int, int, str]]) -> str:
+    for start, stop, name in reversed(spans):
+        text = text[:start] + prompt_key(name, "text", "video") + text[stop:]
+    return text
+
+
+def is_current_link(name: str | None, source_kind: str, target_kind: str, prompt: str) -> bool:
+    """Ignore stale implicit text links in projects saved before explicit video links."""
+    if target_kind != "video" or source_kind != "text":
+        return True
+    return bool(name and prompt_key(name, source_kind, target_kind).lower() in prompt.lower())
 
 
 def is_valid_id(name: str) -> bool:
@@ -49,6 +76,9 @@ def find_mentions(text: str, ids: Mapping[str, str]) -> list[tuple[int, int, str
     found: list[tuple[int, int, str]] = []
     i, n = 0, len(text)
     while i < n:
+        if literal := LITERAL.match(text, i):
+            i = literal.end()
+            continue
         match = None
         for key, node in keys:
             if not key or not lowered.startswith(key, i):

@@ -24,7 +24,7 @@ from ..contract import (
 )
 from ..errors import ApiError
 from .graph import MENTION
-from .mentions import mentioned, replace_mentions
+from .mentions import LITERAL, mentioned, prompt_key, replace_mentions
 from .white_model import WHITE_MODEL_PROMPTS
 from .workflow import W
 
@@ -73,14 +73,20 @@ def _route(kind: MediaKind, image_refs: int, video_refs: int) -> Operation:
     return Operation.video_generate
 
 
-def _resolve_prompt(prompt: str, refs: list[Reference]) -> str:
-    """Inline text references at their mentions. Image and video mentions are
-    left as tokens; each provider rewrites them into its own labels."""
-    texts = {r.node.id: r.output.text or "" for r in refs if r.output.kind == MediaKind.text}
+def _resolve_prompt(prompt: str, refs: list[Reference], video: bool) -> str:
+    """Only video clips collapse repeated text references to their names."""
+    texts = {r.node.id: r for r in refs if r.output.kind == MediaKind.text}
+    expanded: set[str] = set()
 
     def replace(match):
         node_id = match.group(1)
-        return texts.get(node_id, match.group(0))
+        if node_id not in texts:
+            return match.group(0)
+        ref = texts[node_id]
+        if video and node_id in expanded:
+            return ref.node.name or ""
+        expanded.add(node_id)
+        return ref.output.text or ""
 
     return MENTION.sub(replace, prompt).strip()
 
@@ -119,8 +125,12 @@ def plan(
     # Inputs go in the order the prompt first mentions their IDs, and each
     # mention becomes an internal token the providers turn into their labels
     # (image 1, 图片1...) or, for text, the text itself.
-    ids = {r.node.name: r.node.id for r in refs if r.node.name}
+    ids = {
+        prompt_key(r.node.name, r.node.kind, node.kind): r.node.id for r in refs if r.node.name
+    }
     order = mentioned(node.prompt, ids)
+    if node.kind == MediaKind.video:
+        refs = [r for r in refs if r.output.kind != MediaKind.text or r.node.id in order]
     refs = sorted(
         refs, key=lambda r: order.index(r.node.id) if r.node.id in order else len(order)
     )
@@ -147,7 +157,10 @@ def plan(
         params = params.model_copy(update={"resolution": "480p"})
     catalog.check(model, params, image_refs, video_refs, white is not None)
 
-    prompt = _resolve_prompt(node.prompt, refs)
+    video = node.kind == MediaKind.video
+    prompt = _resolve_prompt(node.prompt, refs, video)
+    if video:
+        prompt = LITERAL.sub(r"\1", prompt)
     if not prompt:
         raise ApiError(422, ErrorCode.validation_error, "the prompt is empty")
     if white:

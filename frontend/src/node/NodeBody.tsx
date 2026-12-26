@@ -2,6 +2,7 @@
 // view): what went wrong, the inputs it uses, its prompt, its settings, and
 // its actions (Edit with AI, Generate or Cancel).
 import type { ModelInfo, NodeParams, PlanRules } from "../api/types";
+import { inDemo } from "../api/client";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AiEditBox, AiEditButton } from "../canvas/AiEdit";
@@ -20,6 +21,7 @@ import { useNodeGenerating, useStepRunning } from "./NodePreview";
 import { NodeSettings } from "./NodeSettings";
 import { RefChip } from "./RefChip";
 import { WhiteModelTile } from "./WhiteModelTile";
+import { VideoPromptPreview } from "./VideoPromptPreview";
 
 /** What the payer's plan lacks of these settings ("": nothing). */
 function planLacks(
@@ -146,6 +148,9 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
         <div className="gen-node__bar nodrag">
           <NodeSettings nodeId={nodeId} params={node.params} />
           <span className="gen-node__actions">
+            {node.kind === "video" && ready && !inDemo() && (
+              <VideoPromptPreview key={nodeId} nodeId={nodeId} />
+            )}
             <AiEditButton
               open={aiEditing}
               disabled={busy || stepRunning}

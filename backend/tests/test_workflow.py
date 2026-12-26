@@ -230,7 +230,9 @@ def test_a_text_step_makes_one_node_per_result(client, fake_text):
         "updated_at": None,
         "manual": False,
     }
-    call = fake_text.calls[-1]
+    call, *writers = fake_text.calls
+    assert len(writers) == 3
+    assert all(w["spec"] is None for w in writers)
     assert (
         "Cozy, for kids." in call["system"]
         and "<collection_instruction>\nCozy, for kids.\n</collection_instruction>"
@@ -401,7 +403,9 @@ def answer_with(fake_text, *named: tuple[str | None, str]) -> None:
         if spec is None or spec.name != "run":
             return await complete(system, messages, spec, images, model)
         await complete(system, messages, spec, images, model)  # recorded
-        items = [{"id": i, "content": c} if i is not None else c for i, c in named]
+        fields = spec.schema["properties"]["items"]["items"]["properties"]
+        field = "prompt" if "prompt" in fields else "content"
+        items = [{"id": i or "", field: c} for i, c in named]
         return json.dumps({"items": items})
 
     fake_text.complete = scripted
@@ -515,7 +519,7 @@ def test_video_lengths_come_from_the_model(client, fake_text, fake_video):
     call = fake_text.calls[-1]
     assert "length in whole `seconds`, from 4 to 15" in call["system"]
     item = call["spec"].schema["properties"]["items"]["items"]
-    assert item["required"] == ["id", "content", "seconds"]
+    assert item["required"] == ["id", "content", "seconds", "uses"]
     assert [n["params"]["duration_s"] for n in step_nodes(graph, "scenes")] == [5, 6]
     # Out of range or not a number: kept to what Seedance takes, or left out.
     raw = '{"items": [{"content": "a", "seconds": 40}, {"content": "b", "seconds": 2.6},'
@@ -570,8 +574,9 @@ def test_a_run_can_fill_only_the_empty_nodes(client, fake_text):
     assert nodes[0] == kept
     assert all(n["selected_output_id"] and n["name"] for n in nodes)
     assert len({n["name"] for n in nodes}) == 3
-    call = fake_text.calls[-1]
-    assert "Write exactly 2 separate results" in call["system"]
+    call, *writers = fake_text.calls[-3:]
+    assert "Plan exactly 2 separate results" in call["system"]
+    assert all("<existing" not in w["messages"][0]["content"] for w in writers)
     assert f'<existing id="{kept["name"]}">' in call["messages"][0]["content"]
     full = run_step(client, project, "dishes", "soups", 1, mode="empty")
     assert (full.status_code, error_code(full)) == (409, "workflow_blocked")
@@ -621,7 +626,10 @@ def test_text_results_get_the_prompt_that_makes_them(client, fake_text):
     nodes = step_nodes(graph, "prompts")
     # Each result's own prompt goes in its node (the fake writes "Prompt n: ...").
     assert [n["prompt"].split(":")[0] for n in nodes] == ["Prompt 1", "Prompt 2"]
-    assert "Give each result its `prompt` too" in fake_text.calls[-1]["system"]
+    plan, first, second = fake_text.calls
+    assert plan["spec"].schema["properties"]["items"]["items"]["required"] == ["id", "prompt"]
+    for n, call in zip(nodes, [first, second], strict=True):
+        assert n["prompt"] in call["messages"][0]["content"]
     # Media steps still get their prompts as the item itself.
     graph = run_step(client, project, "scenes", "a scene", 1, generate=False).json()
     assert step_nodes(graph, "scenes")[0]["prompt"].startswith("Result 1:")

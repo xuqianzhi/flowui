@@ -81,7 +81,9 @@ class JobsMixin:
                     JobStatus.queued.value,
                     provider.value,
                     operation.value,
-                    job_input.model_dump_json(),
+                    job_input.model_dump_json(
+                        exclude=set() if job_input.text_image_names else {"text_image_names"}
+                    ),
                     _ts(now()),
                 ),
             )

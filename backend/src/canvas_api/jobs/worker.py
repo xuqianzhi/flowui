@@ -26,7 +26,7 @@ from ..contract import ErrorCode, Job, JobStatus, Operation
 from ..errors import ApiError
 from ..providers.base import SHUTDOWN, GenerationRequest, Generator, ProviderError
 from ..store import Store
-from .queue import ref_file
+from .context import ref_file
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +44,8 @@ class Worker:
         self._store = store
         self._generators = generators
         self._concurrency = max(1, concurrency)
+        # A workflow can ask for many text nodes at once. Bound fan-out across runs.
+        self.text_slots = asyncio.Semaphore(self._concurrency)
         self._send_delay_s = send_delay_s
         self._queue: asyncio.Queue[str] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -232,6 +234,7 @@ class Worker:
                 files.append(ref_file(self._store, ref.node_id, output.asset.id))
         return GenerationRequest(
             operation=job.operation,
+            text_image_names=job.input.text_image_names,
             prompt=job.input.prompt,
             params=job.input.params,
             files=files,

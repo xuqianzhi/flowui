@@ -91,10 +91,12 @@ export function workflowActions(
   async generateStep(key, mode) {
     const project = get().project;
     if (!project) return t("node_gone");
-    // Prompts and lengths being typed are saved first: they're what's generated.
-    await flushTyping();
     const keep = promptKeeper();
     try {
+      const targets = Object.values(get().nodes).filter((n) =>
+        n.workflow_step === key && (mode === "all" || !n.selected_output_id),
+      );
+      await Promise.all(targets.map((n) => get().preparePrompt(n.id)));
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/generate", {
           params: { path: { project_id: project.id, step_key: key } },

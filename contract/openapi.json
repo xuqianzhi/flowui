@@ -1530,6 +1530,20 @@
             "default": "",
             "title": "System",
             "type": "string"
+          },
+          "text_image_names": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Text Image Names",
+            "type": "array"
           }
         },
         "required": [
@@ -1537,6 +1551,7 @@
           "params",
           "refs",
           "system",
+          "text_image_names",
           "language"
         ],
         "title": "JobInput",
@@ -6343,6 +6358,20 @@
               "title": "Node Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+            "in": "header",
+            "name": "X-FlowUI-References",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+              "maximum": 2,
+              "minimum": 1,
+              "title": "X-Flowui-References",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -6512,7 +6541,7 @@
     },
     "/api/nodes/{node_id}/generate": {
       "post": {
-        "description": "Queue a generation from the node's saved prompt, params and references.\n\nEach reference resolves to the source node's ``selected_output_id``.\nFails (409) with ``missing_ref_output``, ``unsupported_ref``,\n``too_many_refs``, ``job_in_progress`` or\n``not_generatable`` (an uploaded node); 429 ``quota_exceeded`` past a\nlimit; 503 ``generation_off``. Poll ``getJob`` (or the graph) for\nprogress.",
+        "description": "Queue a generation from the node's saved prompt, params and references.\n\nEach reference resolves to the source node's ``selected_output_id``.\nWorkflow text uses the last successful step instruction and current\ncontext. A video contributes its description only. Standalone text\nand image nodes reject video references.\nFails (409) with ``missing_ref_output``, ``unsupported_ref``,\n``too_many_refs``, ``job_in_progress`` or\n``not_generatable`` (an uploaded node); 429 ``quota_exceeded`` past a\nlimit; 503 ``generation_off``. Poll ``getJob`` (or the graph) for\nprogress.",
         "operationId": "generateNode",
         "parameters": [
           {
@@ -6739,6 +6768,74 @@
         "summary": "Create Text Take",
         "tags": [
           "workflow"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}/video-prompt": {
+      "get": {
+        "description": "Resolve the saved video prompt without queuing a job or spending credits.",
+        "operationId": "previewVideoPrompt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "nod_a91x"
+              ],
+              "pattern": "^nod_[A-Za-z0-9]+$",
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Previewvideoprompt",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Preview Video Prompt",
+        "tags": [
+          "nodes"
         ]
       }
     },
@@ -7425,6 +7522,20 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+            "in": "header",
+            "name": "X-FlowUI-References",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+              "maximum": 2,
+              "minimum": 1,
+              "title": "X-Flowui-References",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -7982,7 +8093,7 @@
     },
     "/api/projects/{project_id}/workflow/steps/{step_key}/run": {
       "post": {
-        "description": "Start running a step; returns the graph with the run ``running``.\n\nIt finishes in the background: poll ``getProjectGraph`` until the step's\nrun is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;\nthe old nodes are untouched). 409 if the step is already running.\n\nThe prompt, the instructions, what earlier steps settled on and the\nnodes the prompt mentions (by ID) go to a text model, which writes\n``count`` results (a text step: its nodes' text) or prompts (an image or\nvideo step: one node each, referring to the mentioned nodes it uses,\nand for a video its length in seconds). Image and video nodes are only\nfilled in: ``generateStep`` then generates them.\n\nWith ``mode`` \"empty\", the step's nodes stay: only those with no prompt\nand no result are filled, and the model is shown what the others hold.\n409 if none is empty.",
+        "description": "Start running a step; returns the graph with the run ``running``.\n\nIt finishes in the background: poll ``getProjectGraph`` until the step's\nrun is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;\nthe old nodes are untouched). 409 if the step is already running.\n\nOne text action covers the batch. For text, plan each assignment, then\nwrite its result separately using the same context as an individual run.\nOnly a successful batch replaces the saved step prompt. Image and video\nsteps fill prompts only. Call ``generateStep`` separately to render them.\nClients using X-FlowUI-References: 2 select text in video steps with\n``@{name}``. Its content informs the writer without becoming a render input.\n\nWith ``mode`` \"empty\", the step's nodes stay: only those with no prompt\nand no result are filled, and the model is shown what the others hold.\n409 if none is empty.",
         "operationId": "runStep",
         "parameters": [
           {
@@ -8005,6 +8116,20 @@
             "schema": {
               "title": "Step Key",
               "type": "string"
+            }
+          },
+          {
+            "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+            "in": "header",
+            "name": "X-FlowUI-References",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+              "maximum": 2,
+              "minimum": 1,
+              "title": "X-Flowui-References",
+              "type": "integer"
             }
           }
         ],

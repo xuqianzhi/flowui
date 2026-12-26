@@ -117,6 +117,7 @@ class StepRun(CompleteModel):
     run ``running``; poll the graph until it is ``done`` or ``failed``."""
 
     step: str
+    # Last successful instruction. A failure keeps the existing results and context.
     prompt: str
     count: int
     status: RunStatus

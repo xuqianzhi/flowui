@@ -27,14 +27,21 @@ references' kinds, and each reference resolves to the source node's
 and image/video outputs point at a stored **asset**.
 
 A node's `name` is its **ID** (the UI's word; `id` is the internal key):
-optional, unique per project ignoring case, letters/digits/`_`/`-`. A prompt
-mentions a node by containing its ID -- no "@" (longest existing ID wins;
-Latin IDs only as whole words; Chinese needs no spaces). For every
-generating node, links exist **exactly** when the prompt mentions the
-source: the backend re-syncs links after every prompt, ID, delete or restore
-change, and when a node gets its first output;
-creating such a link appends the ID to the target's prompt and deleting one
-removes the mentions.
+optional, unique per project ignoring case, letters/digits/`_`/`-`. Video
+steps and video node prompts reference text nodes explicitly with `@{name}`.
+Step references inform the writer. In a video node, the first mention
+inlines the selected text. Later mentions use its name. Standalone text
+and image nodes still inline every text occurrence. Media references use
+bare IDs. In videos, `\{name}` keeps the word literal without attaching
+the media. The preview and renderer remove those escape characters.
+Generated video drafts use the writer's list of selected media to protect
+names in exclusions. Latin IDs match whole words, Chinese needs no spaces,
+and the longest eligible ID wins.
+
+The backend syncs links after prompt and ID changes, deletes, restores and
+first outputs. Adding a link inserts a reference and removing it deletes
+the mentions. Renames also update saved prompts of active workflow steps.
+
 Nothing links out of a node without an ID (`no_id`); a mention that would
 make a loop stays unlinked. So does a mention of a node of the same workflow
 step that has no output yet: it is linked once that node has one, and until
@@ -65,13 +72,11 @@ left side of its canvas. The node is added when the project is next loaded
 `description` (`updateProject`). Workflow steps and AI edits tell the model
 both.
 
-**Language** (`/settings`, `language`: `en` or `zh`, default `en`): the
-app's language. The backend words every prompt it writes in it: workflow
-step instructions and headings, AI edit framing, plain text nodes' system
-prompt, and how OpenAI prompts name reference images
-("image 1" / "图片1"); each job records it (`job.input.language`). Workflow
-definitions carry their labels, help and step prompts in every language
-(`Localized`: `{"en": …, "zh": …}`); readers fall back to English.
+**Language** (`/settings`, `en` or `zh`, default `en`) controls the UI.
+Workflow writers receive English framing and follow the language and
+script of the user's brief. Workflow names and descriptions are user text.
+Media labels such as “image 1” and “图片1” follow the prompt. Old jobs can
+still include `job.input.language`.
 
 **Workflows** (`contract/workflow.py`): each collection has some
 (`/collections/{id}/workflows`), one active, which its projects run on. A
@@ -89,16 +94,29 @@ unavailable. Explicit model choices and existing nodes are preserved.
 `white_model_reference` starts enabled and lets the collection's video nodes
 set a `white_model_id`.
 
-`runStep` runs a step with a `prompt` (optional), a `count` and an optional
-`text_model` (AI edits take one too). With the
-instructions, what earlier steps carry and the nodes the prompt mentions
-(text quoted, images sent to the model), a text model writes exactly that
-many items (strict JSON schema, one retry): a text step's nodes' takes (each
-node's prompt being what would make it), or an image or video step's
-prompts, each referring to the mentioned nodes it uses. Image and video
-nodes are only filled in; `generateStep` queues them (all, or with
-`mode: "empty"` those with no result yet). `completeStep` fills a
-step with results of your own.
+A `runStep` request takes a prompt, count and optional `text_model`. A
+text step first plans IDs and individual prompts in a structured response,
+then writes one plain-text result per assignment. A batch of N results
+normally takes N + 1 provider calls and counts as one text generation.
+If one writer fails, queued writers stop, in-flight calls finish and the
+batch is refunded. The existing nodes and last successful step instruction
+remain available for individual runs.
+
+Individual text generation uses the same context as the batch. It reads
+the current collection instruction, project description, step definition,
+last successful step prompt, carried outputs and node assignment. Mentioned
+step inputs come before additional node inputs, once per source. At most
+ten images are attached. Queued text jobs freeze the order, selected
+outputs and image names (`job.input.text_image_names`, empty for older
+jobs). Workflow writers get a description for a video, never its bytes.
+
+Image and video steps only fill prompts. `generateStep` queues all eligible
+nodes or, with `mode: "empty"`, those without a result. `completeStep`
+accepts manual results. Video drafts and full rewrites follow the user's
+scene and timing. Unless music is requested, audio-enabled prompts retain
+dialogue and effects and ask for no background music. Silence is respected.
+These are writer directions. The free video preview resolves the saved
+prompt and inputs through the render planner without starting a job.
 
 A step's count is how many nodes it has. A step with a default `count`
 starts with that many empty nodes (no ID, prompt or result), placed when the
@@ -106,8 +124,10 @@ project is first opened. `setStepCount` adds empty nodes or removes the last
 empty ones, never one with something in it (409 `workflow_blocked`).
 `runStep` with `mode: "empty"` fills only the empty ones (its `count` is
 ignored; the model is shown what the others hold); `mode: "all"`, the
-default, replaces the step's nodes. `graph.runs` keeps each step's last
-prompt and count. A workflow node can be deleted like any other, but not
+default, replaces the step's nodes. Filling an old empty node whose type
+differs from the step returns 409 `workflow_blocked` (`reason: slot_kind`).
+Remove and recreate those empty nodes. `graph.runs` keeps the last
+successful prompt and the latest attempt's count and status. A workflow node can be deleted like any other, but not
 retyped (409 `workflow_locked`).
 
 Deleting a node or edge is soft: it disappears from every response but is
@@ -155,6 +175,7 @@ more than a day ago is erased when the API starts.
 | PUT | `/projects/{id}/workflow/steps/{key}/count` | add or remove a step's empty nodes (returns the graph) |
 | POST | `/projects/{id}/workflow/steps/{key}/generate` | generate an image or video step's nodes, all or those with no result (returns the graph) |
 | POST | `/nodes/{id}/ai-edit` | suggest a changed or new prompt (or text result); nothing is saved |
+| GET | `/nodes/{id}/video-prompt` | preview the resolved video prompt without creating a job |
 | POST | `/nodes/{id}/takes` | a hand-written text take |
 | GET | `/jobs/{id}` | job status |
 | POST | `/jobs/{id}/cancel` | cancel while still waiting (409 `job_sent` once sent) |
@@ -183,4 +204,68 @@ The node's model (see `listModels`) decides who runs it (`openai`,
 offered `seedance-2.0-beijing`; anyone else generating a node set to it gets
 `seedance-2.0`.
 
-Video references into text or image nodes fail with `unsupported_ref`.
+Video inputs to standalone text and image nodes fail with `unsupported_ref`.
+Workflow text nodes receive the video's prompt or an upload label.
+
+## Upgrading video text references
+
+Send `X-FlowUI-References: 2` when creating or updating nodes and running
+video steps. With a missing header or version 1, the server converts bare
+text IDs on these writes to explicit links for old clients. Refresh old
+tabs after rollout. Their pickers cannot distinguish a literal name from
+a reference. Reads use explicit video text references. An old implicit
+link disappears from the graph and can be retired on the next link sync.
+
+For the first upgrade, allow a maintenance window. No table change is
+required. Review stored prompts before switching readers.
+
+1. Rehearse on a restored copy. Pause edits, drain jobs and step runs,
+   and take a private PostgreSQL backup including nodes, step runs, edges
+   and jobs. Verify the backup by restoring it into a separate database.
+   Count active text-to-video links and check for older invalid settings.
+
+   ```sql
+   SELECT e.project_id, count(*) FROM edges e
+   JOIN nodes a ON a.id = e.source_node_id
+   JOIN nodes b ON b.id = e.target_node_id
+   WHERE e.deleted_at IS NULL AND a.deleted_at IS NULL AND b.deleted_at IS NULL
+     AND a.kind = 'text' AND b.kind = 'video' GROUP BY e.project_id;
+
+   SELECT project_id, count(*) FROM nodes
+   WHERE kind IS DISTINCT FROM (params::jsonb ->> 'kind') GROUP BY project_id;
+   ```
+
+   Inspect any mismatches separately before opening affected projects.
+   A graph link count misses unlinked names and step instructions.
+2. Using the new backend package with `DATABASE_URL` set to the database
+   under review, run the read-only export per project. Each report counts
+   affected live video prompts and saved steps of the active workflow.
+   Keep it private. Review inactive steps before reactivating them, and
+   restored nodes before generating.
+
+   ```sh
+   python3 -m canvas_api.video_links export PROJECT_ID /secure/review.json
+   ```
+
+3. Check the source ID and context at each occurrence. Set only `link` to
+   `true` to keep a reference or `false` for ordinary prose. Use a distinct
+   file per project. Apply each reviewed file once while writes remain
+   paused. A stale or incomplete review aborts the project transaction.
+
+   ```sh
+   python3 -m canvas_api.video_links apply PROJECT_ID /secure/review.json
+   ```
+
+4. Start the new API, then publish the matching web client. Compare links
+   and free previews with the review, including intentionally unlinked
+   names, repeated IDs and image order. Check saved step instructions.
+   Reopen writes only after verification.
+5. Before applying, discard the report to cancel. After applying but
+   before reopening writes, restore the backup into a clean database and
+   point the previous API and web release at that database. After new
+   writes, preserve a fresh backup and prefer a forward fix. Older readers
+   cannot interpret the new prompt syntax or the optional stored
+   `jobs.input` key `text_image_names`. A downgrade requires reconciling
+   new edits, removing that key from job input JSON on a restored copy,
+   reviewing explicit and escaped references, and rebuilding links for
+   the old reader. Restoring the original backup alone loses later edits.

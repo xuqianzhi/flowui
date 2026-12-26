@@ -121,7 +121,9 @@ TEST_TAB = "test-tab"
 def signed_in(app, email: str = ALICE, tab: str = TEST_TAB) -> TestClient:
     """A test client that sends `email`'s dev sign-in with every request,
     from one browser tab."""
-    return TestClient(app, headers={**auth(email), "X-Edit-Session": tab})
+    return TestClient(
+        app, headers={**auth(email), "X-Edit-Session": tab, "X-FlowUI-References": "2"}
+    )
 
 
 def open_store(settings: Settings):

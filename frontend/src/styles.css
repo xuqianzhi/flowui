@@ -2321,6 +2321,9 @@ a.rail-button {
 }
 
 .designer__editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -4104,6 +4107,35 @@ a.rail-button {
   margin-left: auto;
 }
 
+.video-prompt-preview {
+  width: min(600px, 92vw);
+  max-height: 80dvh;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.video-prompt-preview::backdrop {
+  background: rgb(20 32 27 / 38%);
+}
+
+.video-prompt-preview header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.video-prompt-preview > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  user-select: text;
+}
+
 .gen-node__bar select {
   max-width: 88px;
   padding: 4px 2px;
@@ -4421,6 +4453,12 @@ a.rail-button {
   height: 16px;
   fill: currentColor;
   stroke: none;
+}
+
+.round-button.preview-eye svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 .ai-edit {

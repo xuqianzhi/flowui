@@ -32,7 +32,7 @@ class Limits:
     videos_per_day: int = 10
     # Jobs queued or running at once (more are refused, not queued).
     active_jobs: int = 30
-    # Text-model calls (running a step, an AI edit) per minute.
+    # Text actions per minute, independent of provider dispatches.
     text_per_minute: int = 10
 
 
@@ -65,6 +65,7 @@ class Settings:
     fake_generators: bool = False
     # Text steps and AI edits.
     openai_text_model: str = "gpt-6-luna"
+    text_provider_per_minute: int = 60
 
     # --- data -------------------------------------------------------------------
     # Postgres. Locally the compose `db` service; in production Supabase.
@@ -135,6 +136,7 @@ class Settings:
             video_poll_timeout_s=float(_env("SEEDANCE_POLL_TIMEOUT", "1800")),
             seedance_http_timeout_s=float(_env("SEEDANCE_HTTP_TIMEOUT", "900")),
             fake_generators=_flag("CANVAS_FAKE_GENERATORS"),
+            text_provider_per_minute=int(_env("CANVAS_TEXT_PROVIDER_PER_MINUTE", "60")),
             openai_text_model=_env("OPENAI_TEXT_MODEL", "gpt-6-luna"),
             openrouter_api_key=_env("OPEN_ROUTER_KEY", ""),
             database_url=_env("DATABASE_URL", LOCAL_DATABASE_URL),

@@ -4,7 +4,7 @@
 // A collection has any number of workflows; every project in it runs on the
 // active one, so editing or switching it changes every project.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, unwrap } from "../api/client";
+import { api, unwrap } from "../api/client";
 import {
   MAX_RUN_ITEMS,
   parseCount,
@@ -13,8 +13,10 @@ import {
   type WorkflowDefinition,
   type WorkflowStep,
 } from "../api/types";
-import { errorText, t as tr, useT } from "../i18n";
+import { errorText, useT } from "../i18n";
 import type { CollectionView } from "./HomePage";
+import { canCopy } from "./workflowSaves";
+import { useWorkflowDraft } from "./useWorkflowDraft";
 
 type WorkflowTemplate = CollectionWorkflow;
 
@@ -45,42 +47,62 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
   const collectionId = view.collection.id;
   const [templates, setTemplates] = useState<WorkflowTemplate[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [draft, setDraft] = useState<WorkflowDefinition | null>(null);
-  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const request = useRef(0);
+  const activeId = useRef<string | undefined>(undefined);
+  const update = useCallback((saved: WorkflowTemplate) => {
+    setTemplates((list) => list?.map((w) => w.id === saved.id ? saved
+      : saved.active && w.active ? { ...w, active: false } : w) ?? null);
+    if (saved.active || activeId.current !== saved.id) return;
+    // A collaborator activated another workflow. Refresh only the badges.
+    const version = request.current;
+    void api.GET("/api/collections/{collection_id}/workflows", {
+      params: { path: { collection_id: collectionId } },
+    }).then((result) => {
+      if (request.current !== version) return;
+      const active = unwrap(result).find((w) => w.active)?.id;
+      setTemplates((list) => list?.map((w) => ({ ...w, active: w.id === active })) ?? null);
+    }).catch((e) => setError(errorText(e)));
+  }, [collectionId]);
+  const { draft, open, change, flush, leave, setComposing, problem, invalid } =
+    useWorkflowDraft(update);
   const load = useCallback(async (select?: string) => {
+    const id = ++request.current;
     try {
       const list = unwrap(
         await api.GET("/api/collections/{collection_id}/workflows", {
           params: { path: { collection_id: collectionId } },
         }),
       );
+      if (request.current !== id) return;
       setTemplates(list);
       const chosen = list.find((w) => w.id === select) ?? list.find((w) => w.active) ?? list[0];
       setSelected(chosen?.id ?? null);
-      setDraft(chosen ? structuredClone(chosen.definition) : null);
-      setDirty(false);
+      open(chosen ?? null);
       setError("");
     } catch (e) {
-      setError(errorText(e));
+      if (request.current === id) setError(errorText(e));
     }
-  }, [collectionId]);
+  }, [collectionId, open]);
 
   useEffect(() => void load(), [load]);
 
+  useEffect(() => { activeId.current = templates?.find((w) => w.active)?.id; }, [templates]);
   const current = templates?.find((w) => w.id === selected);
-  const pickTemplate = (template: WorkflowTemplate) => {
-    if (dirty && !window.confirm(`${tr("wf_unsaved")}?`)) return;
-    setSelected(template.id);
-    setDraft(structuredClone(template.definition));
-    setDirty(false);
-    setError("");
-  };
-  const change = (next: WorkflowDefinition) => {
-    setDraft(next);
-    setDirty(true);
+  const status = invalid ? t("wf_names_required")
+    : draft === current?.definition ? t("saved") : t("saving");
+
+  const pickTemplate = async (template: WorkflowTemplate) => {
+    if (template.id === selected || busy) return;
+    setBusy(true);
+    if (await leave()) {
+      setSelected(template.id);
+      open(template);
+      setError("");
+    }
+    setBusy(false);
   };
   // Reordering: the step being dragged (`from`), the gap it would land in
   // (`to`: 0 is above the first step), and how far it has moved.
@@ -107,17 +129,17 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
   };
   const setStep = (index: number, step: WorkflowStep) =>
     draft && change({ ...draft, steps: draft.steps.map((s, i) => (i === index ? step : s)) });
-  const run = async (work: () => Promise<string | undefined>) => {
+  const run = async (work: () => Promise<string | undefined>, copyConflict = false) => {
     setBusy(true);
     try {
-      await load(await work());
+      if (copyConflict || await flush()) await load(await work());
     } catch (e) {
-      setError(saveError(e, errorText(e)));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
   };
-  const create = (definition: WorkflowDefinition) =>
+  const create = (definition: WorkflowDefinition, copyConflict = false) =>
     run(
       async () =>
         unwrap(
@@ -126,6 +148,7 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
             body: { definition },
           }),
         ).id,
+      copyConflict,
     );
 
   return (
@@ -144,7 +167,8 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
               <button
                 key={w.id}
                 className={`designer__item${w.id === selected ? " is-active" : ""}`}
-                onClick={() => pickTemplate(w)}
+                disabled={busy}
+                onClick={() => void pickTemplate(w)}
               >
                 <span>{w.definition.name}</span>
                 {w.active && <small className="state-pill">{t("wf_active")}</small>}
@@ -176,7 +200,15 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
             <CopyFrom collectionId={collectionId} disabled={busy} onPick={(d) => void create(d)} />
           </nav>
           {draft && current ? (
-            <section className="designer__editor">
+            <fieldset
+              className="designer__editor"
+              disabled={busy}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
+              onBlur={(e) => {
+                if (e.target.matches("input, textarea, select")) void flush();
+              }}
+            >
               <div className="designer__head">
                 <label className="designer__field designer__field--grow">
                   <span>{t("wf_name")}</span>
@@ -192,31 +224,34 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
                 </small>
               </div>
               <div className="step-panel__actions">
-                <button
-                  className="button button--primary"
-                  disabled={!dirty || busy || !draft.name.trim() || draft.steps.some((s) => !s.name.trim())}
-                  onClick={() =>
-                    void run(async () => {
-                      unwrap(
-                        await api.PUT("/api/workflows/{workflow_id}", {
-                          params: { path: { workflow_id: current.id } },
-                          body: { definition: draft, base_version: current.definition.version },
-                        }),
-                      );
-                      return current.id;
-                    })
-                  }
+                <span
+                  className={problem || invalid ? "home__error" : "step-panel__muted"}
+                  role="status"
                 >
-                  {t("wf_save")}
-                </button>
-                {dirty && <span className="step-panel__muted">{t("wf_unsaved")}</span>}
+                  {problem?.message ?? status}
+                </span>
+                {problem && (problem.conflict || !invalid) && (
+                  <button
+                    className="button button--small"
+                    onClick={async () => {
+                      if (!problem.conflict) return void flush();
+                      if (!window.confirm(t("wf_discard"))) return;
+                      setBusy(true);
+                      await load(current.id);
+                      setBusy(false);
+                    }}
+                  >
+                    {t(problem.conflict ? "reload" : "try_again")}
+                  </button>
+                )}
                 <span className="take__spacer" />
                 <button
                   className="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void create({ ...structuredClone(draft), name: t("wf_copy", { name: draft.name }) })
-                  }
+                  disabled={busy || !!invalid}
+                  onClick={() => void create(
+                    { ...draft, name: t("wf_copy", { name: draft.name }).slice(0, 80) },
+                    canCopy(draft, problem),
+                  )}
                 >
                   {t("wf_duplicate")}
                 </button>
@@ -411,7 +446,7 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
               >
                 + {t("wf_add_step")}
               </button>
-            </section>
+            </fieldset>
           ) : (
             <p className="step-panel__muted">{templates === null ? t("loading") : t("wf_empty")}</p>
           )}
@@ -419,14 +454,6 @@ export function WorkflowDesigner({ view }: { view: CollectionView }) {
       </div>
     </main>
   );
-}
-
-/** A save's error as text: who changed it first, for an edit conflict (409);
-    otherwise `fallback`. */
-function saveError(e: unknown, fallback: string): string {
-  return e instanceof ApiError && e.code === "edit_conflict"
-    ? tr("conflict", { email: e.body.error.context.by ?? "?" })
-    : fallback;
 }
 
 /** A step's default count: how many a run makes unless the project says

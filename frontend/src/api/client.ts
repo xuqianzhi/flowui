@@ -66,6 +66,7 @@ api.use({
     const header = await authHeader();
     if (header) request.headers.set("Authorization", header);
     request.headers.set("X-Edit-Session", EDIT_SESSION);
+    request.headers.set("X-FlowUI-References", "2");
     return request;
   },
   async onResponse({ request, response }) {

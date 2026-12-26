@@ -123,7 +123,7 @@ export interface Mention {
 }
 
 /**
- * Every node ID in `text` (no "@" needed). At each position the longest
+ * Every reference in `text`, using the target-specific keys in idMap. The longest
  * existing ID wins, ignoring case, without overlaps. An ID starting or ending
  * with a Latin letter, digit, _ or - must be a whole word on that side ("fox"
  * is not in "redfox" or "foxes"); Chinese needs no spaces. `ids` maps
@@ -139,7 +139,13 @@ export function findMentions(text: string, ids: Record<string, string>): Mention
   const lowered = text.toLowerCase();
   const found: Mention[] = [];
   let i = 0;
+  const literal = /\\\{[\p{L}\p{N}_-]+\}/uy;
   while (i < text.length) {
+    literal.lastIndex = i;
+    if (literal.test(text)) {
+      i = literal.lastIndex;
+      continue;
+    }
     let match: Mention | null = null;
     for (const [key, nodeId] of keys) {
       if (!lowered.startsWith(key, i)) continue;
@@ -169,14 +175,22 @@ export function mentionedIds(text: string, ids: Record<string, string>): string[
 // By the nodes object, which the store replaces on every change: each prompt
 // box and card asks for the same map.
 const idMaps = new WeakMap<Record<string, Node>, Record<string, string>>();
+const videoIdMaps = new WeakMap<Record<string, Node>, Record<string, string>>();
 
-/** Every live node's ID -> node id. */
-export function idMap(nodes: Record<string, Node>): Record<string, string> {
-  let map = idMaps.get(nodes);
+/** Match the server's prompt_key. In video prose a text ID needs an explicit link. */
+export function promptKey(name: string, source: MediaKind, target?: MediaKind): string {
+  return target === "video" && source === "text" ? `@{${name}}` : name;
+}
+
+export function idMap(nodes: Record<string, Node>, target?: MediaKind): Record<string, string> {
+  const maps = target === "video" ? videoIdMaps : idMaps;
+  let map = maps.get(nodes);
   if (!map) {
-    map = {};
-    for (const node of Object.values(nodes)) if (node.name) map[node.name] = node.id;
-    idMaps.set(nodes, map);
+    map = Object.create(null) as Record<string, string>;
+    for (const node of Object.values(nodes)) {
+      if (node.name) map[promptKey(node.name, node.kind, target)] = node.id;
+    }
+    maps.set(nodes, map);
   }
   return map;
 }

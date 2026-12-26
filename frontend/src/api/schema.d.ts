@@ -747,6 +747,9 @@ export interface paths {
          * @description Queue a generation from the node's saved prompt, params and references.
          *
          *     Each reference resolves to the source node's ``selected_output_id``.
+         *     Workflow text uses the last successful step instruction and current
+         *     context. A video contributes its description only. Standalone text
+         *     and image nodes reject video references.
          *     Fails (409) with ``missing_ref_output``, ``unsupported_ref``,
          *     ``too_many_refs``, ``job_in_progress`` or
          *     ``not_generatable`` (an uploaded node); 429 ``quota_exceeded`` past a
@@ -794,6 +797,26 @@ export interface paths {
          * @description A text take written by hand; it becomes the selected take.
          */
         post: operations["createTextTake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node_id}/video-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Video Prompt
+         * @description Resolve the saved video prompt without queuing a job or spending credits.
+         */
+        get: operations["previewVideoPrompt"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1104,12 +1127,12 @@ export interface paths {
          *     run is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;
          *     the old nodes are untouched). 409 if the step is already running.
          *
-         *     The prompt, the instructions, what earlier steps settled on and the
-         *     nodes the prompt mentions (by ID) go to a text model, which writes
-         *     ``count`` results (a text step: its nodes' text) or prompts (an image or
-         *     video step: one node each, referring to the mentioned nodes it uses,
-         *     and for a video its length in seconds). Image and video nodes are only
-         *     filled in: ``generateStep`` then generates them.
+         *     One text action covers the batch. For text, plan each assignment, then
+         *     write its result separately using the same context as an individual run.
+         *     Only a successful batch replaces the saved step prompt. Image and video
+         *     steps fill prompts only. Call ``generateStep`` separately to render them.
+         *     Clients using X-FlowUI-References: 2 select text in video steps with
+         *     ``@{name}``. Its content informs the writer without becoming a render input.
          *
          *     With ``mode`` "empty", the step's nodes stay: only those with no prompt
          *     and no result are filled, and the model is shown what the others hold.
@@ -1856,6 +1879,8 @@ export interface components {
              * @default
              */
             system: string;
+            /** Text Image Names */
+            text_image_names: (string | null)[];
         };
         /**
          * JobStatus
@@ -4706,7 +4731,10 @@ export interface operations {
     updateNode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Video text references: 1 accepts bare IDs, 2 requires @{name}. */
+                "X-FlowUI-References"?: number;
+            };
             path: {
                 node_id: string;
             };
@@ -4960,6 +4988,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Output"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewVideoPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description Not Found */
@@ -5440,7 +5517,10 @@ export interface operations {
     createNode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Video text references: 1 accepts bare IDs, 2 requires @{name}. */
+                "X-FlowUI-References"?: number;
+            };
             path: {
                 project_id: string;
             };
@@ -5811,7 +5891,10 @@ export interface operations {
     runStep: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Video text references: 1 accepts bare IDs, 2 requires @{name}. */
+                "X-FlowUI-References"?: number;
+            };
             path: {
                 project_id: string;
                 step_key: string;

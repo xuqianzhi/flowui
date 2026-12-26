@@ -58,9 +58,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
   linked from the landing page, the sign-in page and the account page.
 - **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
-  It switches the whole UI, and the wording of every prompt the backend
-  writes for the models (step instructions, headings,
-  how reference images are named). Your own text is sent as written. The
+  It switches the UI. Generated text follows your brief. Reference labels
+  such as `image 1` and `图片1` follow the prompt's script. The
   choice is remembered (on the backend, cached in the browser) until you
   change it. Strings live in `src/i18n.ts`; error messages from the API
   are shown by error code in Chinese.
@@ -148,10 +147,15 @@ Or by hand: `cd backend && docker compose up -d api`, then
   use its output: without one its output handle is a grey circle (hover it
   for why). Uploaded nodes start out with an ID made from the file name,
   and prompts that already contain it are linked to them.
-- **Using another node's output:** put its ID in a prompt. Any node ID in
-  the text links that node as an input (no "@" needed; Latin IDs match as
-  whole words, Chinese needs no spaces), and linked IDs are highlighted.
-  Typing `@` lists the canvas's IDs; choosing one inserts the bare ID.
+- **Using another node's output** — type `@` and select a node. Video prompts
+  use `@{name}` to insert text once. Ordinary words in video prompts stay
+  literal even if a text node has the same name. Other references use bare
+  IDs. Latin IDs match as whole words and Chinese needs no spaces.
+  Write `\{name}` in a video prompt to mention media without attaching it.
+  This also lets generated prompts exclude characters by name.
+  The eye button waits for the prompt and referenced text edits to save,
+  then previews the resolved video prompt at no charge. Check the media
+  labels, inserted text and any white model directions here.
   Deleting the ID from the text removes the link: a node's inputs are
   exactly the IDs its prompt contains. Every new link -- dragged onto a
   node, or made from the drag-to-create menu -- adds the source's ID to the
@@ -212,8 +216,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - Everything saves automatically (prompts after a short pause, and on
   leaving a project).
 
-Text, image and video nodes generate. A video can't be an input to an
-image or text node.
+Images and standalone text nodes cannot take video inputs. Workflow text
+can use a video's prompt or an upload label. It never receives video frames.
 
 ## The workflow
 
@@ -227,7 +231,12 @@ project in it runs on the active one. The default has five steps:
   shown read-only in projects), a default count, and its **context for later
   steps**: *Automatic* (every later step is given its results) or *Only when
   @* (a later step sees one only if its prompt mentions it). Names are your
-  own text and are never translated.
+  own text and are never translated. Changes save automatically after a short
+  pause or when you leave a field. Switching workflows or opening a project
+  waits for pending changes. A failed save keeps your draft open. After a
+  conflict, reload the saved version or duplicate a valid draft to keep both.
+  After changing a step's type, remove and recreate any old empty nodes in
+  that step before filling them.
 - **A step's count** is the number of nodes it has: **+** adds an empty one,
   **−** removes one. It can't go below the nodes that hold a prompt or a
   result; delete those on their cards. A step with a default count starts
@@ -235,13 +244,19 @@ project in it runs on the active one. The default has five steps:
 - **Running a step**: write an instruction for it (optional). The collection's instruction, the project's description
   and the nodes it mentions (their text; images are shown to the model) go
   to the text model:
-  - a text step: **Generate** writes a result into each empty node, and
-    **Regenerate all** beside it replaces every node of the step;
+  - In a text step **Generate** fills empty nodes. **Regenerate all** plans
+    fresh IDs and prompts, then writes each result with the same context as
+    its individual arrow. The batch costs one text generation. If it fails,
+    existing results and the last successful instruction stay in place.
   - an image or video step has two rows of buttons. **1 Fill in prompts**
     writes into the empty nodes (referring to the mentioned nodes each uses;
     check or edit them), and **Refill all** replaces every node. Then **2
     Generate** makes the nodes without a result, and **Regenerate all** a new
     version of every node (videos ask first: each is a paid job).
+  New video drafts and full rewrites follow your scene and timing. With
+  audio enabled, they keep dialogue and effects and request no background
+  music unless you ask for music. Silent clips stay silent. Review the
+  prompt before rendering. The renderer does not add these writing rules.
   The button for all appears once there is something to replace or redo.
   Or **Provide my own**: type the texts, or upload the files, yourself (this
   replaces the step's nodes).
@@ -321,5 +336,6 @@ public/              served as they are: terms.html, refunds.html,
 bin/flowui           the launcher
 ```
 
-`npm run typecheck`, `npm run build`, and `npm run gen:api` (after the
-contract changes; `make contract` in backend/ runs it for you).
+From `frontend/`, run `npm test` (Node 22.6+), `npm run typecheck` and
+`npm run build`. After contract changes, `make contract` in `backend/` runs
+`npm run gen:api` to refresh the TypeScript types.

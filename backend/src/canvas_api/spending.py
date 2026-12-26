@@ -1,13 +1,13 @@
 """What may be spent on the model APIs: each owner's daily limits (for
 everything generated in their collections), editors' own limits there, a
-per-minute rate for text calls (per person), a cap on jobs waiting at once
+per-minute rate for text actions (per person), a cap on jobs waiting at once
 (per owner), and a switch that turns every model call off.
 
-Calls are counted against those limits when they are made; one that fails
-(and so is refunded) stops counting.
+A text batch counts as one action, including planning and all its writers.
+The provider separately limits the calls made to carry it out.
 
 With billing on, the owner's plan also decides which models and resolutions
-can be used and takes its discount off the price, and each call is paid for by
+can be used and takes its discount off the price, and each action is paid for by
 the owner, with credits or the plan's free daily use. Anything that fails is refunded: a
 charge stays "pending" until its job is recorded or its text is delivered,
 and what a restart cut off is given back when the server next starts.
@@ -29,7 +29,7 @@ from .store import Store
 from .store.base import day_start
 from .store.billing import Item
 
-_WORDS = {"text": "text calls", "image": "images", "video": "videos"}
+_WORDS = {"text": "text generations", "image": "images", "video": "videos"}
 
 
 def item(model: Model, params: NodeParams | None = None, video_input_s: float = 0) -> Item:
@@ -120,7 +120,7 @@ class Spending:
         items: list[Item],
         plan: plans.Plan | None = None,
     ) -> list[str]:
-        """Count calls (all of one kind) made by `actor` in a collection, and
+        """Count actions (all of one kind) made by `actor` in a collection, and
         with billing on, have its owner pay for them. Returns a charge ID per
         item ("" with billing off), for refunds. `plan`: the owner's, if
         already looked up (``plan_of``).
@@ -191,7 +191,7 @@ class Spending:
         return charges
 
     def settle(self, charges: list[str]) -> None:
-        """A text call's result was delivered (see ``refund_unfinished``)."""
+        """A text action's results were delivered (see ``refund_unfinished``)."""
         for charge in charges:
             if charge:
                 self._store.settle_charge(charge)

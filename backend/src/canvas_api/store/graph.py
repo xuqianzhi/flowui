@@ -23,8 +23,10 @@ from ..contract import (
 )
 from ..domain.mentions import (
     ID_RULE,
+    is_current_link,
     is_valid_id,
     mentioned,
+    prompt_key,
     remove_mentions,
     replace_mentions,
     to_valid_id,
@@ -36,6 +38,7 @@ from .base import (
     PURGE_AFTER,
     WORKFLOW_HANDLE,
     Db,
+    Row,
     _not_found,
     _ts,
     now,
@@ -47,6 +50,14 @@ def _awaits_output(step: str | None, output_id: str | None, target_step: str | N
     """Whether a node (`step`, `output_id`) can't be linked into one of
     `target_step` yet: it is of that same step and has no output."""
     return bool(step) and step == target_step and output_id is None
+
+
+def _prompt_maps(rows: list[Row]) -> tuple[dict[str, str], dict[str, str]]:
+    ids = {r["title"]: r["id"] for r in rows if r["title"]}
+    video_ids = {
+        prompt_key(r["title"], r["kind"], MediaKind.video): r["id"] for r in rows if r["title"]
+    }
+    return ids, video_ids
 
 
 class GraphMixin:
@@ -223,8 +234,7 @@ class GraphMixin:
             if "name" in changes:
                 self._check_name_free(db, node.project_id, name, node_id)
                 if node.name and name and name != node.name:
-                    # Keep links: "@old" becomes "@new" in every prompt.
-                    self._rename_mentions(db, node.project_id, node_id, node.name, name)
+                    self._rename_mentions(db, node, name)
             db.execute(
                 "UPDATE nodes SET kind = ?, title = ?, position = ?, size = ?, prompt = ?, "
                 "params = ?, white_model_id = ?, selected_output_id = ?, edited = ?, "
@@ -301,32 +311,49 @@ class GraphMixin:
         return candidate
 
     @staticmethod
-    def _id_map(db: Db, project_id: str) -> dict[str, str]:
+    def _id_map(db: Db, project_id: str, target: str | None = None) -> dict[str, str]:
         """Every live node's ID -> node id."""
         rows = db.execute(
-            "SELECT id, title FROM nodes WHERE project_id = ? AND deleted_at IS NULL "
+            "SELECT id, title, kind FROM nodes WHERE project_id = ? AND deleted_at IS NULL "
             "AND title != ''",
             (project_id,),
         )
-        return {r["title"]: r["id"] for r in rows}
+        return {prompt_key(r["title"], r["kind"], target): r["id"] for r in rows}
 
-    def _rename_mentions(
-        self, db: Db, project_id: str, node_id: str, old: str, new: str
-    ) -> None:
-        ids = self._id_map(db, project_id)
+    def _rename_mentions(self, db: Db, source: Node, new: str) -> None:
+        project_id = source.project_id
         rows = db.execute(
-            "SELECT id, prompt FROM nodes WHERE project_id = ? AND deleted_at IS NULL "
-            "AND prompt != ''",
+            "SELECT id, title, kind, prompt FROM nodes WHERE project_id = ? "
+            "AND deleted_at IS NULL",
             (project_id,),
         ).fetchall()
-        for r in rows:
-            prompt = replace_mentions(
-                r["prompt"], ids, lambda node, raw: new if node == node_id else raw
-            )
-            if prompt != r["prompt"]:
-                db.execute("UPDATE nodes SET prompt = ? WHERE id = ?", (prompt, r["id"]))
+        ids, video_ids = _prompt_maps(rows)
 
-    def sync_links(self, db: Db, project_id: str) -> None:
+        def rename(text: str, kind: str) -> str:
+            keys = video_ids if kind == MediaKind.video else ids
+            key = prompt_key(new, source.kind, kind)
+            return replace_mentions(
+                text, keys, lambda node, raw: key if node == source.id else raw
+            )
+
+        for row in rows:
+            prompt = rename(row["prompt"], row["kind"])
+            if prompt != row["prompt"]:
+                db.execute("UPDATE nodes SET prompt = ? WHERE id = ?", (prompt, row["id"]))
+
+        steps = {s.key: s.kind for s in self.get_project(project_id).workflow.steps}
+        for run in self.list_runs(project_id):
+            if run.step not in steps or not run.prompt:
+                continue
+            prompt = rename(run.prompt, steps[run.step])
+            if prompt != run.prompt:
+                db.execute(
+                    "UPDATE step_runs SET prompt = ? WHERE project_id = ? AND step = ?",
+                    (prompt, project_id, run.step),
+                )
+
+    @staticmethod
+    def sync_links(db: Db, project_id: str) -> None:
         """Make links match prompts, for the whole project.
 
         - A generating node's links are exactly the nodes its prompt mentions by
@@ -344,12 +371,12 @@ class GraphMixin:
         """
         ts = _ts(now())
         nodes = db.execute(
-            "SELECT id, title, prompt, source, workflow_step, selected_output_id, "
+            "SELECT id, title, kind, prompt, source, workflow_step, selected_output_id, "
             "white_model_id FROM nodes "
             "WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
             (project_id,),
         ).fetchall()
-        ids = {r["title"]: r["id"] for r in nodes if r["title"]}
+        ids, video_ids = _prompt_maps(nodes)
         named = set(ids.values())
         live = db.execute(
             "SELECT id, source_node_id, target_node_id, target_handle FROM edges "
@@ -381,7 +408,8 @@ class GraphMixin:
             # First, so a prompt's mention can't close a loop against it.
             if (r["white_model_id"], r["id"]) in white:
                 wanted.append((r["white_model_id"], r["id"]))
-            for source in mentioned(r["prompt"], ids):
+            keys = video_ids if r["kind"] == MediaKind.video else ids
+            for source in mentioned(r["prompt"], keys):
                 made = by_id[source]
                 waits = _awaits_output(
                     made["workflow_step"], made["selected_output_id"], r["workflow_step"]
@@ -396,7 +424,15 @@ class GraphMixin:
             if e["target_handle"] == "" and pair not in wanted_set:
                 db.execute("UPDATE edges SET deleted_at = ? WHERE id = ?", (ts, e["id"]))
             else:
-                kept.append(pair)
+                source, target = by_id.get(pair[0]), by_id.get(pair[1])
+                if (
+                    source
+                    and target
+                    and is_current_link(
+                        source["title"], source["kind"], target["kind"], target["prompt"]
+                    )
+                ):
+                    kept.append(pair)
 
         def reaches(start: str, goal: str, pairs: list[tuple[str, str]]) -> bool:
             stack, seen = [start], set()
@@ -444,9 +480,10 @@ class GraphMixin:
                 f"{source.name} has no output yet; generate it first",
             )
         with self._tx() as db:
-            ids = self._id_map(db, target.project_id)
+            ids = self._id_map(db, target.project_id, target.kind)
             if source_id not in mentioned(target.prompt, ids):
-                prompt = f"{target.prompt.rstrip()} {source.name}".lstrip()
+                key = prompt_key(source.name, source.kind, target.kind)
+                prompt = f"{target.prompt.rstrip()} {key}".lstrip()
                 db.execute(
                     "UPDATE nodes SET prompt = ?, updated_at = ? WHERE id = ?",
                     (prompt, _ts(now()), target_id),
@@ -610,11 +647,35 @@ class GraphMixin:
             )
         return files
 
-    def project_edges(self, project_id: str) -> list[Edge]:
+    def project_edges(self, project_id: str, nodes: dict[str, Row] | None = None) -> list[Edge]:
+        """Use the same live links for graph display and cycle/duplicate checks."""
+        if nodes is None:
+            nodes = {
+                r["id"]: r
+                for r in self._all(
+                    "SELECT id, title, kind, prompt FROM nodes "
+                    "WHERE project_id = ? AND deleted_at IS NULL",
+                    project_id,
+                )
+            }
         rows = self._all(
-            "SELECT * FROM edges WHERE project_id = ? AND deleted_at IS NULL", project_id
+            "SELECT * FROM edges WHERE project_id = ? AND deleted_at IS NULL "
+            "ORDER BY created_at, id",
+            project_id,
         )
-        return [self._edge(r) for r in rows]
+        edges = []
+        for row in rows:
+            source = nodes.get(row["source_node_id"])
+            target = nodes.get(row["target_node_id"])
+            if (
+                source
+                and target
+                and is_current_link(
+                    source["title"], source["kind"], target["kind"], target["prompt"]
+                )
+            ):
+                edges.append(self._edge(row))
+        return edges
 
     def edge_by_id(self, edge_id: str) -> list[Edge]:
         """The live edge with this id, as a list (empty if none)."""
@@ -639,13 +700,13 @@ class GraphMixin:
                 # source's ID in it, or it is the target's white model: remove
                 # those, and the link follows.
                 target = db.execute(
-                    "SELECT prompt, white_model_id FROM nodes WHERE id = ?",
+                    "SELECT prompt, kind, white_model_id FROM nodes WHERE id = ?",
                     (row["target_node_id"],),
                 ).fetchone()
                 white_model = target["white_model_id"]
                 if white_model == row["source_node_id"]:
                     white_model = None
-                ids = self._id_map(db, row["project_id"])
+                ids = self._id_map(db, row["project_id"], target["kind"])
                 prompt = remove_mentions(target["prompt"], ids, row["source_node_id"])
                 db.execute(
                     "UPDATE nodes SET prompt = ?, white_model_id = ?, updated_at = ? "

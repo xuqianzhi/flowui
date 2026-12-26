@@ -134,7 +134,10 @@ export function createDemoServer(finished: ProjectGraph) {
       status: "running",
       provider: kind === "video" ? "seedance" : "openai",
       operation: kind === "video" ? "video_generate" : "image_generate",
-      input: { prompt: target.prompt, params: target.params, refs: [], system: "", language: "en" },
+      input: {
+        prompt: target.prompt, params: target.params, refs: [], text_image_names: [],
+        system: "", language: "en",
+      },
       progress: null,
       error: null,
       output_id: null,

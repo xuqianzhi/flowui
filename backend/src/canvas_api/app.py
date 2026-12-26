@@ -62,6 +62,7 @@ def default_text_model(settings: Settings) -> TextModel:
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url,
         model=settings.openai_text_model,
+        per_minute=settings.text_provider_per_minute,
         timeout_s=settings.openai_timeout_s,
     )
 

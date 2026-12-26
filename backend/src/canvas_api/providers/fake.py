@@ -169,15 +169,26 @@ class FakeTextModel:
                     item["uses"] = ids
                 if "seconds" in fields:  # videos: 5 s, 6 s, ...
                     item["seconds"] = 4 + n
-                if "prompt" in fields:  # text results: the prompt that makes each
-                    item["prompt"] = f"Prompt {n}: {last[-60:]}"
+                if "prompt" in fields:  # plan assignments before writing any text
+                    request = re.search(r"<request>\n(.*?)\n</request>", last, re.S)
+                    brief = request[1] if request else "Follow the step description"
+                    item = {"id": "", "prompt": f"Prompt {n}: {brief[-160:]}"}
                 items.append(item)
             return json.dumps({"items": items})
+        if name == "text" and (
+            node := re.search(
+                r'<node_prompt id="[^"]*" position="(\d+)" total="\d+">\n(.*?)\n</node_prompt>',
+                last,
+                re.S,
+            )
+        ):
+            return f"Result {node[1]}: {node[2]}"
         if name == "edit":
             # The current text, marked as edited (a video keeps a length of 8 s).
             found = re.search(r"<current>\n?(.*?)\n?</current>", last, re.S)
             answer: dict = {"content": f"{found.group(1) if found else ''} (edited)".strip()}
             if "seconds" in spec.schema["properties"]:
                 answer["seconds"] = 8
+                answer["uses"] = re.findall(r'<reference id="([^"]+)"', last)
             return json.dumps(answer)
         return f"[fake text] {last[-300:]}"

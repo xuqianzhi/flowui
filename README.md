@@ -33,8 +33,10 @@ images and videos, and see the result; everything saves, and ⌘Z undoes it.
   name and what it makes); its projects run on the active one. In a project,
   each step runs with an optional instruction and a number: with the project
   description and what earlier steps settled on, the AI writes that many
-  results (text) or prompts (images, videos: checked, then generated). See
-  frontend/README.md.
+  results or media prompts. Text steps plan assignments, then write each
+  result with the same context as the individual node. Each batch counts
+  as one text generation. Review image and video prompts before rendering.
+  See [the workflow guide](frontend/README.md#the-workflow).
 - **Models:** each node, and each step run or AI edit, has a model picker
   (`GET /api/models`). New collections start with GPT-6 Luna, GPT Image 2.6
   Sunburst and Seedance 2.0 where available. If the server or the owner's

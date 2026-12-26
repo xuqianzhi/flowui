@@ -1,5 +1,4 @@
-"""IDs mentioned in prompts (plain text, no "@"), and links that exist
-exactly when a prompt mentions them."""
+"""Prompt IDs, explicit video text inputs, and links that follow them."""
 
 from __future__ import annotations
 
@@ -30,6 +29,28 @@ def prompt_of(client, project, node):
 def links(client, project):
     edges = client.get(f"/api/projects/{project}").json()["edges"]
     return sorted((e["source_node_id"], e["target_node_id"]) for e in edges)
+
+
+def test_video_text_links_are_explicit_even_on_rename_and_disconnect(client):
+    project = new_project(client)
+    idea = new_node(client, project, "text", name="茶碗蒸")["id"]
+    script = "端上茶碗蒸，尝一口茶碗蒸。"
+    clip = new_node(client, project, "video", script)["id"]
+    url = f"/api/nodes/{clip}/video-prompt"
+    assert links(client, project) == []
+    assert client.get(url).json() == script  # no output required for the unlinked idea
+    edge = connect(client, project, idea, clip).json()["id"]
+    assert prompt_of(client, project, clip) == script + " @{茶碗蒸}"
+    assert client.get(url).status_code == 409
+    client.post(f"/api/nodes/{idea}/takes", json={"text": "只拍这一口。"})
+    client.patch(f"/api/nodes/{clip}", json={"prompt": script + " @{茶碗蒸} 再看@{茶碗蒸}"})
+    client.patch(f"/api/nodes/{idea}", json={"name": "蛋羹"})
+    assert prompt_of(client, project, clip) == script + " @{蛋羹} 再看@{蛋羹}"
+    assert client.get(url).json() == script + " 只拍这一口。 再看蛋羹"
+    assert links(client, project) == [(idea, clip)]
+    client.delete(f"/api/edges/{edge}")
+    assert prompt_of(client, project, clip) == script + " 再看"
+    assert links(client, project) == []
 
 
 def test_typing_an_id_links_and_deleting_it_unlinks(client):

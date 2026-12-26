@@ -26,19 +26,20 @@ def test_language_defaults_to_english_and_is_remembered(client):
 def test_the_setting_does_not_change_what_the_model_is_told(client, fake_text):
     project = new_project(client)
     run_step(client, project, "dishes", "冬天的汤", 2)
-    english = fake_text.calls[-1]
+    english = list(fake_text.calls)
+    fake_text.calls.clear()
     set_language(client, "zh")
     run_step(client, project, "dishes", "冬天的汤", 2)
-    chinese = fake_text.calls[-1]
-    assert english["system"] == chinese["system"]
-    assert english["messages"] == chinese["messages"]
+    assert english == fake_text.calls
+    planner, _, chinese = fake_text.calls
 
     system = chinese["system"]
     # The user's words are tagged, and the model writes in their language.
     assert "write every result, and every `id`, in the language and script" in system
     # The step's name is the user's text: never translated.
     assert "This step is called “Dish brainstorming” and makes texts." in system
-    assert chinese["messages"][0]["content"] == "<request>\n冬天的汤\n</request>"
+    assert chinese["messages"][0]["content"].startswith("<request>\n冬天的汤\n</request>")
+    assert planner["messages"][0]["content"] == "<request>\n冬天的汤\n</request>"
 
 
 def test_image_labels_follow_the_prompts_script():

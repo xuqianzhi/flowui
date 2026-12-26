@@ -1,7 +1,7 @@
 // Running a workflow step, the same in every view (the canvas's step panel
 // and the basic view's step page): its two forms (with AI, or by hand), the
 // run's prompt and count, generating its nodes, and downloading its results.
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MAX_RUN_ITEMS,
   isActive,
@@ -9,6 +9,7 @@ import {
   idMap,
   mentionedIds,
   type ErrorResponse,
+  type WorkflowStep,
 } from "../api/types";
 import { ApiError, authedFetch } from "../api/client";
 import { MentionBox } from "../canvas/MentionPrompt";
@@ -148,7 +149,7 @@ export function StepForms({ view }: { view: StepView }) {
     which mentioned IDs can't be sent (no output yet), and what earlier steps
     send by themselves. Recomputed when the prompt or the graph changes, not on
     every job poll. */
-function useRunMentions(prompt: string, stepKey: string) {
+function useRunMentions(prompt: string, { key: stepKey, kind }: WorkflowStep) {
   const nodes = useNodesExceptTyping();
   const workflow = useCanvas((s) => s.project?.workflow);
   // Mentioned nodes are sent with the prompt: ones with an output, and not
@@ -162,7 +163,7 @@ function useRunMentions(prompt: string, stepKey: string) {
       ),
     [nodes, stepKey],
   );
-  const mentioned = useMemo(() => mentionedIds(prompt, idMap(nodes)), [prompt, nodes]);
+  const mentioned = useMemo(() => mentionedIds(prompt, idMap(nodes, kind)), [prompt, nodes, kind]);
   const hasOutput = useCallback((id: string) => usable.has(id), [usable]);
   const unused = useMemo(
     () => mentioned.filter((id) => !usable.has(id)).map((id) => nodes[id]?.name ?? "?"),
@@ -202,14 +203,21 @@ function CountLabel({ text, step }: { text: string; step: string }) {
 function RunForm({ view }: { view: StepView }) {
   const t = useT();
   const runStep = useCanvas((s) => s.runStep);
-  const [prompt, setPrompt] = useState(view.run?.prompt ?? "");
+  const saved = view.run?.prompt ?? "";
+  const previous = useRef(saved);
+  const [prompt, setPrompt] = useState(saved);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = saved;
+    setPrompt((draft) => draft === before ? saved : draft);
+  }, [saved]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The run happens on the server: it may still be going after a reload.
   const running = busy || view.run?.status === "running";
   const runError = error || (view.run?.status === "failed" ? (view.run.error ?? "") : "");
   const media = view.step.kind !== "text";
-  const { hasOutput, unused, carried } = useRunMentions(prompt, view.step.key);
+  const { hasOutput, unused, carried } = useRunMentions(prompt, view.step);
   const total = view.nodes.length;
   const empty = view.nodes.filter(isEmpty).length;
   const filled = total - empty;
@@ -229,6 +237,7 @@ function RunForm({ view }: { view: StepView }) {
         {t("run_instruction")}
       </label>
       <MentionBox
+        stepKind={view.step.kind}
         id={`run-${view.step.key}`}
         className="run__box"
         inputClassName="run__prompt"

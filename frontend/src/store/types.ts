@@ -176,6 +176,7 @@ export interface CanvasState {
   /** Show another take of a node. */
   selectTake(nodeId: string, outputId: string): void;
   /** A hand-written text take. Resolves to an error message, or null. */
+  preparePrompt(nodeId: string): Promise<void>;
   addTake(nodeId: string, text: string): Promise<string | null>;
   /** A suggested edit of one node's prompt (or workflow text result), as
       `instruction` asks; nothing is saved. Throws with a message. */

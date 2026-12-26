@@ -9,6 +9,7 @@
 // Route changes run one at a time, so leaving a project always finishes
 // saving before the next view loads.
 import { useSyncExternalStore } from "react";
+import { routeGuard } from "./routeGuard";
 import { useCanvas } from "./store/canvas";
 
 /** A collection's sections, one per item in its left menu. */
@@ -57,9 +58,41 @@ export const collectionHref = (id: string, tab: CollectionTab = "projects") =>
   `#/c/${encodeURIComponent(id)}${tab === "projects" ? "" : `/${tab}`}`;
 export const projectHref = (id: string) => `#/project/${encodeURIComponent(id)}`;
 
+const listeners = new Set<() => void>();
+
+// Use the actual traversal index when available. Older browsers keep an
+// index on each same-document entry as it first becomes visible.
+let lastIndex = 0;
+function page() {
+  const nav = (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation;
+  let index = nav?.currentEntry?.index;
+  if (index === undefined || index < 0) {
+    index = history.state?.flowIndex ?? lastIndex + 1;
+    if (history.state?.flowIndex === undefined) {
+      history.replaceState({ ...history.state, flowIndex: index }, "");
+    }
+  }
+  lastIndex = index!;
+  return { hash: location.hash, index: lastIndex };
+}
+
+const routes = routeGuard(page, (delta) => history.go(delta), () => {
+  for (const notify of listeners) notify();
+});
+export const beforeRouteChange = routes.before;
+const routeChanged = routes.changed;
+const currentHash = () => routes.guardedHash() ?? location.hash;
+
 function subscribe(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  if (!listeners.size) {
+    page();
+    window.addEventListener("hashchange", routeChanged);
+  }
+  listeners.add(onChange);
+  return () => {
+    listeners.delete(onChange);
+    if (!listeners.size) window.removeEventListener("hashchange", routeChanged);
+  };
 }
 
 /** The landing page, for someone signed in to go back to it. */
@@ -69,12 +102,12 @@ export const showcaseHref = "#/showcase";
 
 /** Whether the address is `href`; re-renders on hash changes. */
 export function useAt(href: string): boolean {
-  return useSyncExternalStore(subscribe, () => location.hash === href);
+  return useSyncExternalStore(subscribe, () => currentHash() === href);
 }
 
 /** The current route; re-renders on hash changes. */
 export function useRoute(): Route {
-  const hash = useSyncExternalStore(subscribe, () => location.hash);
+  const hash = useSyncExternalStore(subscribe, currentHash);
   return parseRoute(hash);
 }
 

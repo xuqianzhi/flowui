@@ -16,11 +16,12 @@ export function inputKeys(
   outputs: Record<string, Output>,
 ): string[] {
   const target = nodes[nodeId];
-  const order = target ? mentionedIds(target.prompt, idMap(nodes)) : [];
+  const order = target ? mentionedIds(target.prompt, idMap(nodes, target.kind)) : [];
   const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
   return edges
     .filter((e) => e.target_node_id === nodeId)
     .map((e) => e.source_node_id)
+    .filter((id) => target?.kind !== "video" || nodes[id]?.kind !== "text" || order.includes(id))
     .sort((a, b) => rank(a) - rank(b))
     .map((sourceId) => {
       const source = nodes[sourceId];

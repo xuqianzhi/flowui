@@ -1,4 +1,5 @@
 // Generating a node, cancelling, its takes, and "Edit prompt with AI".
+import { t } from "../../i18n";
 import { useBilling } from "../billing";
 import { api, unwrap } from "../../api/client";
 import type { CanvasState, GetState, SetState } from "../types";
@@ -9,7 +10,7 @@ export function generationActions(
   set: SetState,
   get: GetState,
   core: Core,
-): Pick<CanvasState, "generate" | "cancel" | "selectTake" | "addTake" | "aiEdit"> {
+): Pick<CanvasState, "generate" | "cancel" | "selectTake" | "addTake" | "aiEdit" | "preparePrompt"> {
   const {
     clearNodeError,
     putNode,
@@ -19,14 +20,37 @@ export function generationActions(
     poll,
     generateError,
   } = core;
-  // A new version being saved, by node: picking another waits for it, so the
-  // pick is the one that stays.
-  const savingTake = new Map<string, Promise<unknown>>();
-  return {
-  async generate(nodeId) {
+  // Wait for writes to referenced takes before previewing or generating.
+  const savingTake = new Map<string, Promise<string | null>>();
+
+  function trackTake(id: string, save: Promise<string | null>) {
+    savingTake.set(id, save);
+    const clear = () => {
+      if (savingTake.get(id) === save) savingTake.delete(id);
+    };
+    void save.then(clear, clear);
+    return save;
+  }
+
+  async function preparePrompt(nodeId: string) {
     await flushTyping([nodeId]);
-    clearNodeError(nodeId);
+    const state = get();
+    if (!state.nodes[nodeId]) throw new Error(t("node_gone"));
+    if (state.unsavedPrompts[nodeId]) throw new Error(state.nodeErrors[nodeId] ?? t("unsaved_prompt"));
+    const sources = state.edges.filter((e) => e.target_node_id === nodeId);
+    await Promise.all(sources.map(async ({ source_node_id: id }) => {
+      while (savingTake.has(id)) {
+        const failure = await savingTake.get(id);
+        if (failure) throw new Error(failure);
+      }
+    }));
+  }
+  return {
+  preparePrompt,
+  async generate(nodeId) {
     try {
+      await preparePrompt(nodeId);
+      clearNodeError(nodeId);
       const job = unwrap(
         await api.POST("/api/nodes/{node_id}/generate", {
           params: { path: { node_id: nodeId } },
@@ -61,7 +85,14 @@ export function generationActions(
     const node = get().nodes[nodeId];
     if (!node || node.selected_output_id === outputId) return;
     putNode({ ...node, selected_output_id: outputId });
-    void patchNode(nodeId, { selected_output_id: outputId });
+    trackTake(nodeId, patchNode(nodeId, { selected_output_id: outputId }).then((ok) => {
+      if (ok) return null;
+      const local = get().nodes[nodeId];
+      if (local?.selected_output_id === outputId) {
+        putNode({ ...local, selected_output_id: node.selected_output_id });
+      }
+      return get().nodeErrors[nodeId] ?? t("unsaved_prompt");
+    }));
   },
 
   addTake(nodeId, text) {
@@ -95,10 +126,7 @@ export function generationActions(
         return message(error);
       }
     };
-    const saved = save();
-    savingTake.set(nodeId, saved);
-    void saved.finally(() => savingTake.delete(nodeId));
-    return saved;
+    return trackTake(nodeId, save());
   },
 
   async aiEdit(nodeId, instruction) {

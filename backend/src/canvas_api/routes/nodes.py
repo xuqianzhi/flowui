@@ -7,6 +7,7 @@ from ..contract import (
     ErrorCode,
     GenerateRequest,
     Job,
+    MediaKind,
     Node,
     NodeCreate,
     NodeId,
@@ -16,9 +17,10 @@ from ..contract import (
     Output,
     ProjectId,
 )
-from ..deps import SettingsDep, SpendingDep, StoreDep, UserDep, WorkerDep
+from ..deps import ReferenceVersion, SettingsDep, SpendingDep, StoreDep, UserDep, WorkerDep
 from ..errors import ApiError, responses
-from ..jobs.queue import queue_generation
+from ..jobs.queue import plan_generation, queue_generation
+from ..providers.base import video_prompt
 
 router = APIRouter(tags=["nodes"])
 
@@ -29,7 +31,11 @@ router = APIRouter(tags=["nodes"])
     operation_id="createNode",
     responses=responses(404),
 )
-def create_node(project_id: ProjectId, body: NodeCreate, store: StoreDep) -> Node:
+def create_node(
+    project_id: ProjectId, body: NodeCreate, store: StoreDep, version: ReferenceVersion = 1
+) -> Node:
+    if body.kind == MediaKind.video and body.prompt and version == 1:
+        body.prompt = store.legacy_video_prompt(project_id, body.prompt)
     return store.create_node(project_id, body)
 
 
@@ -46,12 +52,18 @@ def move_nodes(project_id: ProjectId, body: NodeMoves, store: StoreDep) -> list[
 
 
 @router.patch("/nodes/{node_id}", operation_id="updateNode", responses=responses(404))
-def update_node(node_id: NodeId, body: NodeUpdate, store: StoreDep) -> Node:
+def update_node(
+    node_id: NodeId, body: NodeUpdate, store: StoreDep, version: ReferenceVersion = 1
+) -> Node:
     """Move, resize, rename, edit the prompt or params, or pick a take.
 
     ``selected_output_id`` must be one of this node's outputs. A name must be
     unique in the project (409 ``duplicate_name``); null or blank removes it.
     """
+    if body.prompt and version == 1:
+        node = store.get_node(node_id)
+        if (body.kind or node.kind) == MediaKind.video:
+            body.prompt = store.legacy_video_prompt(node.project_id, body.prompt)
     return store.update_node(node_id, body)
 
 
@@ -83,6 +95,32 @@ def list_node_outputs(node_id: NodeId, store: StoreDep) -> list[Output]:
     return store.list_outputs(node_id)
 
 
+@router.get(
+    "/nodes/{node_id}/video-prompt",
+    operation_id="previewVideoPrompt",
+    responses=responses(404, 409),
+)
+def preview_video_prompt(
+    node_id: NodeId,
+    store: StoreDep,
+    worker: WorkerDep,
+    spending: SpendingDep,
+    user: UserDep,
+    settings: SettingsDep,
+    response: Response,
+) -> str:
+    """Resolve the saved video prompt without queuing a job or spending credits."""
+    node = store.get_node(node_id)
+    if node.kind != MediaKind.video or node.source != NodeSource.generate:
+        raise ApiError(409, ErrorCode.not_generatable, "select a generated video node")
+    project = store.get_project(node.project_id)
+    allowed = spending.models_of(spending.plan_of(project.collection_id))
+    planned, _ = plan_generation(store, worker, node, is_admin(settings, user.email), allowed)
+    job = planned.job_input
+    response.headers["Cache-Control"] = "private, no-store"
+    return video_prompt(job.prompt, job.refs, planned.provider)
+
+
 @router.post(
     "/nodes/{node_id}/generate",
     status_code=202,
@@ -101,6 +139,9 @@ def generate_node(
     """Queue a generation from the node's saved prompt, params and references.
 
     Each reference resolves to the source node's ``selected_output_id``.
+    Workflow text uses the last successful step instruction and current
+    context. A video contributes its description only. Standalone text
+    and image nodes reject video references.
     Fails (409) with ``missing_ref_output``, ``unsupported_ref``,
     ``too_many_refs``, ``job_in_progress`` or
     ``not_generatable`` (an uploaded node); 429 ``quota_exceeded`` past a

@@ -19,11 +19,15 @@ from ..contract import (
     RunStatus,
     StepEntry,
     StepRun,
+    TextParams,
     WorkflowDefinition,
     WorkflowStep,
     name_key,
 )
 from ..domain.mentions import (
+    explicit_links,
+    is_current_link,
+    legacy_text_mentions,
     mentioned,
     to_valid_id,
 )
@@ -51,6 +55,16 @@ from .media import _ext
 def is_empty(node: Node) -> bool:
     """Nothing in it yet: no prompt and no result. A step's run fills these."""
     return not node.prompt.strip() and node.selected_output_id is None
+
+
+def check_slot_kind(node: Node, step: WorkflowStep) -> None:
+    if node.kind != step.kind:
+        raise ApiError(
+            409,
+            ErrorCode.workflow_blocked,
+            "This step changed type. Remove its old empty nodes and add them again.",
+            {"reason": "slot_kind"},
+        )
 
 
 class StepFile(NamedTuple):
@@ -81,8 +95,8 @@ class WorkflowMixin:
             for r in rows
         ]
 
-    def start_run(self, project_id: str, key: str, prompt: str, count: int) -> None:
-        """Mark a step's run as started (409 if one is already running)."""
+    def start_run(self, project_id: str, key: str, count: int) -> None:
+        """Keep the last successful instruction until the new results commit."""
         with self._tx() as db:
             row = db.execute(
                 "SELECT status FROM step_runs WHERE project_id = ? AND step = ?",
@@ -92,11 +106,11 @@ class WorkflowMixin:
                 raise ApiError(409, ErrorCode.workflow_locked, "this step is already running")
             db.execute(
                 "INSERT INTO step_runs (project_id, step, prompt, count, updated_at, status, "
-                "error) VALUES (?, ?, ?, ?, ?, 'running', NULL) ON CONFLICT (project_id, step) "
-                "DO UPDATE SET prompt = excluded.prompt, count = excluded.count, "
+                "error) VALUES (?, ?, '', ?, ?, 'running', NULL) ON CONFLICT "
+                "(project_id, step) DO UPDATE SET count = excluded.count, "
                 "updated_at = excluded.updated_at, status = 'running', error = NULL, "
                 "manual = FALSE",
-                (project_id, key, prompt, count, _ts(now())),
+                (project_id, key, count, _ts(now())),
             )
 
     def fail_run(self, project_id: str, key: str, error: str) -> None:
@@ -252,6 +266,8 @@ class WorkflowMixin:
         key: str,
         node_ids: list[str],
         items: list[RunItem],
+        prompt: str,
+        text_model: str | None = None,
     ) -> None:
         """Finish a run of a step's empty nodes: one item into each of
         `node_ids` that is still there and empty (a text step's as its take,
@@ -269,7 +285,10 @@ class WorkflowMixin:
                 node = nodes.get(node_id)
                 if node is None:
                     continue
-                params = node.params
+                check_slot_kind(node, step)
+                params = (
+                    TextParams(model=text_model) if text_step and text_model else node.params
+                )
                 if item.seconds is not None:
                     params = params.model_copy(update={"duration_s": item.seconds})
                 db.execute(
@@ -286,9 +305,9 @@ class WorkflowMixin:
                 if text_step:
                     self._insert_text_take(db, node_id, item.text)
             db.execute(
-                "UPDATE step_runs SET status = ?, error = NULL, updated_at = ? "
+                "UPDATE step_runs SET prompt = ?, status = ?, error = NULL, updated_at = ? "
                 "WHERE project_id = ? AND step = ?",
-                (RunStatus.done.value, _ts(now()), project_id, key),
+                (prompt, RunStatus.done.value, _ts(now()), project_id, key),
             )
             self.sync_links(db, project_id)
             self._touch_project(db, project_id)
@@ -301,6 +320,8 @@ class WorkflowMixin:
         inputs = []
         for edge in self.incoming_edges(node.id):
             source = self.get_node(edge.source_node_id)
+            if not is_current_link(source.name, source.kind, node.kind, node.prompt):
+                continue
             if source.selected_output_id is None:
                 raise ApiError(
                     409,
@@ -314,14 +335,23 @@ class WorkflowMixin:
             inputs.append((source, output))
         return inputs
 
-    def mentioned_nodes(self, project_id: str, text: str) -> list[tuple[Node, Output]]:
+    def mentioned_nodes(
+        self, project_id: str, text: str, target: MediaKind | None = None
+    ) -> list[tuple[Node, Output]]:
         """The nodes `text` mentions by ID, in order, with their chosen takes
         (those with none are left out)."""
+        return self.mentioned_groups(project_id, [text], target)[0]
+
+    def mentioned_groups(
+        self, project_id: str, texts: list[str], target: MediaKind | None = None
+    ) -> list[list[tuple[Node, Output]]]:
+        """Fetch the union once, returning each assignment's original order."""
         with self._conn() as db:
-            ids = self._id_map(db, project_id)
-        found = mentioned(text, ids)
+            ids = self._id_map(db, project_id, target)
+        groups = [mentioned(text, ids) for text in texts]
+        found = set().union(*groups)
         if not found:
-            return []
+            return [[] for _ in texts]
         marks = ", ".join("?" * len(found))
         rows = self._all(
             f"SELECT * FROM nodes WHERE id IN ({marks}) AND deleted_at IS NULL "
@@ -331,9 +361,12 @@ class WorkflowMixin:
         nodes = {r["id"]: self._node(r) for r in rows}
         outputs = self.outputs_by_id([n.selected_output_id for n in nodes.values()])
         return [
-            (nodes[i], outputs[nodes[i].selected_output_id])
-            for i in found
-            if i in nodes and nodes[i].selected_output_id in outputs
+            [
+                (nodes[i], outputs[nodes[i].selected_output_id])
+                for i in group
+                if i in nodes and nodes[i].selected_output_id in outputs
+            ]
+            for group in groups
         ]
 
     def carried_forward(self, project: Project, key: str) -> list[tuple[str, Node, Output]]:
@@ -367,10 +400,19 @@ class WorkflowMixin:
             if n.selected_output_id in outputs
         ]
 
-    def node_names(self, project_id: str) -> list[str]:
-        """Every live node's ID in the project."""
-        with self._conn() as db:
-            return sorted(self._id_map(db, project_id))
+    def node_kinds(self, project_id: str) -> dict[str, str]:
+        return {
+            r["title"]: r["kind"]
+            for r in self._all(
+                "SELECT title, kind FROM nodes WHERE project_id = ? AND deleted_at IS NULL "
+                "AND title != ''",
+                project_id,
+            )
+        }
+
+    def legacy_video_prompt(self, project_id: str, text: str) -> str:
+        """v1 clients still insert bare text IDs via their picker."""
+        return explicit_links(text, legacy_text_mentions(text, self.node_kinds(project_id)))
 
     def _step_names(
         self,
@@ -390,10 +432,7 @@ class WorkflowMixin:
         the sibling's generation would fail: it gets its number added
         (``怪人`` -> ``怪人_1``)."""
         taken = self._names_in_use(db, project_id, None)
-        names: list[str] = []
-        for index in range(len(items)):
-            wanted = _clean_name((given or [None] * len(items))[index]) or f"{key}_{index + 1}"
-            names.append(_free(wanted, taken))
+        names = step_names(key, given or [None] * len(items), taken)
         if media and len(items) > 1:
             ids = {**self._id_map(db, project_id), **{n: f"#{i}" for i, n in enumerate(names)}}
             for index, name in enumerate(names):
@@ -420,8 +459,8 @@ class WorkflowMixin:
         prompts: list[str] | None = None,
     ) -> list[str]:
         """Replace a step's nodes with one per item: a text step's nodes hold
-        the item as their take (and `prompts`, if given, as their prompts:
-        what would make each on its own); an image or video step's nodes get it as
+        the item as their take and `prompts` as assignments within the step.
+        An image or video step's nodes get it as
         their prompt (to be generated), or, with `files` (an asset and its
         file's key per item), a copy of that file as their take instead. `names` are
         the IDs given to the items (see _step_names). `manual`: completed by
@@ -487,8 +526,6 @@ class WorkflowMixin:
             for index, item in enumerate(items):
                 text_step = step.kind == MediaKind.text
                 file = files[index] if files else None
-                # A text node's prompt makes its result on its own; a media
-                # node's prompt is the item (unless it was given a file).
                 if text_step:
                     node_prompt = prompts[index] if prompts else ""
                 else:
@@ -688,6 +725,14 @@ class WorkflowMixin:
 
 # The most of a model-given name that is kept.
 GIVEN_NAME_MAX = 24
+
+
+def step_names(key: str, given: list[str | None], taken: set[str]) -> list[str]:
+    """Assign the same unique IDs before generation and inside the save transaction."""
+    return [
+        _free(_clean_name(name) or f"{key}_{index}", taken)
+        for index, name in enumerate(given, 1)
+    ]
 
 
 def _clean_name(name: str | None) -> str:

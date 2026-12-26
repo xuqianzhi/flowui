@@ -29,6 +29,7 @@ from ..contract import (
     AppSettingsUpdate,
     EditTarget,
     ErrorCode,
+    JobInput,
     MediaKind,
     Node,
     NodeId,
@@ -42,11 +43,14 @@ from ..contract import (
     StepGenerateRequest,
     StepRunRequest,
     TakeCreate,
+    TextParams,
     VideoParams,
     WorkflowStep,
+    name_key,
 )
 from ..deps import (
     CatalogDep,
+    ReferenceVersion,
     SettingsDep,
     SpendingDep,
     StoreDep,
@@ -62,10 +66,8 @@ from ..domain.workflow import (
     RunFormatError,
     RunItem,
     W,
-    carried_piece,
     edit_messages,
     edit_spec,
-    image_label,
     keep_used,
     mentioned,
     name_images,
@@ -76,13 +78,16 @@ from ..domain.workflow import (
     run_spec,
     step_by_key,
     step_index,
+    video_draft,
 )
 from ..errors import ApiError, responses
 from ..files import FileMissing
-from ..jobs.queue import plan_generation, ref_file, start_job
-from ..providers.base import ProviderError, RefFile
+from ..jobs.context import StepContext, check_image_count, load_images, pieces
+from ..jobs.queue import plan_generation, start_job
+from ..providers.base import ProviderError, RefPayload
+from ..providers.openai_text import TextModel, write_text
 from ..spending import item
-from ..store.workflow import is_empty
+from ..store.workflow import check_slot_kind, is_empty, step_names
 
 router = APIRouter(tags=["workflow"])
 log = logging.getLogger(__name__)
@@ -108,8 +113,7 @@ class _Run:
 
     project_id: str
     collection_id: str
-    step: WorkflowStep
-    prompt: str
+    context: StepContext
     count: int
     media: bool
     # The text model that writes the results or prompts.
@@ -120,6 +124,10 @@ class _Run:
     owner_plan: Plan | None = None
     # The empty nodes being filled; none: the step's nodes are replaced.
     fill: tuple[str, ...] = ()
+
+    @property
+    def step(self) -> WorkflowStep:
+        return self.context.step
 
 
 @router.post(
@@ -139,6 +147,7 @@ async def run_step(
     spending: SpendingDep,
     user: UserDep,
     catalog: CatalogDep,
+    version: ReferenceVersion = 1,
 ) -> ProjectGraph:
     """Start running a step; returns the graph with the run ``running``.
 
@@ -146,26 +155,33 @@ async def run_step(
     run is ``done`` (its nodes replaced) or ``failed`` (``error`` says why;
     the old nodes are untouched). 409 if the step is already running.
 
-    The prompt, the instructions, what earlier steps settled on and the
-    nodes the prompt mentions (by ID) go to a text model, which writes
-    ``count`` results (a text step: its nodes' text) or prompts (an image or
-    video step: one node each, referring to the mentioned nodes it uses,
-    and for a video its length in seconds). Image and video nodes are only
-    filled in: ``generateStep`` then generates them.
+    One text action covers the batch. For text, plan each assignment, then
+    write its result separately using the same context as an individual run.
+    Only a successful batch replaces the saved step prompt. Image and video
+    steps fill prompts only. Call ``generateStep`` separately to render them.
+    Clients using X-FlowUI-References: 2 select text in video steps with
+    ``@{name}``. Its content informs the writer without becoming a render input.
 
     With ``mode`` "empty", the step's nodes stay: only those with no prompt
     and no result are filled, and the model is shown what the others hold.
     409 if none is empty.
     """
     run = await run_in_threadpool(
-        _plan_run, store, catalog, spending, project_id, step_key, body
+        _plan_run,
+        store,
+        catalog,
+        spending,
+        project_id,
+        step_key,
+        body,
+        version == 1,
     )
     cost = item(catalog.get(MediaKind.text, run.model))
     charges = await run_in_threadpool(
         spending.charge, user.id, run.collection_id, [cost], run.owner_plan
     )
     try:
-        await run_in_threadpool(store.start_run, project_id, step_key, run.prompt, run.count)
+        await run_in_threadpool(store.start_run, project_id, step_key, run.count)
     except BaseException:
         spending.refund(charges)
         raise
@@ -343,7 +359,7 @@ def _zip_stream(store, entries: list[_ZipEntry]) -> Iterator[bytes]:
 
 
 def _plan_run(
-    store, catalog, spending, project_id: str, step_key: str, body: StepRunRequest
+    store, catalog, spending, project_id: str, step_key: str, body: StepRunRequest, legacy: bool
 ) -> _Run:
     project = store.get_project(project_id)
     step = _step_or_404(project, step_key)
@@ -357,9 +373,13 @@ def _plan_run(
         fill = [(i, n) for i, n in enumerate(nodes, 1) if is_empty(n)]
         if not fill:
             raise ApiError(409, ErrorCode.workflow_blocked, "this step has no empty node")
+        for _, node in fill:
+            check_slot_kind(node, step)
         count = len(fill)
     videos: tuple[VideoTarget, ...] = ()
     if step.kind == MediaKind.video:
+        if legacy and body.prompt:
+            body.prompt = store.legacy_video_prompt(project_id, body.prompt)
         if fill:
             videos = tuple(_video_target(catalog, node, allowed, i) for i, node in fill)
         else:
@@ -367,13 +387,13 @@ def _plan_run(
             wanted = catalog.inherited_model(defaults.model, allowed)
             model = catalog.get(MediaKind.video, wanted, allowed)
             videos = (VideoTarget(model, defaults.generate_audio),) * count
-    # The prompt is optional: the instructions, the step's description and
-    # earlier steps may be enough.
+    context = StepContext.read(store, project, step, body.prompt.strip())
+    if not media:
+        check_image_count(context.sources)
     return _Run(
         project_id,
         project.collection_id,
-        step,
-        body.prompt.strip(),
+        context,
         count,
         media,
         catalog.get(MediaKind.text, body.text_model).id,
@@ -410,11 +430,15 @@ class _Asked:
 
     system: str
     user: str
-    images: list
+    images: list[RefPayload]
+    image_cache: dict[str, RefPayload]
     # Decisions and references, to turn "image 2" in the answer into IDs.
     pieces: list[Piece]
     # The IDs the prompt mentions: each media prompt keeps the ones it uses.
     mentioned: list[str]
+    nodes: list[Node]
+    taken: list[str]
+    media: dict[str, str]
 
 
 async def _finish_run(
@@ -439,12 +463,17 @@ async def _finish_run(
         with costs.measure() as usage:
             try:
                 items = await _write_items(text_model, run, asked)
+                if not run.media:
+                    drafts = await run_in_threadpool(_text_drafts, store, run, asked, items)
+                    items = await _write_results(text_model, worker.text_slots, drafts)
             finally:
                 await run_in_threadpool(_record_cost, store, charges, usage)
         cancelled = await run_in_threadpool(_save_run, store, run, items)
         await run_in_threadpool(spending.settle, charges)
         for job_id in cancelled:
             worker.abort(job_id)
+    except ProviderError as exc:
+        await fail(str(exc))
     except ApiError as exc:
         await fail(exc.detail.message)
     except Exception as exc:  # noqa: BLE001 - shown on the run
@@ -467,31 +496,38 @@ def _save_run(store, run: _Run, items: list[RunItem]) -> list[str]:
     """Put a run's results in its nodes; returns the jobs canceled with the
     ones replaced."""
     if run.fill:
-        store.fill_step_nodes(run.project_id, run.step.key, list(run.fill), items)
+        store.fill_step_nodes(
+            run.project_id,
+            run.step.key,
+            list(run.fill),
+            items,
+            prompt=run.context.request,
+            text_model=None if run.media else run.model,
+        )
         return []
     return store.replace_step_nodes(
         run.project_id,
         run.step.key,
-        run.prompt,
+        run.context.request,
         [i.text for i in items],
         run.count,
         names=[i.name for i in items],
         prompts=[i.prompt or "" for i in items],
-        params=[
+        params=[TextParams(model=run.model)] * len(items)
+        if not run.media
+        else [
             VideoParams(duration_s=i.seconds) if run.videos and i.seconds is not None else None
             for i in items
         ],
     )
 
 
-def _fit_seconds(
-    video: VideoTarget, seconds: int | None, text: str, pieces: list[Piece]
-) -> int | None:
-    """Fit after repairing mentions. A kept image counts too, a script ID doesn't."""
-    if seconds is None or video.model is None or not video.model.durations:
-        return seconds
-    kinds = {p.name: p.kind for p in pieces if p.name}
-    return video.model.fit_duration(seconds, "image" in mentioned(text, kinds))
+def _video_item(item: RunItem, video: VideoTarget, media: dict[str, str]) -> RunItem:
+    item = video_draft(item, media)
+    if item.seconds is None or not video.model or not video.model.durations:
+        return item
+    images = "image" in mentioned(item.text, media)
+    return replace(item, seconds=video.model.fit_duration(item.seconds, images))
 
 
 @router.post(
@@ -559,76 +595,44 @@ def _generate_nodes(
         raise
 
 
-def _context(
-    store, project, step: WorkflowStep | None, mentioned: list[tuple[Node, Output]]
-) -> tuple[list[Piece], list[Piece], list[RefFile]]:
-    """What a text model is shown besides the request: (references, decisions,
-    files). References are the mentioned nodes, an image attached (and
-    labelled in order) so the model can see it. Decisions are what earlier
-    steps settled on, as text (images and videos by ID and the prompt that
-    made them: never attached, they're costly), minus the mentioned ones."""
-    files: list[RefFile] = []
-
-    def reference(node: Node, output: Output) -> Piece:
-        label = None
-        if output.kind == MediaKind.image and output.asset is not None:
-            files.append(ref_file(store, node.id, output.asset.id))
-            label = image_label(len(files))
-        text = output.text if output.kind == MediaKind.text else None
-        if output.kind == MediaKind.video:
-            # Not attached: the prompt that made it says what's in it.
-            text = carried_piece("", node, output).text
-        return Piece(kind=output.kind.value, text=text, label=label, name=node.name)
-
-    references = [reference(n, o) for n, o in mentioned]
-    taken = {n.id for n, _ in mentioned}
-    decisions = (
-        [
-            carried_piece(name, n, o)
-            for name, n, o in store.carried_forward(project, step.key)
-            if n.id not in taken
-        ]
-        if step is not None
-        else []
-    )
-    return references, decisions, files
-
-
 def _ask_for_run(store, run: _Run) -> _Asked:
     """What a run says to the text model (see _write_items)."""
-    project = store.get_project(run.project_id)
-    # The step's own nodes are being replaced: mentioning them (say, by the
-    # names the last run gave them) means nothing.
-    mentioned = [
-        (n, o)
-        for n, o in store.mentioned_nodes(project.id, run.prompt)
-        if n.workflow_step != run.step.key
-    ]
-    references, decisions, files = _context(store, project, run.step, mentioned)
+    context = run.context
+    references, decisions = pieces(context.sources, context.carried)
+    image_cache: dict[str, RefPayload] = {}
     # The model names the results, afresh each run (the step's current IDs
     # are free to use again, not kept). Filling the empty ones, the others
     # stay: the model is shown what they hold, and their IDs are taken.
-    nodes = store.step_nodes(project.id, run.step.key)
+    nodes = store.step_nodes(run.project_id, run.step.key)
     replaced = [] if run.fill else [n.name for n in nodes if n.name]
-    taken = [name for name in store.node_names(project.id) if name not in replaced]
+    kinds = store.node_kinds(run.project_id)
+    taken = sorted(kinds.keys() - set(replaced))
+    media = {n: kinds[n] for n in taken if run.videos and kinds[n] != MediaKind.text}
     existing = _existing(store, run.step.kind, nodes) if run.fill else []
+    positions = {n.id: i for i, n in enumerate(nodes, 1)}
     system, user = run_messages(
         run.step,
-        run.prompt,
+        run.context.request,
         run.count,
-        Instructions.of(project),
+        context.instructions,
         references,
         Naming(taken=taken),
         decisions,
         existing,
         videos=run.videos,
+        text_positions=[positions[n] for n in run.fill] if not run.media else [],
+        total=len(nodes),
     )
     return _Asked(
         system,
         user,
-        [f.load() for f in files],
+        load_images(store, context.sources, image_cache),
+        image_cache,
         [*decisions, *references],
-        [n.name for n, _ in mentioned if n.name],
+        [n.name for n, _ in context.sources if n.name and run.step.kind == MediaKind.image],
+        nodes,
+        taken,
+        media,
     )
 
 
@@ -659,12 +663,15 @@ async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
                     named=True,
                     seconds=run.step.kind == MediaKind.video,
                     prompted=run.step.kind == MediaKind.text,
-                    uses=run.media and bool(asked.mentioned),
+                    uses=bool(run.videos) or (run.media and bool(asked.mentioned)),
                 ),
                 asked.images,
                 run.model,
             )
-            items = parse_run(answer, run.count)
+            items = parse_run(answer, run.count, prompted=not run.media)
+            if not run.media:
+                prompts = name_images([i.prompt or "" for i in items], asked.pieces)
+                return [replace(i, prompt=p) for i, p in zip(items, prompts, strict=True)]
             # parse_run drops blanks. A missing scene would shift every following
             # prompt onto the wrong clip and possibly a different model.
             if run.videos and len(items) != run.count:
@@ -676,16 +683,86 @@ async def _write_items(text_model, run: _Run, asked: _Asked) -> list[RunItem]:
         except RunFormatError:
             continue
         if items:
-            if run.media:
-                # Each prompt gets the mentioned references it uses, not all of them.
-                items = [keep_used(i, asked.mentioned) for i in items]
             if run.videos:
-                items = [
-                    replace(i, seconds=_fit_seconds(video, i.seconds, i.text, asked.pieces))
+                return [
+                    _video_item(i, video, asked.media)
                     for i, video in zip(items, run.videos, strict=True)
                 ]
-            return items
+            return [keep_used(i, asked.mentioned) for i in items]
     raise ApiError(502, ErrorCode.provider_error, "the model returned no results; try again")
+
+
+@dataclass(frozen=True)
+class _TextDraft:
+    item: RunItem
+    job: JobInput
+    images: list[RefPayload]
+
+
+def _text_drafts(store, run: _Run, asked: _Asked, items: list[RunItem]) -> list[_TextDraft]:
+    """Resolve all inputs before sending any assignment. Reuse the planning images."""
+    names = step_names(
+        run.step.key, [i.name for i in items], {name_key(n) for n in asked.taken}
+    )
+    slots = {n.id: (pos, n.name) for pos, n in enumerate(asked.nodes, 1)}
+    total = len(slots) if run.fill else len(items)
+    groups = store.mentioned_groups(run.project_id, [i.prompt or "" for i in items])
+    drafts = []
+    for index, (assignment, name) in enumerate(zip(items, names, strict=True)):
+        position = index + 1
+        if run.fill:
+            position, existing = slots[run.fill[index]]
+            name = existing or name
+        prompt = assignment.prompt or ""
+        inputs = [
+            (n, o)
+            for n, o in groups[index]
+            if n.workflow_step != run.step.key or (run.fill and n.id not in run.fill)
+        ]
+        job, images = run.context.text_input(
+            name=name,
+            position=position,
+            total=total,
+            prompt=prompt,
+            model=run.model,
+            inputs=inputs,
+        )
+        payloads = load_images(store, images, asked.image_cache)
+        drafts.append(_TextDraft(assignment, job, payloads))
+    return drafts
+
+
+async def _write_results(
+    text_model: TextModel, slots: asyncio.Semaphore, drafts: list[_TextDraft]
+) -> list[RunItem]:
+    """Generate in parallel under the step charge. Publish only a complete, ordered set."""
+
+    # Collect usage for submitted calls, even when the whole step will be refunded.
+    failures: list[Exception] = []
+
+    async def write(draft: _TextDraft) -> RunItem | None:
+        job = draft.job
+        async with slots:
+            if failures:
+                return None
+            try:
+                text = await write_text(
+                    text_model,
+                    job.system,
+                    job.prompt,
+                    draft.images,
+                    job.params.model,
+                    job.text_image_names,
+                )
+            except Exception as exc:
+                failures.append(exc)
+                return None
+            return replace(draft.item, text=text)
+
+    results = await asyncio.gather(*(write(draft) for draft in drafts))
+    if failures:
+        raise failures[0]
+    return [result for result in results if result is not None]
 
 
 # --- takes and AI edits --------------------------------------------------------------------
@@ -771,15 +848,20 @@ async def _ask_edit(text_model, edit: _EditAsk) -> AiEdit:
                 edit.images,
                 edit.model,
             )
-            text, seconds = parse_edit(answer)
-            [text] = name_images([text], edit.references)
+            item = parse_edit(answer)
+            [text] = name_images([item.text], edit.references)
+            item = replace(item, text=text)
             if edit.rewrite:
-                seconds = _fit_seconds(edit.rewrite, seconds, text, edit.references)
+                item = _video_item(item, edit.rewrite, edit.media)
+            elif edit.video:
+                item = video_draft(item, edit.media, rewrite=False)
         except ProviderError as exc:
             raise _provider_error(exc) from exc
         except RunFormatError:
             continue
-        return AiEdit(target=edit.target, text=text, seconds=seconds if edit.video else None)
+        return AiEdit(
+            target=edit.target, text=item.text, seconds=item.seconds if edit.video else None
+        )
     raise ApiError(502, ErrorCode.provider_error, "the model returned no text; try again")
 
 
@@ -796,27 +878,8 @@ class _EditAsk:
     video: bool
     model: str
     charges: list[str]
+    media: dict[str, str]
     rewrite: VideoTarget | None = None
-
-
-def _step_so_far(
-    store, node: Node, step: WorkflowStep
-) -> tuple[str, list[tuple[Node, Output]], list[Piece], int | None]:
-    """What writing a node anew takes from its step: the last instruction
-    given to it, the nodes that mentions (not the step's own) and what the
-    step's other nodes hold."""
-    runs = store.list_runs(node.project_id)
-    request = next((r.prompt for r in runs if r.step == step.key), "")
-    requested = [
-        (n, o)
-        for n, o in store.mentioned_nodes(node.project_id, request)
-        if n.workflow_step != step.key
-    ]
-    nodes = store.step_nodes(node.project_id, step.key)
-    # A deletion can leave gaps in workflow_item. Use the number seen in the editor.
-    position = next((i for i, n in enumerate(nodes, 1) if n.id == node.id), None)
-    others = [n for n in nodes if n.id != node.id]
-    return request, requested, _existing(store, step.kind, others), position
 
 
 def _prepare_edit(
@@ -846,12 +909,18 @@ def _prepare_edit(
     node_prompt = node.prompt if anew and target == EditTarget.text else ""
     request, requested, existing, position = "", [], [], None
     if anew and step is not None:
-        request, requested, existing, position = _step_so_far(store, node, step)
-    mentioned = store.mentioned_nodes(project.id, f"{current}\n{node_prompt}") + requested
+        context, nodes, position = StepContext.for_node(store, project, step, node.id)
+        request, requested = context.request, context.sources
+        existing = _existing(store, step.kind, [n for n in nodes if n.id != node.id])
+        carried = context.carried
+    else:
+        carried = store.carried_forward(project, step.key) if step is not None else []
+    mentioned = store.mentioned_nodes(project.id, f"{current}\n{node_prompt}", node.kind)
+    mentioned += requested
     mentioned = list({n.id: (n, o) for n, o in mentioned if n.id != node.id}.values())
-    references, decisions, files = _context(store, project, step, mentioned)
+    references, decisions = pieces(mentioned, carried)
     try:
-        images = [f.load() for f in files]  # before anything is charged
+        images = load_images(store, mentioned)  # before anything is charged
     except ProviderError as exc:
         raise _provider_error(exc) from exc
     rewrite = owner_plan = None
@@ -884,6 +953,13 @@ def _prepare_edit(
             decisions,
             seconds,
         )
+    media = {}
+    if video:
+        media = {
+            name: kind
+            for name, kind in store.node_kinds(project.id).items()
+            if kind != MediaKind.text and name != node.name
+        }
     charges = spending.charge(actor, project.collection_id, [item(model)], owner_plan)
     return _EditAsk(
         system,
@@ -894,6 +970,7 @@ def _prepare_edit(
         video,
         model.id,
         charges,
+        media,
         rewrite,
     )
 

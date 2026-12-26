@@ -3,16 +3,15 @@ hand it to the worker. Used by the generate route and by workflow runs."""
 
 from __future__ import annotations
 
-from functools import partial
-from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 from ..contract import Job, MediaKind, Node, Operation, Output
 from ..domain.planner import Plan, Reference, plan
-from ..providers.base import RefFile
+from ..domain.workflow import step_by_key
 from ..spending import item
 from ..store import Store
 from ..store.billing import Item
+from .context import StepContext
 
 if TYPE_CHECKING:
     from ..spending import Spending
@@ -37,7 +36,24 @@ def plan_generation(
 ) -> tuple[Plan, Item]:
     """What generating `node` would run and cost (409 / 422 if it can't).
     `allowed`: the models of the payer's plan, which pick its default."""
-    refs = [Reference(node=n, output=o) for n, o in store.node_inputs(node)]
+    inputs = store.node_inputs(node)
+    if node.kind == MediaKind.text and node.workflow_step:
+        project = store.get_project(node.project_id)
+        step = step_by_key(project.workflow, node.workflow_step)
+        if step and step.kind == MediaKind.text:
+            model = worker.catalog.get(node.kind, node.params.model, allowed)
+            context, nodes, position = StepContext.for_node(store, project, step, node.id)
+            job, _ = context.text_input(
+                name=node.name,
+                position=position,
+                total=len(nodes),
+                prompt=node.prompt,
+                model=model.id,
+                inputs=inputs,
+            )
+            planned = Plan(worker.catalog.provider(model), Operation.text_generate, job)
+            return planned, item(model, job.params)
+    refs = [Reference(node=n, output=o) for n, o in inputs]
     planned = plan(node, refs, worker.catalog, admin, allowed)
     params = planned.job_input.params
     video_input_s = input_video_seconds([r.output for r in refs])
@@ -69,16 +85,3 @@ def queue_generation(
     spending.check_jobs(collection_id, 1)
     (charge,) = spending.charge(actor, collection_id, [cost], owner_plan)
     return start_job(store, worker, node, planned, charge)
-
-
-def ref_file(store: Store, node_id: str, asset_id: str) -> RefFile:
-    """A stored asset as a provider reference (its bytes read on demand)."""
-    asset, key = store.asset_file(asset_id)
-    return RefFile(
-        node_id=node_id,
-        kind=asset.kind,
-        mime=asset.mime,
-        name=PurePath(key).name,
-        read=partial(store.files.read, key),
-        url=partial(store.files.web_link, key),
-    )

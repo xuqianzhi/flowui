@@ -1,11 +1,9 @@
-// Prompt boxes that know node IDs. In a node's prompt, any node ID in the
-// text links that node as an input, and removing it removes the link. IDs
+// Prompt boxes that know node IDs. Removing a mention removes its link. IDs
 // are highlighted in place (a copy of the text behind the transparent
-// textarea carries the marks). Typing "@" lists the canvas's IDs; choosing
-// one replaces "@..." with the bare ID.
+// textarea carries the marks). Typing "@" lists the canvas's IDs.
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { findMentions, idMap, mentionedIds } from "../api/types";
+import { findMentions, idMap, mentionedIds, promptKey, type MediaKind } from "../api/types";
 import { useCanvas } from "../store/canvas";
 import { useNodesExceptTyping } from "../store/useNodes";
 import { useT } from "../i18n";
@@ -16,7 +14,7 @@ function activeQuery(text: string, caret: number): { start: number; query: strin
   const at = before.lastIndexOf("@");
   if (at === -1) return null;
   const query = before.slice(at + 1);
-  if (/\s/.test(query) || query.length > 80) return null;
+  if (/[\s{}]/.test(query) || query.length > 80) return null;
   return { start: at, query };
 }
 
@@ -70,6 +68,7 @@ export function MentionBox({
   value: prompt,
   onChange,
   exclude,
+  stepKind,
   isLinked,
   placeholder,
   onSubmit,
@@ -84,6 +83,7 @@ export function MentionBox({
   onChange: (text: string) => void;
   /** A node not to offer or mark (the box's own). */
   exclude?: string;
+  stepKind?: MediaKind;
   /** Whether a mention of this node is used (marked green, else red). */
   isLinked: (nodeId: string) => boolean;
   placeholder: string;
@@ -99,10 +99,11 @@ export function MentionBox({
   // Unchanged while a node is dragged or another prompt is typed in, so this
   // isn't recomputed then.
   const nodes = useNodesExceptTyping();
+  const target = exclude ? nodes[exclude]?.kind : stepKind;
   // Every ID in the text (not the excluded node's).
   const found = useMemo(
-    () => findMentions(prompt, idMap(nodes)).filter((m) => m.nodeId !== exclude),
-    [prompt, nodes, exclude],
+    () => findMentions(prompt, idMap(nodes, target)).filter((m) => m.nodeId !== exclude),
+    [prompt, nodes, exclude, target],
   );
   const backdrop = useRef<HTMLDivElement>(null);
   // Every other node with an ID, and its kind.
@@ -133,13 +134,13 @@ export function MentionBox({
     setActive(0);
   };
 
-  const choose = (id: string) => {
+  const choose = (id: string, kind: MediaKind) => {
     if (!picker || !box.current) return;
     const caret = box.current.selectionStart;
-    // The "@" only opens the picker: the prompt gets the bare ID.
-    const text = `${prompt.slice(0, picker.start)}${id} ${prompt.slice(caret)}`;
+    const key = promptKey(id, kind, target);
+    const text = `${prompt.slice(0, picker.start)}${key} ${prompt.slice(caret)}`;
     if (maxLength !== undefined && text.length > maxLength) return;
-    const nextCaret = picker.start + id.length + 1;
+    const nextCaret = picker.start + key.length + 1;
     onChange(text);
     setPicker(null);
     requestAnimationFrame(() => {
@@ -158,7 +159,7 @@ export function MentionBox({
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        choose(matches[active]![0]);
+        choose(...matches[active]!);
         return;
       }
       if (e.key === "Escape") {
@@ -242,7 +243,7 @@ export function MentionBox({
                 className={i === active ? "is-active" : ""}
                 onMouseDown={(e) => {
                   e.preventDefault(); // keep focus in the box
-                  choose(id);
+                  choose(id, kind);
                 }}
                 onMouseEnter={() => setActive(i)}
               >
@@ -273,7 +274,7 @@ export function useUnlinkedMentions(nodeId: string): { pending: string[]; loop: 
     const linked = new Set(
       edges.filter((e) => e.target_node_id === nodeId && !e.workflow).map((e) => e.source_node_id),
     );
-    for (const id of mentionedIds(prompt, idMap(nodes))) {
+    for (const id of mentionedIds(prompt, idMap(nodes, node.kind))) {
       const source = nodes[id];
       if (id === nodeId || linked.has(id)) continue;
       const pending =

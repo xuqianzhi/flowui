@@ -42,8 +42,7 @@ class Subscription:
         return self.status in plans.ACTIVE_STATUSES
 
 
-# A charge's job_id while what it pays for isn't under way yet: a text call
-# still running, or a generation whose job isn't recorded.
+# Temporary job_id for a text action in progress or a job awaiting storage.
 PENDING = "pending"
 # How long refunded credits last when the ones they came from have expired.
 REFUND_DAYS = 7

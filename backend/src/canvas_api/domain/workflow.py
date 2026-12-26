@@ -29,7 +29,7 @@ from ..contract import (
     WorkflowDefinition,
     WorkflowStep,
 )
-from .mentions import mentioned
+from .mentions import mentioned, replace_mentions
 from .video_prompt import VideoTarget, video_directions
 
 # --- the built-in template --------------------------------------------------------
@@ -144,8 +144,18 @@ W: dict[str, str] = {
     ),
     "step": "This step is called “{name}” and makes {kind}s.",
     "task_text": (
-        "Write exactly {count} separate results for the <request>, each complete on its "
-        "own, and different from each other. Put them in `items`, in order."
+        "Plan exactly {count} separate results for this step. Return only an `id` and "
+        "a `prompt` for each in `items`, in order. A separate writer will produce each "
+        "result from its prompt with the same project and step context. Give each a "
+        "distinct, concrete assignment that fits the brief. Include the exact IDs of "
+        "earlier results it needs. Do not write the results or depend on sibling outputs."
+    ),
+    "write_text": (
+        "Write only the finished text for this one <node_prompt>. Its position and total "
+        "refer to the whole step. Apply the <request> to this assignment, keeping the "
+        "collection instructions, project premise and step requirements even when the "
+        "node prompt is brief. Follow the requested format and preserve referenced IDs. "
+        "Return the result without prefacing it with its own ID, prompt or commentary."
     ),
     "task_image": (
         "Write exactly {count} prompts for an image model, one per image, for the "
@@ -155,20 +165,7 @@ W: dict[str, str] = {
     ),
     "task_video": (
         "Write exactly {count} standalone video prompts in `items`, in the requested "
-        "order. When following a script, match each clip to its scene. Carry forward "
-        "the same cast, props, style and light unless the scene changes them. Make "
-        "alternatives distinct only when the request calls for alternatives."
-    ),
-    "task_video_generic": (
-        "Write exactly {count} prompts for a video model, one per video, for the "
-        "<request>. Each must stand alone: the subject and its look, the action, the "
-        "setting, the camera and the light. Make them different from each other. "
-        "Put them in `items`, in order."
-    ),
-    "item_prompt": (
-        "Give each result its `prompt` too: a short request that would produce that "
-        "result on its own (what it is and what it should cover), naming any earlier "
-        "result it builds on by its id. Put the result itself in `content`."
+        "order. When following a script, match each clip to its scene."
     ),
     "seconds": (
         "Give each video its length in whole `seconds`, from {low} to {high}: the length "
@@ -193,9 +190,9 @@ W: dict[str, str] = {
         "<reference> ids that prompt names (empty if none)."
     ),
     "video_ids": (
-        "For each clip, list in `uses` only the <reference> IDs it uses, including "
-        "style or motion references. Write each of those IDs in `content` with its "
-        "role. Leave `uses` empty if none apply. Keep <kept> IDs out of `uses`."
+        "In `uses` list only the exact image and video IDs to attach to this clip, "
+        "including those from <kept>. Exclude IDs mentioned only to forbid something. "
+        "Return an empty list if none apply."
     ),
     "name_items": (
         "Give each result an `id`: a short name for what it is, like a character's or a "
@@ -203,7 +200,7 @@ W: dict[str, str] = {
         "Letters of any script are fine (Chinese characters too, e.g. 怪人), as are "
         "digits, _ and -; no spaces. Each `id` must differ from the others and from the "
         "IDs already in the project ({taken}). Don't write one result's `id` in another "
-        "result's `content`."
+        "result's `{field}`."
     ),
     "existing": (
         "<existing> holds the results this step already has. Yours are added beside "
@@ -315,9 +312,7 @@ def _item(named: bool, seconds: bool, prompted: bool, uses: bool) -> dict[str, A
     if not named and not seconds and not prompted and not uses:
         return _STRING
     properties: dict[str, Any] = {"id": _STRING} if named else {}
-    if prompted:
-        properties["prompt"] = _STRING
-    properties["content"] = _STRING
+    properties["prompt" if prompted else "content"] = _STRING
     if seconds:
         properties["seconds"] = {"type": "integer"}
     if uses:
@@ -334,8 +329,8 @@ def run_spec(
 ) -> OutputSpec:
     """A run's answer: exactly `count` results (or prompts); `named`, each
     with an `id` to name its node; `seconds`, each (a video) with its
-    length; `prompted`, each (a text result) with the prompt that would
-    make it; `uses`, each (an image or video prompt) with the mentioned
+    length; `prompted`, assignments for text nodes before writing their
+    results; `uses`, each (an image or video prompt) with the mentioned
     references it names."""
     items = {
         "type": "array",
@@ -355,7 +350,7 @@ class RunItem:
     name: str | None = None
     # A video's length (whole seconds, MIN_SECONDS to MAX_SECONDS).
     seconds: int | None = None
-    # A text result's prompt: a request that would make it on its own.
+    # The assignment for a workflow text node, stored separately from its take.
     prompt: str | None = None
     # The mentioned references an image or video prompt names, as the model
     # listed them (see keep_used).
@@ -378,32 +373,59 @@ class RunFormatError(ValueError):
     """A run answer that isn't a list of results."""
 
 
-def parse_run(answer: str, count: int) -> list[RunItem]:
-    """The results of a run answer, plain or named: blanks dropped, at most
-    `count`."""
+def parse_run(answer: str, count: int, *, prompted: bool = False) -> list[RunItem]:
+    """Text plans need one nonblank assignment per slot. For media, drop blanks."""
     try:
         raw = json.loads(answer)["items"]
         if not isinstance(raw, list):
             raise TypeError
     except (ValueError, KeyError, TypeError) as exc:
         raise RunFormatError("the answer is not a list of results") from exc
+    if prompted and len(raw) != count:
+        raise RunFormatError("expected one prompt per text node")
     items = []
     for entry in raw:
-        seconds = prompt = None
+        if prompted:
+            if not isinstance(entry, dict) or not isinstance(entry.get("prompt"), str):
+                raise RunFormatError("missing text node prompt")
+            prompt = entry["prompt"].strip()
+            if not prompt or len(prompt) > 20_000:
+                raise RunFormatError("invalid text node prompt")
+            items.append(RunItem("", str(entry.get("id") or "").strip() or None, prompt=prompt))
+            continue
+        seconds = None
         uses: tuple[str, ...] = ()
         if isinstance(entry, dict):
             text, name = str(entry.get("content") or "").strip(), entry.get("id")
             name = str(name).strip() if name is not None else None
             seconds = clamp_seconds(entry.get("seconds"))
-            prompt = str(entry.get("prompt") or "").strip() or None
             listed = entry.get("uses")
             if isinstance(listed, list):
                 uses = tuple(str(u).strip() for u in listed if str(u).strip())
         else:
             text, name = str(entry).strip(), None
         if text:
-            items.append(RunItem(text, name or None, seconds, prompt, uses))
+            items.append(RunItem(text, name or None, seconds, uses=uses))
     return items[:count]
+
+
+def video_draft(item: RunItem, media: dict[str, str], *, rewrite: bool = True) -> RunItem:
+    """Attach only positively selected media. Preserve exclusions as literal prose."""
+    text = item.text
+    if rewrite:
+        text = re.sub(r"@\{([\w-]+)\}", r"\1", text)
+    chosen = {name.casefold() for name in item.uses}
+
+    def protect(name: str, raw: str) -> str:
+        return raw if name.casefold() in chosen else "\\{" + raw + "}"
+
+    # A targeted edit can retain explicit text links containing a shorter media ID.
+    ids = {name: name for name in media}
+    if not rewrite:
+        ids.update({key: "" for key in re.findall(r"@\{[\w-]+\}", text)})
+        chosen.add("")
+    text = replace_mentions(text, ids, protect)
+    return keep_used(replace(item, text=text), list(media))
 
 
 def keep_used(item: RunItem, ids: list[str]) -> RunItem:
@@ -526,6 +548,8 @@ def run_messages(
     decisions: list[Piece] | None = None,
     existing: list[Piece] | None = None,
     videos: Sequence[VideoTarget] = (),
+    text_positions: Sequence[int] = (),
+    total: int = 0,
 ) -> tuple[str, str]:
     """(system, user) for running a step. `references` are the nodes the
     prompt mentions; `naming`, when results are to be named (see run_spec); `decisions`, what
@@ -537,20 +561,26 @@ def run_messages(
         parts.append(W["decisions"])
     directions = video_directions(videos) if step.kind == MediaKind.video else ""
     key = f"task_{step.kind.value}"
-    if step.kind == MediaKind.video and not directions:
-        key = "task_video_generic"
     task = W[key].format(count=count)
+    if text_positions:
+        positions = ", ".join(map(str, text_positions))
+        task += f" Plan positions {positions} of {total} in that order."
     if step.kind != MediaKind.text:
-        if references:
-            task += " " + W["video_ids" if directions else "keep_ids"]
-        if any(d.kind == "image" and d.name for d in decisions or []):
+        if step.kind == MediaKind.video:
+            task += " " + W["video_ids"]
+        elif references:
+            task += " " + W["keep_ids"]
+        if step.kind == MediaKind.image and any(
+            d.kind == "image" and d.name for d in decisions or []
+        ):
             task += " " + W["keep_kept_ids"]
-    if step.kind == MediaKind.text:
-        task += " " + W["item_prompt"]
     if step.kind == MediaKind.video:
         task += " " + W["seconds"].format(low=MIN_SECONDS, high=MAX_SECONDS)
     if naming is not None:
-        task += " " + W["name_items"].format(taken=_id_list(naming.taken))
+        task += " " + W["name_items"].format(
+            taken=_id_list(naming.taken),
+            field="prompt" if step.kind == MediaKind.text else "content",
+        )
     if existing:
         task += " " + W["existing"]
     if not prompt.strip():
@@ -646,6 +676,7 @@ def edit_spec(seconds: bool) -> OutputSpec:
     properties: dict[str, Any] = {"content": _STRING}
     if seconds:
         properties["seconds"] = {"type": "integer"}
+        properties["uses"] = {"type": "array", "items": _STRING}
     return OutputSpec(name="edit", schema=_object(properties))
 
 
@@ -665,6 +696,7 @@ def edit_messages(
     settled on; `seconds`, a video's current length."""
     task = W["edit_task"].format(what=what)
     if seconds is not None:
+        task += " " + W["video_ids"]
         task += " " + W["edit_video"].format(low=MIN_SECONDS, high=MAX_SECONDS, current=seconds)
     language = W["language_edit"].format(what=what)
     system, user = _node_messages(instructions, step, language, task, references, decisions)
@@ -689,6 +721,33 @@ def _node_messages(
     user = [decisions_block(decisions)] if decisions else []
     user += [_tag("reference", _body(r), id=r.name or "") for r in references]
     return "\n\n".join(parts), user
+
+
+def text_messages(
+    instructions: Instructions,
+    step: WorkflowStep,
+    request: str,
+    references: list[Piece],
+    decisions: list[Piece],
+    *,
+    name: str | None,
+    position: int,
+    total: int,
+    prompt: str,
+) -> tuple[str, str]:
+    """One workflow text result, whether planned in a batch or regenerated by hand."""
+    task = W["write_text"]
+    if not request.strip():
+        task += " " + W["no_request"]
+    system, user = _node_messages(
+        instructions, step, W["language_run"], task, references, decisions
+    )
+    if request.strip():
+        user.append(_tag("request", request))
+    user.append(
+        _tag("node_prompt", prompt, id=name or "", position=str(position), total=str(total))
+    )
+    return system, "\n\n".join(user)
 
 
 def redo_messages(
@@ -721,7 +780,7 @@ def redo_messages(
     if existing:
         task += " " + W["existing"]
     if video and (directions := video_directions([video])):
-        task += "\n" + directions
+        task += "\n" + directions + " " + W["video_ids"]
     language = W["language_redo"].format(what=what)
     system, user = _node_messages(instructions, step, language, task, references, decisions)
     user += [_tag("existing", _body(e), id=e.name or "") for e in existing]
@@ -732,7 +791,7 @@ def redo_messages(
     return system, "\n\n".join(user) or task
 
 
-def parse_edit(answer: str) -> tuple[str, int | None]:
+def parse_edit(answer: str) -> RunItem:
     """The new text and (a video's) length from an edit's answer. Raises
     RunFormatError if there's no text."""
     try:
@@ -742,4 +801,5 @@ def parse_edit(answer: str) -> tuple[str, int | None]:
     text = str(data.get("content") or "").strip() if isinstance(data, dict) else ""
     if not text:
         raise RunFormatError("the model returned no text")
-    return text, clamp_seconds(data.get("seconds"))
+    uses = tuple(name for name in data.get("uses", []) if isinstance(name, str))
+    return RunItem(text, seconds=clamp_seconds(data.get("seconds")), uses=uses)

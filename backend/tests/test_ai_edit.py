@@ -48,7 +48,7 @@ def test_a_video_edit_gets_its_length_and_returns_one(client, fake_text):
     call = fake_text.calls[-1]
     assert "4, unless the <change> asks for another length" in call["system"]  # its own: 4 s
     assert "Keep existing audio directions" in call["system"]
-    assert call["spec"].schema["required"] == ["content", "seconds"]
+    assert call["spec"].schema["required"] == ["content", "seconds", "uses"]
     # Other kinds are never asked for one.
     image = new_node(client, project, prompt="a fox")
     assert ai_edit(client, image["id"], "red").json()["seconds"] is None

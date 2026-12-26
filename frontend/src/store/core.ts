@@ -61,7 +61,7 @@ export const pendingPrompts = new Map<string, string>();
 /** Prompts being saved: the newest sent for each node, until it has landed. */
 const sentPrompts = new Map<string, string>();
 /** Each node's saves, one after another so they land in the order typed. */
-const promptSaves = new Map<string, Promise<void>>();
+const promptSaves = new Map<string, Promise<boolean>>();
 /** How often each node's prompt has been typed in. */
 export const promptEdits = new Map<string, number>();
 
@@ -170,6 +170,7 @@ export function createCore(set: SetState, get: GetState) {
     const local = get().nodes[nodeId];
     if (node && local) putNode({ ...node, prompt: keep(nodeId, local.prompt, node.prompt) });
     if (node && changesLinks(body)) await refreshLinks();
+    return !!node;
   }
 
   /** Whether a node update can change links (or other nodes' prompts). */
@@ -179,7 +180,7 @@ export function createCore(set: SetState, get: GetState) {
 
   /**
    * Reload links, and nodes' IDs and prompts, from the server. Links follow
-   * prompts there ("@ID"), and renaming an ID rewrites other prompts, so
+   * prompts there, and renaming an ID rewrites other prompts, so
    * after any such change the server is the source of truth. Typing that is
    * not saved yet is kept. `settings`: nodes' settings too.
    */
@@ -222,6 +223,7 @@ export function createCore(set: SetState, get: GetState) {
       const selected = new Set(s.flowEdges.filter((e) => e.selected).map((e) => e.id));
       return {
         nodes,
+        runs: runsOf(graph),
         edges: graph.edges,
         flowEdges: graph.edges.map((e) => ({ ...toFlowEdge(e), selected: selected.has(e.id) })),
       };
@@ -242,10 +244,15 @@ export function createCore(set: SetState, get: GetState) {
       patchNode(nodeId, { prompt }),
     );
     promptSaves.set(nodeId, save);
-    await save;
+    const success = await save;
     if (promptSaves.get(nodeId) === save) {
       promptSaves.delete(nodeId);
       sentPrompts.delete(nodeId);
+      if (!success && !pendingPrompts.has(nodeId) && get().nodes[nodeId]) {
+        pendingPrompts.set(nodeId, prompt);
+        if (before !== undefined) promptBefore.set(nodeId, before);
+        return;
+      }
       if (!pendingPrompts.has(nodeId)) {
         set((s) => {
           const { [nodeId]: _, ...rest } = s.unsavedPrompts;

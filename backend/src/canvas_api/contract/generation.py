@@ -98,6 +98,8 @@ class JobInput(CompleteModel):
     refs: list[ResolvedRef] = Field(default_factory=list)
     # Text jobs: the instructions given to the model before the prompt.
     system: str = ""
+    # In attachment order, frozen with the prompt. Absent in older jobs.
+    text_image_names: list[str | None] = Field(default_factory=list)
     # Unused: kept so older jobs still read. (Labels like "image 1" or
     # "图片1" now follow the prompt's own script.)
     language: Language = Language.en

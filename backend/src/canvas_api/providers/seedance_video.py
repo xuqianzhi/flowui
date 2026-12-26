@@ -33,7 +33,7 @@ from typing import Any
 
 import httpx
 
-from ..contract import MediaKind, VideoParams
+from ..contract import MediaKind, Provider, VideoParams
 from .ark_safety import (
     TASKS_PATH,
     cancel_if_queued,
@@ -47,7 +47,7 @@ from .base import (
     GenerationResult,
     ProviderError,
     RefFile,
-    label_mentions,
+    video_prompt,
 )
 from .billing_safety import GaveUp, MaybeCreated, TimedOut, download, read, send_once
 from .media import mp4_info
@@ -144,8 +144,7 @@ class SeedanceVideoGenerator:
         if len(videos) > MAX_VIDEOS:
             raise ProviderError(f"Seedance takes at most {MAX_VIDEOS} reference videos")
 
-        prompt = label_mentions(request.prompt, images, lambda n: f"图片{n}")
-        prompt = label_mentions(prompt, videos, lambda n: f"视频{n}")
+        prompt = video_prompt(request.prompt, request.files, Provider.seedance)
         content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         content += [_image_block(f) for f in images]
         content += [_video_block(f) for f in videos]

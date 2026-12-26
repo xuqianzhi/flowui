@@ -78,6 +78,15 @@ def test_text_references_are_inlined_at_their_mentions():
     assert planned.job_input.refs[0].output_id == "out_s"
 
 
+@pytest.mark.parametrize("kind", ["text", "image"])
+def test_non_video_prompts_still_inline_repeated_references(kind):
+    target = node("nod_t", kind, "soup then soup")
+    source = ref("nod_s", "text", text="clear broth")
+    source.node.name = "soup"
+    result = plan(target, [source]).job_input
+    assert result.prompt == "clear broth then clear broth"
+
+
 def test_cycle_detection():
     from canvas_api.contract import Edge
 

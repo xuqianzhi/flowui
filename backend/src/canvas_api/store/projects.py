@@ -176,11 +176,6 @@ class ProjectsMixin:
                 "ORDER BY created_at, id",
                 project_id,
             )
-            edges = self._all(
-                "SELECT * FROM edges WHERE project_id = ? AND deleted_at IS NULL "
-                "ORDER BY created_at, id",
-                project_id,
-            )
             outputs = self._all(
                 "SELECT o.* FROM outputs o JOIN nodes n ON n.id = o.node_id "
                 "WHERE n.project_id = ? AND n.deleted_at IS NULL "
@@ -196,18 +191,15 @@ class ProjectsMixin:
             # deleted): switching back to a workflow with them shows them again.
             steps = {step.key for step in project.workflow.steps}
             shown = {
-                r["id"]
+                r["id"]: r
                 for r in nodes
                 if r["workflow_step"] is None or r["workflow_step"] in steps
             }
+
             return ProjectGraph(
                 project=project,
-                nodes=[self._node(r) for r in nodes if r["id"] in shown],
-                edges=[
-                    self._edge(r)
-                    for r in edges
-                    if r["source_node_id"] in shown and r["target_node_id"] in shown
-                ],
+                nodes=[self._node(r) for r in shown.values()],
+                edges=self.project_edges(project_id, shown),
                 outputs=[self._output(r) for r in outputs if r["node_id"] in shown],
                 active_jobs=[self._job(r) for r in jobs if r["node_id"] in shown],
                 runs=[run for run in self.list_runs(project_id) if run.step in steps],

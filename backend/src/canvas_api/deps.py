@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.concurrency import run_in_threadpool
 
 from .auth import Authenticator, User
@@ -117,6 +117,17 @@ def no_edit_lock(endpoint):
 def _not_found(kind: str, value: str) -> ApiError:
     what = kind.replace("_", " ")
     return ApiError(404, ErrorCode.not_found, f"{what} {value} not found", {"id": value})
+
+
+ReferenceVersion = Annotated[
+    int,
+    Header(
+        alias="X-FlowUI-References",
+        description="Video text references: 1 accepts bare IDs, 2 requires @{name}.",
+        ge=1,
+        le=2,
+    ),
+]
 
 
 async def authorize(request: Request, user: UserDep) -> None:

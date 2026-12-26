@@ -3,13 +3,14 @@ from __future__ import annotations
 import base64
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from ..contract import MediaKind, NodeParams, Operation, Provider
+from ..contract import MediaKind, NodeParams, Operation, Provider, ResolvedRef
 from ..domain.graph import MENTION
+from ..domain.workflow import has_cjk, image_label
 from .media import compact_image, fit_aspect
 
 log = logging.getLogger(__name__)
@@ -114,6 +115,8 @@ class GenerationRequest:
     end_user: str = ""
     # Text jobs: instructions before the prompt.
     system: str = ""
+    # Workflow text outputs use project IDs in place of temporary image labels.
+    text_image_names: list[str | None] = field(default_factory=list)
     # Long-running providers (video) report their task id through
     # `on_submitted`, so a restarted worker can pass it back as
     # `resume_task_id` and keep polling instead of submitting (and paying)
@@ -145,7 +148,9 @@ class GenerationResult:
     duration_s: float | None = None
 
 
-def label_mentions(prompt: str, files: list[RefFile], label: Callable[[int], str]) -> str:
+def label_mentions(
+    prompt: str, files: Sequence[RefFile | ResolvedRef], label: Callable[[int], str]
+) -> str:
     """Replace each ``@{node id}`` mention of a referenced file with a label
     for its position, e.g. ``label=lambda n: f"image {n}"`` (1-based).
 
@@ -159,6 +164,18 @@ def label_mentions(prompt: str, files: list[RefFile], label: Callable[[int], str
         return label(number) if number else match.group(0)
 
     return MENTION.sub(replace, prompt)
+
+
+def video_prompt(prompt: str, refs: Sequence[RefFile | ResolvedRef], provider: Provider) -> str:
+    """The exact text for live video providers and preview. No file reads."""
+    images = [r for r in refs if r.kind == MediaKind.image]
+    videos = [r for r in refs if r.kind == MediaKind.video]
+    if provider == Provider.seedance:
+        prompt = label_mentions(prompt, images, lambda n: f"图片{n}")
+        return label_mentions(prompt, videos, lambda n: f"视频{n}")
+    video_name = "视频" if has_cjk(prompt) else "video "
+    prompt = label_mentions(prompt, images, lambda n: image_label(n, prompt))
+    return label_mentions(prompt, videos, lambda n: f"{video_name}{n}")
 
 
 class Generator(Protocol):
