@@ -1,7 +1,26 @@
 # FlowUI
 
-A canvas for AI generation. Each node takes a prompt and generates text, an
-image or a video, and can reference other nodes' outputs.
+FlowUI is a visual workspace for creating images and video. Connect a prompt to an image, use that image as the first frame of a clip, and keep the original steps on the canvas so you can try a different direction.
+
+**[Workflow guide](frontend/README.md#the-workflow) · [Local backend](#backend) · [API contract](contract/README.md) · [Deployment](DEPLOY.md)**
+
+## A workflow you can try
+
+1. **Write a brief.** Start a project with a scene such as “A coastal road just before sunset.” Ask for two image prompts.
+2. **Review before rendering.** Edit the wording and choose which prompt to render. The canvas keeps the link between the prompt and its result.
+3. **Reuse the image.** Connect the result to a video node and describe a camera move. To explore another shot, connect the same image to a second node.
+
+## How it works
+
+| Layer | Responsibility |
+| --- | --- |
+| [React and TypeScript](frontend/) | Edit the graph, review prompts and track jobs through a typed API client. |
+| [Python and FastAPI](backend/src/canvas_api/) | Run [workflow steps](backend/src/canvas_api/domain/workflow.py), coordinate providers and expose job progress. |
+| [PostgreSQL](backend/) | Persist project state and billing records. Media files live on disk locally and in Cloud Storage when deployed. |
+
+A video provider can accept a paid request just before the API restarts. FlowUI stores the provider request and checks its status on recovery. The [retry rules](backend/src/canvas_api/providers/billing_safety.py) explain how it avoids sending a second paid request when delivery is uncertain.
+
+## Providers and project layout
 
 - Text: OpenAI. Images: OpenAI and OpenRouter. Video: OpenRouter (or Seedance on
   Volcengine Ark without an OpenRouter key; admins can also pick it there). The
