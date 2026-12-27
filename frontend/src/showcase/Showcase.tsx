@@ -1,3 +1,4 @@
+import { track } from "../analytics";
 // The guided demo, reached from the landing page: the real app on a published
 // air-conditioner ad project (GET /api/demos), run against a pretend API in the
 // browser (demoServer.ts), with a guide pointing at the next thing to click
@@ -53,6 +54,7 @@ export function Showcase({
   onExit: () => void;
   onSignUp: () => void;
 }) {
+  useEffect(() => { track("demo_started"); }, []);
   // A fresh demo each time it starts (or starts over).
   const [run, setRun] = useState(0);
   const [askSignUp, setAskSignUp] = useState(false);
@@ -61,6 +63,7 @@ export function Showcase({
   const openFailed = useCanvas((s) => s.load.status === "error");
   const failed = fetchFailed || openFailed;
   const ready = useCanvas((s) => s.load.status === "ready" && s.project?.id === DEMO_PROJECT_ID);
+  useEffect(() => { if (ready) track("demo_opened"); }, [ready]);
   useUndoKeys();
   const basic = useShownView() === "basic";
   const done = useDemoDone();

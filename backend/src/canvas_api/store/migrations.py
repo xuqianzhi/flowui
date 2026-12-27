@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .schema import MIGRATIONS, TABLES
+from .schema import ANALYTICS_SCHEMA, MIGRATIONS, TABLES
 
 # Only one API instance migrates at a time (an arbitrary, fixed lock number).
 _LOCK = 4_242_001
@@ -24,5 +24,6 @@ class MigrationsMixin:
                     continue
                 db.raw(sql)
                 db.execute("UPDATE schema_version SET version = ?", (number,))
+            db.raw(ANALYTICS_SCHEMA)
             for table in [*TABLES, "schema_version"]:
                 db.raw(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")

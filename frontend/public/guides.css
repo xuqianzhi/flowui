@@ -1,0 +1,31 @@
+*, *::before, *::after { box-sizing: border-box; }
+.guide .logo { width: auto; height: 25px; }
+html, body { height: auto; overflow: auto; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); }
+.guide { max-width: 1100px; margin: auto; padding: 0 clamp(22px, 5vw, 70px); }
+.guide header, .guide nav, .guide footer { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 22px 0; font-size: 15px; }
+.guide header { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.guide footer { margin-top: 58px; border-top: 1px solid var(--border); }
+.guide a { color: inherit; text-underline-offset: 4px; }
+.guide .guide-cta { display: inline-block; text-decoration: none; padding: 12px 22px; border-radius: 30px; color: var(--surface); background: #174738; font-weight: 600; }
+.guide .guide-cta:hover { background: #22624f; }
+.guide section { margin: 32px 0 76px; }
+.guide h1, .guide h2 { margin: 0 0 24px; font: 400 clamp(48px, 6vw, 78px)/1.03 var(--display); text-wrap: balance; }
+.guide h2 { font-size: clamp(38px, 4.5vw, 58px); }
+.guide h3 { font-size: 20px; line-height: 1.2; }
+.guide p { max-width: 68ch; margin: 12px 0 24px; }
+.guide-intro, .guide ol { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6%; align-items: center; }
+.guide figure { margin: 0; text-align: center; font-size: 14px; }
+.guide video, .guide li img { background: #ece4cf; display: block; width: 100%; border-radius: 18px; margin-bottom: 14px; }
+.guide video { max-height: 450px; aspect-ratio: 4/3; background: #112f29; }
+.guide ol { list-style: none; padding: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 28px; }
+.guide li img { object-fit: cover; }
+.guide details { border-top: 1px solid var(--border); padding: 18px 0; }
+.guide summary { cursor: pointer; font-weight: 600; }
+@media(max-width: 760px) {
+  .guide-intro, .guide ol { grid-template-columns: 1fr; gap: 24px; }
+  .guide section { margin: 20px 0 48px; }
+  .guide .logo { height: 20px; }
+}
+html:has(.guide), body:has(.guide) { height: auto; overflow: visible; }
+body:has(.guide) #root { height: auto; }

@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, Request
 
 from . import __version__, errors, logs
 from .ads import MetaEvents
+from .analytics.google import Google
 from .auth import Authenticator
 from .billing.stripe import Stripe
 from .catalog import Catalog
@@ -170,6 +171,16 @@ def create_app(
         # Before the worker resumes anything: its jobs aren't refunded by this.
         if refunded := store.refund_unfinished():
             log.warning("refunded %d charges left unfinished", refunded)
+        reporting = None
+        if (
+            resolved.ga4_id
+            and resolved.ga4_secret
+            and not resolved.dev_auth
+            and resolved.app_url == "https://flowui.studio"
+            and not resolved.fake_generators
+        ):
+            store.conversions.provider = Google(resolved.ga4_id, resolved.ga4_secret)
+            reporting = asyncio.create_task(store.conversions.dispatch())
         await worker.start()
         # On Cloud Run, which may run no instance while the app sits idle.
         awake = None
@@ -186,6 +197,9 @@ def create_app(
             for task in list(app.state.tasks):
                 task.cancel()
             await worker.stop()
+            if reporting:
+                reporting.cancel()
+                await asyncio.gather(reporting, return_exceptions=True)
             store.close()
 
     app = FastAPI(

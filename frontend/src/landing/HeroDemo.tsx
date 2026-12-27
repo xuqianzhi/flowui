@@ -55,7 +55,7 @@ export function HeroDemo() {
       aria-label="Example: three topics go through one workflow and come out as three videos"
     >
       <div className="line__column">
-        <h3>Topics</h3>
+        <h2>Topics</h2>
         <ol className="line__topics">
           {EXAMPLES.map((item, i) => (
             <li key={item.name} className={topicClass(i)}>
@@ -67,7 +67,7 @@ export function HeroDemo() {
       </div>
 
       <div className="line__column line__column--workflow">
-        <h3>Your workflow</h3>
+        <h2>Your workflow</h2>
         <MiniWorkflow
           scenes={example.scenes.slice(0, 3)}
           images={example.images}
@@ -77,7 +77,7 @@ export function HeroDemo() {
       </div>
 
       <div className="line__column">
-        <h3>Finished videos</h3>
+        <h2>Finished videos</h2>
         <ol className="line__shelf">
           {EXAMPLES.map((item, i) => (
             <li key={item.name} className={i < made ? "is-in" : undefined}>

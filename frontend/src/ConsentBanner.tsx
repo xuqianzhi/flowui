@@ -1,27 +1,49 @@
-// Asks, once, whether Meta's ad pixel may load (see metaPixel.ts). Shown only
-// in builds that have a pixel; the choice is kept in this browser and can be
-// changed from "Ad cookie settings" at the bottom of the home page.
-import { useSyncExternalStore } from "react";
-import { isAsking, onConsentChange, setConsent } from "./metaPixel";
+import { useState, useSyncExternalStore } from "react";
+import { setConsent } from "./analytics";
+import {
+  choices, dismiss, isAsking, measurementId, onConsentChange, pixelId, storageFailed, trackingEnabled,
+} from "./analytics/consent";
+import { useT } from "./i18n";
+import "./consent.css";
+
+function Preferences() {
+  const t = useT();
+  const [ads, setAds] = useState(choices().ads);
+  const [analytics, setAnalytics] = useState(choices().analytics);
+  const failed = useSyncExternalStore(onConsentChange, storageFailed);
+  return (
+    <aside className="consent" role="dialog" aria-label={t("cookies_title")}>
+      <strong>{t("cookies_title")}</strong>
+      {!trackingEnabled || failed ? (
+        <>
+          <p role="status">{t(failed ? "cookies_storage" : "cookies_off")}</p>
+          <div className="consent__buttons">
+            <button className="consent__decline" onClick={dismiss}>{t("close")}</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>{t("cookies_help")} <a href="/privacy">{t("legal_privacy")}</a></p>
+          {measurementId && <label>
+            <input type="checkbox" checked={analytics} onChange={e => setAnalytics(e.target.checked)} />
+            {t("cookies_analytics")}
+          </label>}
+          {pixelId && <label>
+            <input type="checkbox" checked={ads} onChange={e => setAds(e.target.checked)} />
+            {t("cookies_ads")}
+          </label>}
+          <div className="consent__buttons">
+            <button className="consent__decline" onClick={() => setConsent(false, false)}>{t("cookies_decline")}</button>
+            <button className="consent__decline" onClick={() => setConsent(ads, analytics)}>{t("cookies_save")}</button>
+            <button className="consent__accept" onClick={() => setConsent(true, true)}>{t("cookies_accept")}</button>
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}
 
 export function ConsentBanner() {
   const asking = useSyncExternalStore(onConsentChange, isAsking);
-  if (!asking) return null;
-  return (
-    <div className="consent" role="dialog" aria-label="Ad cookies">
-      <p>
-        We'd like to use Meta's advertising pixel to see which of our ads bring visitors and
-        signups. It sets cookies and sends Meta your visit, device details and signup.{" "}
-        <a href="/privacy.html">Privacy policy</a>
-      </p>
-      <div className="consent__buttons">
-        <button type="button" className="consent__decline" onClick={() => setConsent("denied")}>
-          Decline
-        </button>
-        <button type="button" className="consent__accept" onClick={() => setConsent("granted")}>
-          Accept
-        </button>
-      </div>
-    </div>
-  );
+  return asking ? <Preferences /> : null;
 }

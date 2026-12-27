@@ -1,6 +1,7 @@
 // Signing in, and the gate in front of the app: nothing else renders (or
 // calls the API) until the backend has said this account may use it.
 import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { track } from "../analytics";
 import { api, ApiError, unwrap } from "../api/client";
 import {
   dropLink,
@@ -28,7 +29,9 @@ export function SignInGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   // Which of the two the sign-in page was opened for.
-  const [signingIn, setSigningIn] = useState<"in" | "up" | null>(null);
+  const [signingIn, setSigningIn] = useState<"in" | "up" | null>(() =>
+    location.hash === "#/signup" ? "up" : location.hash === "#/signin" ? "in" : null,
+  );
   const showcase = useAt(showcaseHref);
   const email = state.status === "signed_in" ? state.email : null;
   const allowed = state.status === "signed_in" ? state.allowed : null;
@@ -62,6 +65,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
           creating={signingIn === "up"}
           onBack={() => {
             if (state.link) dropLink();
+            if (["#/signup", "#/signin"].includes(location.hash)) location.replace(homeHref);
             setSigningIn(null);
           }}
           onCancelLink={() => {
@@ -139,6 +143,9 @@ function SignInPage({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(startCreating);
+  useEffect(() => {
+    if (creating && !confirming) track("signup_started");
+  }, [creating, confirming]);
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();

@@ -13,7 +13,7 @@ const watchReducedMotion = (changed: () => void) => {
 
 /** The visitor asked their device for less motion. */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(watchReducedMotion, () => reducedMotion().matches);
+  return useSyncExternalStore(watchReducedMotion, () => reducedMotion().matches, () => false);
 }
 
 /** Animations run only while their element is on screen. */

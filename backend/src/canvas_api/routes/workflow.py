@@ -185,7 +185,9 @@ async def run_step(
     except BaseException:
         spending.refund(charges)
         raise
-    task = asyncio.create_task(_finish_run(run, store, worker, text_model, spending, charges))
+    task = asyncio.create_task(
+        _finish_run(run, store, worker, text_model, spending, charges, user.id)
+    )
     tasks: set[asyncio.Task] = request.app.state.tasks
     tasks.add(task)
     task.add_done_callback(tasks.discard)
@@ -442,7 +444,7 @@ class _Asked:
 
 
 async def _finish_run(
-    run: _Run, store, worker, text_model, spending, charges: list[str]
+    run: _Run, store, worker, text_model, spending, charges: list[str], actor: str
 ) -> None:
     """The slow part of a run (the text model), then its new nodes. The
     database work runs in threads, off the event loop."""
@@ -470,6 +472,8 @@ async def _finish_run(
                 await run_in_threadpool(_record_cost, store, charges, usage)
         cancelled = await run_in_threadpool(_save_run, store, run, items)
         await run_in_threadpool(spending.settle, charges)
+        if not run.media:
+            await run_in_threadpool(store.conversions.generated, "text", user=actor)
         for job_id in cancelled:
             worker.abort(job_id)
     except ProviderError as exc:

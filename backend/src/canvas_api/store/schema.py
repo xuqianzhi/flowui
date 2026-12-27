@@ -1,7 +1,6 @@
-"""The Postgres schema, as numbered migrations (see migrations.py).
-
-Timestamps are ISO-8601 text (they sort correctly and match the API), and
-JSON values are text, as the store reads and writes them whole.
+"""Postgres schema. The numbered migrations use ISO-8601 text timestamps.
+The independent analytics schema runs idempotently under the same lock and
+uses TIMESTAMPTZ for scheduling. JSON values are stored as text.
 """
 
 # Each entry runs once, in order, in one transaction. Never edit an entry
@@ -537,6 +536,62 @@ UPDATE collections SET node_defaults = jsonb_set(node_defaults::jsonb, '{video}'
 """,
 ]
 
+# This independent feature also runs on databases with other application
+# migrations. Never claim a version from the main migration sequence.
+ANALYTICS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ad_purchase_claims (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    payment_key TEXT PRIMARY KEY
+);
+ALTER TABLE ad_purchase_claims ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE ad_purchase_claims ADD COLUMN IF NOT EXISTS retry_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS ad_claims_by_user ON ad_purchase_claims(user_id);
+CREATE TABLE IF NOT EXISTS tracking_choices (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    decided_at BIGINT NOT NULL,
+    granted BOOLEAN NOT NULL,
+    PRIMARY KEY (user_id, provider)
+);
+CREATE TABLE IF NOT EXISTS analytics_profiles (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    public_id TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL,
+    first_touch TEXT NOT NULL,
+    last_touch TEXT NOT NULL
+);
+ALTER TABLE analytics_profiles ADD COLUMN IF NOT EXISTS last_touch_at BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS analytics_receipts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES analytics_profiles(user_id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    retry_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS analytics_refunds (
+    user_id TEXT NOT NULL REFERENCES analytics_profiles(user_id) ON DELETE CASCADE,
+    transaction_id TEXT NOT NULL,
+    total_cents BIGINT NOT NULL,
+    reported_cents BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, transaction_id)
+);
+CREATE TABLE IF NOT EXISTS analytics_events (
+    user_id TEXT NOT NULL REFERENCES analytics_profiles(user_id) ON DELETE CASCADE,
+    event_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    retry_at TIMESTAMPTZ DEFAULT now(),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_id, event_key)
+);
+ALTER TABLE analytics_events ADD COLUMN IF NOT EXISTS outcome TEXT;
+ALTER TABLE analytics_events ADD COLUMN IF NOT EXISTS requires_sale TEXT;
+CREATE INDEX IF NOT EXISTS analytics_pending ON analytics_events(retry_at)
+    WHERE retry_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS analytics_event_key ON analytics_events(event_key);
+"""
+
 # Row-level security with no policies on every table: Supabase's public Data
 # API (if ever turned on) can't read or write anything. The API connects as
 # the tables' owner, which RLS doesn't apply to.
@@ -569,4 +624,10 @@ TABLES = [
     "trial_claims",
     "free_months",
     "collection_asset_nodes",
+    "ad_purchase_claims",
+    "tracking_choices",
+    "analytics_receipts",
+    "analytics_profiles",
+    "analytics_refunds",
+    "analytics_events",
 ]

@@ -595,10 +595,13 @@ class BillingMixin:
     def event_seen(self, event_id: str) -> bool:
         return self._one("SELECT 1 AS x FROM stripe_events WHERE id = ?", event_id) is not None
 
-    def record_event(self, event_id: str) -> None:
+    def record_event(self, event_id: str, receipt=None) -> bool:
         with self._tx() as db:
-            db.execute(
+            new = db.execute(
                 "INSERT INTO stripe_events (id, created_at) VALUES (?, ?) "
-                "ON CONFLICT (id) DO NOTHING",
+                "ON CONFLICT (id) DO NOTHING RETURNING id",
                 (event_id, _ts(now())),
-            )
+            ).fetchone()
+            if new and receipt:
+                self.conversions.stage(db, receipt)
+            return bool(new)

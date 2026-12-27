@@ -7,7 +7,7 @@
 | Sign-in | Firebase Auth (Google, emailed link, optional password) |
 | Images and videos | Cloud Storage for Firebase, bucket `flowui-studio.firebasestorage.app` |
 | Database | Supabase Postgres (session pooler) |
-| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `openrouter-api-key`; `stripe-secret-key` and `stripe-webhook-secret` once pushed |
+| Secrets | Secret Manager: `openai-api-key`, `ark-api-key`, `database-url`, `canvas-url-secret`, `openrouter-api-key`; optional `stripe-secret-key`, `stripe-webhook-secret`, `meta-capi-token` and `ga4-api-secret` once pushed |
 
 Firebase Hosting forwards `/api/**` to Cloud Run, so the app and the API share
 one address (no CORS). The API runs as **at most one instance**. With
@@ -51,7 +51,7 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
    ```
 
 3. **Secrets.** Copies `OPENAI_API_KEY`, `ARK_API_KEY`, `OPEN_ROUTER_KEY`,
-   `DATABASE_URL` and, when set, the two `STRIPE_LIVE_*` values from
+   `DATABASE_URL` and, when set, both `STRIPE_LIVE_*` values, `META_CAPI_TOKEN` and `GA4_API_SECRET` from
    `backend/.env` into Secret Manager without printing them, and creates the
    media-link signing secret. **Both `ARK_API_KEY` and `OPEN_ROUTER_KEY` must be
    set:**
@@ -70,9 +70,10 @@ Run everything from the repo root, on your Mac, signed in to `gcloud` and
 
    It ends with a health check (`"status": "ok"`).
 
-5. **Frontend.** Builds with `frontend/.env.local` (the Firebase web config, and
-   `VITE_META_PIXEL_ID` for the Meta ad pixel: without it the pixel is not in the
-   build) and publishes Hosting and the Storage rules:
+5. **Frontend.** Builds with `frontend/.env.local` and publishes Hosting and the Storage rules.
+   This script enables public indexing. A plain `npm run build` produces a non-indexable preview.
+   See [SEO and conversions](SEO-ANALYTICS.md) for Search Console verification, optional GA4 and
+   Meta IDs, privacy review and post-release checks.
 
    ```bash
    deploy/frontend.sh
@@ -206,6 +207,14 @@ Do these in order.
 6. **Turn it on:** `deploy/push-secrets.sh`, then `deploy/backend.sh` (it
    attaches the Stripe secrets once both exist) and `deploy/frontend.sh`.
 
+**Google Analytics (optional).** Use the web stream’s `G-…` measurement ID for
+`VITE_GA4_MEASUREMENT_ID` in `frontend/.env.local` and `GA4_MEASUREMENT_ID` in
+`deploy/deploy.env`. Keep the matching Measurement Protocol secret in
+`backend/.env` as `GA4_API_SECRET`. The backend deployment requires
+`ga4-api-secret` in Secret Manager when the measurement ID is set. Review all
+configured secrets before running `deploy/push-secrets.sh`, which versions
+every populated secret. Leave both IDs empty to disable GA4.
+
 **Meta Conversions API (optional).** Reports signups and purchases to Meta from
 the server, for people who accepted the ad cookies (the frontend also needs
 `VITE_META_PIXEL_ID`, see step 5). In Events Manager → the pixel → Settings →
@@ -239,6 +248,7 @@ keeps it always up, so nobody waits for a start.
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Secret Manager, once both are pushed |
 | `META_PIXEL_ID`, `META_TEST_EVENT_CODE` | the same names (default pixel: Flow UI Pixel; no test code) |
 | `META_CAPI_TOKEN` | Secret Manager, once pushed |
+| `GA4_MEASUREMENT_ID`, `GA4_API_SECRET` | Optional `G-…` measurement ID from `deploy/deploy.env` and matching `ga4-api-secret` from Secret Manager |
 | `CANVAS_LIMIT_*_PER_DAY`, `CANVAS_GENERATION_OFF` | `LIMIT_*`, `GENERATION_OFF` |
 
 Service shape: `--max-instances 1 --no-cpu-throttling` (CPU stays on while an

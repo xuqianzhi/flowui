@@ -15,7 +15,11 @@ import {
   GoogleAuthProvider,
   deleteUser,
   getAdditionalUserInfo,
-  getAuth,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
+  initializeAuth,
   isSignInWithEmailLink,
   onIdTokenChanged,
   sendEmailVerification,
@@ -30,7 +34,7 @@ import {
 } from "firebase/auth";
 import { create } from "zustand";
 import { APP_NAME } from "./appName";
-import { sourceQuery, trackSignup } from "./metaPixel";
+import { sourceQuery, trackSignup } from "./analytics";
 
 const env = import.meta.env;
 const firebaseConfig = {
@@ -58,7 +62,7 @@ export type AuthState =
       or no longer works ("failed"). */
   | { status: "signed_out"; error?: string; link?: "confirm" | "failed" }
   /** Signed in; `allowed` once /api/me has said yes (false: no access). */
-  | { status: "signed_in"; email: string; allowed: boolean | null };
+  | { status: "signed_in"; uid?: string; email: string; allowed: boolean | null };
 
 interface AuthStore {
   state: AuthState;
@@ -161,7 +165,9 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   async signIn(email) {
     if (firebaseAuth) {
       try {
-        const result = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+        const result = await signInWithPopup(
+          firebaseAuth, new GoogleAuthProvider(), browserPopupRedirectResolver,
+        );
         // Google serves both "sign in" and "sign up": only a new account counts.
         if (getAdditionalUserInfo(result)?.isNewUser) trackSignup(result.user.uid);
       } catch (error) {
@@ -239,7 +245,10 @@ async function openedByLink(): Promise<void> {
 /** Start listening for the remembered sign-in (once, before rendering). */
 export function startAuth(): void {
   if (USES_FIREBASE) {
-    firebaseAuth = getAuth(initializeApp(firebaseConfig));
+    // Keep Firebase's browser persistence order. Load the popup iframe only on Google sign-in.
+    firebaseAuth = initializeAuth(initializeApp(firebaseConfig), {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    });
     if (isSignInWithEmailLink(firebaseAuth, location.href)) {
       emailLink = location.href;
       void openedByLink();
@@ -255,7 +264,7 @@ export function startAuth(): void {
       // An account made by phone number has no email until one is added.
       const who = user.email ?? user.phoneNumber ?? "";
       if (current.status !== "signed_in" || current.email !== who) {
-        useAuth.setState({ state: { status: "signed_in", email: who, allowed: null } });
+        useAuth.setState({ state: { status: "signed_in", uid: user.uid, email: who, allowed: null } });
       }
     });
     return;

@@ -237,6 +237,7 @@ class FakeStripe:
         # What Stripe itself lists for the customer.
         self.listed: list[dict] = []
         self.open_checkouts: list[dict] = []
+        self.checkout = {"url": "https://checkout.example/s"}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/v1")
@@ -244,7 +245,7 @@ class FakeStripe:
             self.posts.append((path, dict(parse_qsl(request.content.decode()))))
             answers = {
                 "/customers": {"id": "cus_1"},
-                "/checkout/sessions": {"url": "https://checkout.example/s"},
+                "/checkout/sessions": self.checkout,
                 "/billing_portal/sessions": {"url": "https://portal.example/s"},
             }
             if path.endswith("/expire"):

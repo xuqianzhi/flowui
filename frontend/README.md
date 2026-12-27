@@ -47,14 +47,12 @@ Or by hand: `cd backend && docker compose up -d api`, then
 - **Signed in:** the app opens at your collections. "FlowUI" at the top left
   goes back to the landing page (`#/home`), where "Dashboard" returns.
 - **Browser errors** are sent to the server log (`src/reportErrors.ts`).
-- **Ad pixel and consent:** `src/metaPixel.ts` loads Meta's pixel only when the build has
-  `VITE_META_PIXEL_ID` *and* the visitor accepted it in `ConsentBanner.tsx` (their choice is kept in
-  the browser; "Ad cookie settings" in the landing footer reopens it). Without an ID, nothing shows
-  and nothing loads. For signed-in visitors who accepted, it also tells the server their choice and
-  signup (`/api/track/*`, which reports to Meta's Conversions API: `backend/src/canvas_api/ads.py`),
-  with the `utm_*` and `fbclid` of the link they came by; declining sends nothing. Those tags travel
-  inside the emailed sign-in link, which may open in another browser; a signup there is reported once
-  cookies are accepted.
+- **SEO and conversions.** The public build renders the landing page and guides at build time.
+  The site's Cookie settings dialog asks separately about analytics and advertising.
+  The guide entry point skips the main application and loads consent code only when configured.
+  In development Vite resolves the three clean policy URLs to their public HTML files.
+  Only configured providers with consent load on the production domain. See
+  [SEO and conversions](../SEO-ANALYTICS.md) for setup, event definitions and verification.
 - **Legal pages:** `/terms`, `/refunds` and `/privacy`, plain pages in `public/`,
   linked from the landing page, the sign-in page and the account page.
 - **Language:** **English / 中文** under **Account**, at the bottom of the home page's left menu.
@@ -322,7 +320,8 @@ src/
               Billing.tsx, Plans.tsx, OutOfCredits.tsx, AccountContacts.tsx,
               SiteHeader.tsx (the header, with Logo.tsx and assets/logo.svg)
   reportErrors.ts  sends browser errors to the server log
-  metaPixel.ts  Meta's ad pixel and ad signup/consent calls, only after consent; ConsentBanner.tsx asks for it
+  analytics/  consent, attribution, GA4, Meta and account sync via /api/track/*
+  seo/        public page definitions, guide content and private route indexing rules
   SignedInApp.tsx  the signed-in app, loaded after sign-in (App.tsx is the sign-in gate)
   store/      billing.ts (models, balance, who pays); and the open project's
               state and every API call:
@@ -348,9 +347,10 @@ src/
               ManualForm.tsx (Provide my own), confirm.ts
   theme.css   Porcelain colors for the library, editors and landing page
   styles.css  layout and components
+  consent.css shared cookie settings dialog for app and guide pages
 public/porcelain.css shared palette and typefaces from public/fonts/
-public/              served as they are: terms.html, refunds.html,
-                     privacy.html (with legal.css)
+public/              terms.html, refunds.html and privacy.html (with legal.css)
+                     receive metadata during the SEO build
 bin/flowui           the launcher
 ```
 

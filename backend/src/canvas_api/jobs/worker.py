@@ -198,7 +198,7 @@ class Worker:
                 result.mime or "application/octet-stream",
                 result.ext or "bin",
             )
-        self._store.complete_job(
+        completed = self._store.complete_job(
             job_id,
             kind=result.kind,
             text=result.text,
@@ -207,6 +207,10 @@ class Worker:
             height=result.height,
             duration_s=result.duration_s,
         )
+        if completed and self._store.conversions.provider:
+            await asyncio.to_thread(
+                self._store.conversions.generated, result.kind.value, job_id=job_id
+            )
 
     @staticmethod
     def _keep_cost(record: Callable[[], None]) -> None:

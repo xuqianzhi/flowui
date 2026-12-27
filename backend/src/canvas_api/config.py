@@ -115,6 +115,8 @@ class Settings:
     meta_pixel_id: str = ""
     meta_capi_token: str = ""
     meta_test_event_code: str = ""
+    ga4_id: str = ""
+    ga4_secret: str = ""
 
     @property
     def assets_dir(self) -> Path:
@@ -163,6 +165,8 @@ class Settings:
             meta_pixel_id=_env("META_PIXEL_ID", ""),
             meta_capi_token=_env("META_CAPI_TOKEN", ""),
             meta_test_event_code=_env("META_TEST_EVENT_CODE", ""),
+            ga4_id=_env("GA4_MEASUREMENT_ID", ""),
+            ga4_secret=_env("GA4_API_SECRET", ""),
         )
 
     def check(self) -> None:

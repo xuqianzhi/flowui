@@ -2,8 +2,8 @@
 # Copy the API's secrets from backend/.env into Secret Manager, without
 # printing them: OPENAI_API_KEY, ARK_API_KEY, DATABASE_URL,
 # OPEN_ROUTER_KEY and the LIVE Stripe key and webhook secret (STRIPE_LIVE_SECRET_KEY,
-# STRIPE_LIVE_WEBHOOK_SECRET; the test ones stay local), and META_CAPI_TOKEN
-# (Meta's Conversions API token). Run it again
+# STRIPE_LIVE_WEBHOOK_SECRET; the test ones stay local), META_CAPI_TOKEN
+# (Meta's Conversions API token), and GA4_API_SECRET. Run it again
 # after changing any of them (e.g. rotating a key), then redeploy the API.
 # Also creates the media-link signing secret once (never changed after).
 . "$(dirname "$0")/common.sh"
@@ -42,7 +42,8 @@ put_secret() {  # put_secret <secret id> <value>, value never echoed
 echo "Secrets in project $PROJECT:"
 for pair in OPENAI_API_KEY:openai-api-key ARK_API_KEY:ark-api-key DATABASE_URL:database-url \
   OPEN_ROUTER_KEY:openrouter-api-key STRIPE_LIVE_SECRET_KEY:stripe-secret-key \
-  STRIPE_LIVE_WEBHOOK_SECRET:stripe-webhook-secret META_CAPI_TOKEN:meta-capi-token; do
+  STRIPE_LIVE_WEBHOOK_SECRET:stripe-webhook-secret META_CAPI_TOKEN:meta-capi-token \
+  GA4_API_SECRET:ga4-api-secret; do
   key="${pair%%:*}"
   id="${pair##*:}"
   secret="$(value_of "$key")"

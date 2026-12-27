@@ -178,6 +178,9 @@ class StoreBase:
             open=True,
         )
         self._migrate()
+        from ..analytics import Conversions
+
+        self.conversions = Conversions(self)
 
     def close(self) -> None:
         self._pool.close()

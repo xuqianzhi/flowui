@@ -6,6 +6,6 @@
   echo "Missing frontend/.env.local (the Firebase web config)." >&2
   exit 1
 }
-(cd "$ROOT/frontend" && npm run build)
+(cd "$ROOT/frontend" && FLOWUI_INDEX_SITE=1 npm run build)
 (cd "$ROOT" && firebase deploy --only hosting,storage --project "$PROJECT")
 echo "Open https://flowui.studio"

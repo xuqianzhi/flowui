@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from ..analytics.consent import accept_choice
 from ..contract import Role, UsageCounts, UsageLine
 from .base import Db, _not_found, _ts, now
 
@@ -76,17 +77,53 @@ class UsersMixin:
         return row is None
 
     def set_ad_consent(
-        self, user_id: str, granted: bool, fbp: str = "", fbc: str = "", source: str = ""
-    ) -> None:
+        self,
+        user_id: str,
+        granted: bool,
+        fbp: str = "",
+        fbc: str = "",
+        source: str = "",
+        decision_at: int | None = None,
+    ) -> bool:
         """Record whether this person accepted the ad cookies. Declining
         forgets everything kept for ads."""
         if not granted:
             fbp = fbc = source = ""
         with self._tx() as db:
+            if not accept_choice(db, user_id, "ads", granted, decision_at):
+                return False
             db.execute(
                 "UPDATE users SET ad_consent = ?, ad_fbp = ?, ad_fbc = ?, ad_source = ? "
                 "WHERE id = ?",
                 (granted, fbp, fbc, source, user_id),
+            )
+
+            if not granted:
+                db.execute("DELETE FROM ad_purchase_claims WHERE user_id = ?", (user_id,))
+
+            return True
+
+    def claim_ad_purchase(self, user_id: str, payment_key: str) -> int | None:
+        """Lease a payment for one worker. A later notification can retry a failed send."""
+        with self._tx() as db:
+            claim = db.execute(
+                """INSERT INTO ad_purchase_claims AS claim (user_id,payment_key,retry_at)
+                   SELECT id,?,now()+interval '1 minute' FROM users WHERE id=? AND ad_consent
+                   ON CONFLICT (payment_key) DO UPDATE SET attempts=claim.attempts+1,
+                       retry_at=excluded.retry_at
+                   WHERE claim.user_id=excluded.user_id AND claim.retry_at<=now()
+                       AND claim.attempts<3
+                   RETURNING attempts""",
+                (payment_key, user_id),
+            ).fetchone()
+            return claim["attempts"] if claim else None
+
+    def finish_ad_purchase(self, user_id: str, payment_key: str, attempt: int, sent: bool):
+        with self._tx() as db:
+            db.execute(
+                """UPDATE ad_purchase_claims SET retry_at=CASE WHEN ? THEN NULL ELSE now() END
+                   WHERE user_id=? AND payment_key=? AND attempts=?""",
+                (sent, user_id, payment_key, attempt),
             )
 
     def claim_ad_signup(
@@ -98,6 +135,8 @@ class UsersMixin:
             row = db.execute(
                 "UPDATE users SET ad_consent = TRUE, ad_fbp = ?, ad_fbc = ?, ad_source = ?, "
                 "ad_signup_sent = TRUE WHERE id = ? AND NOT ad_signup_sent "
+                "AND (ad_consent OR NOT EXISTS (SELECT 1 FROM tracking_choices "
+                "WHERE user_id=users.id AND provider='ads')) "
                 "AND created_at::timestamptz >= ?::timestamptz RETURNING id",
                 (fbp, fbc, source, user_id, _ts(since)),
             ).fetchone()

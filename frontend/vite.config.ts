@@ -46,10 +46,27 @@ function windowPlacement(): Plugin {
   };
 }
 
+// Match Firebase cleanUrls for policies under public/ in development.
+function policyLinks(): Plugin {
+  return {
+    name: "flowui-policy-links",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url) req.url = req.url.replace(/^\/(terms|refunds|privacy)(?=\?|$)/, "/$1.html");
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), windowPlacement()],
+  plugins: [react(), windowPlacement(), policyLinks()],
   // A local app: one bundle is fine (the warning's 500 kB default is for sites).
-  build: { chunkSizeWarningLimit: 1000 },
+  build: {
+    assetsInlineLimit: 0, manifest: true, chunkSizeWarningLimit: 1000,
+    rolldownOptions: { input: { index: "index.html", guide: "src/seo/guide.ts" } },
+  },
   server: {
     host: "127.0.0.1",
     port: 5180,

@@ -44,6 +44,16 @@ else
   echo "Note: no meta-capi-token secret yet: nothing is sent to Meta from the server."
 fi
 
+# Only a configured production property receives signed, consented conversions.
+if [ -n "${GA4_MEASUREMENT_ID:-}" ]; then
+  if ! has_secret ga4-api-secret; then
+    echo "Set ga4-api-secret before enabling GA4 on the API." >&2
+    exit 1
+  fi
+  ENV_VARS+="|GA4_MEASUREMENT_ID=$GA4_MEASUREMENT_ID"
+  SECRETS+=",GA4_API_SECRET=ga4-api-secret:latest"
+fi
+
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT" --region "$REGION" \
   --source "$ROOT/backend" \

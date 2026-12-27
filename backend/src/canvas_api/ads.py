@@ -32,7 +32,7 @@ def sha256(value: str) -> str:
 
 def signup_event_id(user_id: str) -> str:
     """The ID the browser's pixel gives the same signup, so Meta counts it
-    once (see frontend/src/metaPixel.ts)."""
+    once (see frontend/src/analytics/providers/meta.ts)."""
     return f"signup-{user_id}"
 
 
@@ -78,10 +78,10 @@ class MetaEvents:
         fbc: str = "",
         value: float | None = None,
         currency: str = "",
-    ) -> None:
-        """Send one event. Never raises."""
+    ) -> bool:
+        """Return whether Meta accepted the request."""
         if not self.enabled:
-            return
+            return False
         user_data: dict = {"external_id": [sha256(user_id)]}
         if email.strip():
             user_data["em"] = [sha256(email.strip().lower())]
@@ -117,8 +117,10 @@ class MetaEvents:
                 log.warning(
                     "Meta refused %s: %s %s", name, response.status_code, _why(response)
                 )
+            return response.is_success
         except Exception as exc:  # noqa: BLE001 - nothing here may break the caller
             log.warning("could not send %s to Meta: %s", name, type(exc).__name__)
+        return False
 
 
 def _why(response: httpx.Response) -> str:
@@ -137,7 +139,11 @@ def send_purchase(store: Store, meta: MetaEvents, app_url: str, purchase: Purcha
         profile = store.ad_profile(purchase.user_id)
         if profile is None:
             return
-        meta.send(
+        key = sha256(purchase.event_id)
+        attempt = store.claim_ad_purchase(purchase.user_id, key)
+        if attempt is None:
+            return
+        sent = meta.send(
             "Purchase",
             purchase.event_id,
             source_url=app_url,
@@ -149,5 +155,6 @@ def send_purchase(store: Store, meta: MetaEvents, app_url: str, purchase: Purcha
             value=purchase.value,
             currency=purchase.currency,
         )
+        store.finish_ad_purchase(purchase.user_id, key, attempt, sent)
     except Exception:  # noqa: BLE001 - nothing here may break the caller
         log.exception("could not report a purchase to Meta")

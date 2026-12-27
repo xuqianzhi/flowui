@@ -172,5 +172,9 @@ def handle(store: Store, stripe: Stripe, event: dict) -> Purchase | None:
     log.info("stripe event %s (%s)", event["type"], event["id"])
     purchase = handler(store, stripe, event["data"]["object"]) if handler is not None else None
     # Recorded after: a failure is retried by Stripe, and grants don't repeat.
-    store.record_event(event["id"])
+    receipt = store.conversions.receipt(event, purchase, stripe)
+    if not store.record_event(event["id"], receipt):
+        return None
+    if receipt:
+        store.conversions.process_receipt()
     return purchase

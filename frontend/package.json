@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/generate-seo.mjs && node scripts/check-seo.mjs",
     "gen:api": "openapi-typescript ../contract/openapi.json -o src/api/schema.d.ts --default-non-nullable false",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"

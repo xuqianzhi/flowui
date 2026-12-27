@@ -37,7 +37,7 @@ export function MiniWorkflow({
               <span key={slot}>
                 {filled && (
                   <>
-                    <img src={images[slot]} alt="" />
+                    <img src={images[slot]} loading="lazy" decoding="async" alt="" />
                     {name === "Clips" && <em>▶</em>}
                   </>
                 )}

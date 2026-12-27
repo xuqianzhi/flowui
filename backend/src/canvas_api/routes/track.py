@@ -1,4 +1,4 @@
-"""What the browser tells the server about ads (frontend/src/adTracking.ts):
+"""What the browser tells the server about analytics and ads (frontend/src/analytics):
 that the person accepted or declined the ad cookies, and that they just
 signed up, for Meta's Conversions API (see ads.py). Never in the API contract:
 only our own pages call it."""
@@ -8,8 +8,8 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Request
-from pydantic import Field
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from pydantic import Field, model_validator
 
 from ..ads import signup_event_id
 from ..contract.common import ContractModel
@@ -42,6 +42,7 @@ class AdContext(ContractModel):
 
 class Consent(AdContext):
     granted: bool
+    decision_at: int | None = Field(default=None, ge=0, le=9_007_199_254_740_991)
 
 
 def _source(body: AdContext) -> str:
@@ -59,7 +60,10 @@ def _client_ip(request: Request) -> str:
 
 @router.post("/consent", status_code=204, include_in_schema=False)
 def ad_consent(body: Consent, user: UserDep, store: StoreDep) -> None:
-    store.set_ad_consent(user.id, body.granted, body.fbp, body.fbc, _source(body))
+    if not store.set_ad_consent(
+        user.id, body.granted, body.fbp, body.fbc, _source(body), body.decision_at
+    ):
+        raise HTTPException(409, "Superseded consent")
 
 
 @router.post("/signup", status_code=204, include_in_schema=False)
@@ -67,6 +71,7 @@ def signup(
     body: AdContext,
     request: Request,
     background: BackgroundTasks,
+    response: Response,
     user: UserDep,
     store: StoreDep,
     settings: SettingsDep,
@@ -77,12 +82,16 @@ def signup(
         user.id, body.fbp, body.fbc, _source(body), now() - NEW_ACCOUNT
     ):
         return
+    response.headers["X-Signup-Accepted"] = "1"
     meta = request.app.state.meta
     if not meta.enabled:
         return
     # The page's own address, or else the site's: what the caller says isn't trusted.
-    ours = body.url == settings.app_url or body.url.startswith(settings.app_url + "/")
-    url = body.url if ours else settings.app_url
+    url = (
+        body.url
+        if body.url in {settings.app_url + "/", settings.app_url + "/#/"}
+        else settings.app_url
+    )
     background.add_task(
         meta.send,
         "CompleteRegistration",
@@ -96,3 +105,33 @@ def signup(
         fbp=body.fbp,
         fbc=body.fbc,
     )
+
+
+class Touch(ContractModel):
+    source: str = Field(pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
+    medium: str = Field(default="", pattern=r"^[a-zA-Z0-9_.-]{0,64}$")
+    campaign: str = Field(default="", pattern=r"^[a-zA-Z0-9_.-]{0,64}$")
+
+
+class AnalyticsConsent(ContractModel):
+    granted: bool
+    client_id: str = Field(default="", pattern=r"^[a-f0-9-]{36}$")
+    first: Touch | None = None
+    last: Touch | None = None
+    signup: bool = False
+    decision_at: int | None = Field(default=None, ge=0, le=9_007_199_254_740_991)
+    touch_at: int = Field(default=0, ge=0, le=9_007_199_254_740_991)
+
+    @model_validator(mode="after")
+    def require_context(self):
+        if self.granted and not (self.client_id and self.first and self.last):
+            raise ValueError("analytics consent needs a client ID and campaign context")
+        return self
+
+
+@router.post("/analytics", include_in_schema=False)
+def analytics_consent(body: AnalyticsConsent, user: UserDep, store: StoreDep) -> dict:
+    result = store.conversions.consent(user.id, body)
+    if result is False:
+        raise HTTPException(409, "Superseded consent")
+    return {"user_id": result}

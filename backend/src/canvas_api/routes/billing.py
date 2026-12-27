@@ -241,7 +241,9 @@ def create_checkout(
             session["customer"] = _customer(store, stripe, user)
             if plan:
                 _only_checkout(stripe, session["customer"])
-            return Link(url=stripe.post("/checkout/sessions", session)["url"])
+            checkout = stripe.post("/checkout/sessions", session)
+        store.conversions.checkout(user.id, checkout, body.item)
+        return Link(url=checkout["url"])
     except StripeError as exc:
         raise _failed(exc) from exc
 

@@ -151,6 +151,7 @@ def test_a_top_up_is_reported_as_a_purchase_by_someone_who_accepted(meta):
     meta.consent(True, fbp="fb.1.1.2", source={"utm_source": "facebook"})
     assert meta.pay("evt_1").is_success
     assert meta.pay("evt_1").is_success  # Stripe sends it again
+    assert meta.pay("evt_other").is_success  # separate event for the same purchase
     [event] = meta.events()
     assert (event["event_name"], event["event_id"]) == ("Purchase", "pi_1")
     assert event["custom_data"] == {"value": 15.0, "currency": "USD"}
@@ -200,3 +201,22 @@ def test_the_tracking_routes_need_a_sign_in(meta):
     anonymous = TestClient(meta.client.app)
     assert anonymous.post("/api/track/signup", json={}).status_code == 401
     assert anonymous.post("/api/track/consent", json={"granted": True}).status_code == 401
+
+
+def test_meta_rejection_can_recover_on_distinct_payment_notification(meta):
+    meta.consent(True)
+    meta.answer = lambda request: httpx.Response(500, json={})
+    assert meta.pay("first").is_success
+    meta.answer = lambda request: httpx.Response(200, json={})
+    assert meta.pay("second").is_success
+    assert meta.pay("third").is_success
+    assert len(meta.requests) == 2
+    assert {event["event_id"] for event in meta.events()} == {"pi_1"}
+
+
+def test_meta_payment_attempts_are_bounded(meta):
+    meta.consent(True)
+    meta.answer = lambda request: httpx.Response(503, json={})
+    for i in range(5):
+        assert meta.pay(f"evt_{i}").is_success
+    assert len(meta.requests) == 3

@@ -212,6 +212,7 @@ def list_projects(
 def create_project(
     collection_id: CollectionId,
     body: ProjectCreate,
+    user: UserDep,
     store: StoreDep,
     spending: SpendingDep,
     access: AccessDep,
@@ -222,7 +223,9 @@ def create_project(
     another."""
     plan = spending.plan_of(collection_id)
     most = plan.projects if plan else None
-    return store.create_project(collection_id, body, most, access.role == Role.owner)
+    project = store.create_project(collection_id, body, most, access.role == Role.owner)
+    store.conversions.project(user.id)
+    return project
 
 
 @router.get(

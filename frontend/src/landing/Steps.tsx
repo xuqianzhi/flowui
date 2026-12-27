@@ -19,6 +19,19 @@ export function Steps() {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLOListElement>(null);
 
+  // The illustrations sit several screens below the hero.
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const loader = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      element.classList.add("is-visible");
+      loader.disconnect();
+    }, { rootMargin: "500px" });
+    loader.observe(element);
+    return () => loader.disconnect();
+  }, []);
+
   // The step crossing the middle of the screen is the current one.
   useEffect(() => {
     const items = Array.from(list.current?.children ?? []);

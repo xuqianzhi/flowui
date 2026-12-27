@@ -23,7 +23,6 @@ import { useBilling, usePayer } from "./store/billing";
 import { useCanvas } from "./store/canvas";
 import { useShownView } from "./projectView";
 import { loadLanguage, useT } from "./i18n";
-import { sendPendingSignup, syncConsent } from "./metaPixel";
 import { StepPanel } from "./workflow/StepPanel";
 import { WorkflowBar } from "./workflow/WorkflowBar";
 
@@ -32,12 +31,6 @@ export default function SignedInApp() {
   // Your last language, as the backend remembers it.
   useEffect(() => void loadLanguage(), []);
   useEffect(() => void useBilling.getState().load(), []);
-  // Ads: a signup made before the email link was clicked, and a choice made
-  // while signed out, reach the server now.
-  useEffect(() => {
-    void sendPendingSignup();
-    syncConsent();
-  }, []);
   // A failed generation gives its credits back.
   const generating = useGenerating();
   // Only once something has finished: the start's load covers the rest.
