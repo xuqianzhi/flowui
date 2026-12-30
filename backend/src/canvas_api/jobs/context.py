@@ -25,7 +25,9 @@ from ..providers.base import RefFile, RefPayload
 from ..store import Store
 
 
-def ref_file(store: Store, node_id: str, asset_id: str) -> RefFile:
+def ref_file(
+    store: Store, node_id: str, asset_id: str, *, source_model: str | None = None
+) -> RefFile:
     """A stored asset as a provider reference (its bytes read on demand)."""
     asset, key = store.asset_file(asset_id)
     return RefFile(
@@ -35,6 +37,7 @@ def ref_file(store: Store, node_id: str, asset_id: str) -> RefFile:
         name=PurePath(key).name,
         read=partial(store.files.read, key),
         url=partial(store.files.web_link, key),
+        source_model=source_model,
     )
 
 

@@ -1100,8 +1100,19 @@
       },
       "GenerateRequest": {
         "additionalProperties": false,
-        "description": "Body of ``POST /api/nodes/{id}/generate``. Empty for now: the node's\nsaved prompt and params are used, so save before generating.",
-        "properties": {},
+        "description": "The saved node determines the actual price. A quote can only cap it.",
+        "properties": {
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "title": "GenerateRequest",
         "type": "object"
       },
@@ -1218,6 +1229,27 @@
           "quality"
         ],
         "title": "ImageParams",
+        "type": "object"
+      },
+      "ImageQuote": {
+        "additionalProperties": false,
+        "description": "The image model and maximum credits shown when Generate was pressed.",
+        "properties": {
+          "credits": {
+            "minimum": 0.0,
+            "title": "Credits",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "credits"
+        ],
+        "title": "ImageQuote",
         "type": "object"
       },
       "Invitation": {
@@ -1867,6 +1899,155 @@
           "video_input_rate"
         ],
         "title": "ModelInfo",
+        "type": "object"
+      },
+      "ModelInfoV2": {
+        "additionalProperties": false,
+        "description": "Extended picker metadata. Keep the original /models response closed.",
+        "properties": {
+          "aspect_ratio_by_size": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect Ratio By Size"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "credits_by_quality": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Credits By Quality",
+            "type": "object"
+          },
+          "credits_by_second": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Credits By Second",
+            "type": "object"
+          },
+          "credits_per_input_image": {
+            "default": 0,
+            "title": "Credits Per Input Image",
+            "type": "integer"
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "durations": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durations"
+          },
+          "free": {
+            "title": "Free",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_images": {
+            "title": "Max Images",
+            "type": "integer"
+          },
+          "max_videos": {
+            "title": "Max Videos",
+            "type": "integer"
+          },
+          "ratios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratios"
+          },
+          "requires_quote": {
+            "default": false,
+            "title": "Requires Quote",
+            "type": "boolean"
+          },
+          "resolution_by_quality": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution By Quality"
+          },
+          "video_input_rate": {
+            "default": 0,
+            "title": "Video Input Rate",
+            "type": "number"
+          },
+          "white_model": {
+            "default": false,
+            "title": "White Model",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "default",
+          "free",
+          "credits",
+          "credits_by_quality",
+          "credits_by_second",
+          "max_images",
+          "max_videos",
+          "ratios",
+          "durations",
+          "white_model",
+          "video_input_rate",
+          "requires_quote",
+          "credits_per_input_image",
+          "resolution_by_quality",
+          "aspect_ratio_by_size"
+        ],
+        "title": "ModelInfoV2",
         "type": "object"
       },
       "Node": {
@@ -3214,6 +3395,20 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "quotes": {
+            "patternProperties": {
+              "^nod_[A-Za-z0-9]+$": {
+                "$ref": "#/components/schemas/ImageQuote"
+              }
+            },
+            "propertyNames": {
+              "examples": [
+                "nod_a91x"
+              ]
+            },
+            "title": "Quotes",
+            "type": "object"
           }
         },
         "title": "StepGenerateRequest",
@@ -6288,6 +6483,62 @@
           }
         },
         "summary": "List Models",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/v2": {
+      "get": {
+        "description": "Includes models with price caps and per-reference image pricing.",
+        "operationId": "listModelsV2",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelInfoV2"
+                  },
+                  "title": "Response Listmodelsv2",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Models V2",
         "tags": [
           "models"
         ]

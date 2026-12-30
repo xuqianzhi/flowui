@@ -3,12 +3,15 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api, billingHooks, inDemo, unwrap } from "../api/client";
+import { imageInputCount } from "../canvas/inputs";
+import type { CanvasState } from "./types";
+import { creditsFor } from "./credits";
 import type {
   BillingStatus,
   CheckoutItem,
+  ImageQuote,
   MediaKind,
   ModelInfo,
-  NodeParams,
   PlanRules,
   VideoParams,
   ErrorResponse,
@@ -61,7 +64,13 @@ export const useBilling = create<BillingStore>()((set) => ({
   async load() {
     if (inDemo()) return;
     try {
-      const models = unwrap(await api.GET("/api/models"));
+      const result = await api.GET("/api/models/v2");
+      const models = result.response.status === 404
+        ? unwrap(await api.GET("/api/models")).map((model) => ({
+            ...model, requires_quote: false, credits_per_input_image: 0,
+            resolution_by_quality: null, aspect_ratio_by_size: null,
+          }))
+        : unwrap(result);
       // A remembered text model that's no longer offered: back to the default.
       const known = models.some((m) => m.kind === "text" && m.id === useBilling.getState().textModel);
       set(known ? { models } : { models, textModel: "" });
@@ -90,6 +99,20 @@ let payerAsked = 0;
 export function useRules(): PlanRules | null {
   const rules = useBilling((s) => s.ownerRules ?? s.billing?.rules ?? null);
   return inDemo() ? null : rules;
+}
+
+/** Freeze the displayed ceiling before saving prompts can change the links. */
+export function imageQuote(nodeId: string, state: CanvasState): ImageQuote | undefined {
+  const params = state.nodes[nodeId]?.params;
+  if (params?.kind !== "image") return;
+  const { models, billing, ownerRules } = useBilling.getState();
+  const rules = ownerRules ?? billing?.rules ?? null;
+  const model = modelOf(models, params.kind, params.model, rules);
+  if (!model?.requires_quote) return;
+  return {
+    model: model.id,
+    credits: creditsFor(model, params, rules, 0, imageInputCount(nodeId, state)),
+  };
 }
 
 export function allowsModel(rules: PlanRules | null, id: string): boolean {
@@ -191,24 +214,4 @@ export function freeLeft(billing: BillingStatus, kind: MediaKind): number {
   if (kind === "text") return Math.max(0, billing.free_text_limit - billing.free_text_used);
   if (kind === "image") return Math.max(0, billing.free_images_limit - billing.free_images_used);
   return 0;
-}
-
-/** Credits one use of `model` costs with these settings, after the plan's
-    discount, rounded up. */
-export function creditsFor(
-  model: ModelInfo,
-  params: NodeParams | undefined,
-  rules: PlanRules | null,
-  /** Seconds of video going in: they are billed too. */
-  videoInputS = 0,
-): number {
-  let listed = model.credits;
-  if (params?.kind === "video") {
-    const rate = model.credits_by_second[params.resolution] ?? 0;
-    listed = Math.ceil(rate * (params.duration_s + model.video_input_rate * videoInputS));
-  } else if (params?.kind === "image" && Object.keys(model.credits_by_quality).length) {
-    const quality = params.quality === "auto" ? "medium" : params.quality;
-    listed = model.credits_by_quality[quality] ?? 0;
-  }
-  return Math.ceil((listed * (100 - (rules?.discount_pct ?? 0))) / 100);
 }

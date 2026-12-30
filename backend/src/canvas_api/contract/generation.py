@@ -129,6 +129,14 @@ class Job(CompleteModel):
     finished_at: Timestamp | None = None
 
 
+class ImageQuote(ContractModel):
+    """The image model and maximum credits shown when Generate was pressed."""
+
+    model: str
+    credits: int = Field(ge=0)
+
+
 class GenerateRequest(ContractModel):
-    """Body of ``POST /api/nodes/{id}/generate``. Empty for now: the node's
-    saved prompt and params are used, so save before generating."""
+    """The saved node determines the actual price. A quote can only cap it."""
+
+    quote: ImageQuote | None = None

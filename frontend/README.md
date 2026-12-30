@@ -59,8 +59,8 @@ Or by hand: `cd backend && docker compose up -d api`, then
   It switches the UI. Generated text follows your brief. Reference labels
   such as `image 1` and `图片1` follow the prompt's script. The
   choice is remembered (on the backend, cached in the browser) until you
-  change it. Strings live in `src/i18n.ts`; error messages from the API
-  are shown by error code in Chinese.
+  change it. Most strings live in `src/i18n.ts`. [Custom error messages](#custom-error-messages)
+  in `src/customErrors.ts` take precedence over general API translations.
 - **Home pages** (signed in): a menu down the left edge (like the one inside a
   project) switches between full-height pages, each scrolling on its own.
   The address follows the page.
@@ -91,7 +91,9 @@ Or by hand: `cd backend && docker compose up -d api`, then
     - **Settings** (`/settings`): the collection's name (saved on leaving the
       field), and what new nodes in the collection start with, however they're made: the **model** for text, image and video
       nodes, image size and quality, and video ratio (9:16 unless changed),
-      length, resolution and sound. New collections start with GPT-6 Luna,
+      length, resolution and sound. Both Seedream 5 models show image ratio.
+      Lite makes 2K images. Seedream 5.5 offers 1K, 1.5K and 2K and charges
+      one extra credit per image reference before discounts. New collections start with GPT-6 Luna,
       GPT Image 2.6 Sunburst and Seedance 2.0 when the owner's plan and
       server offer them. After a downgrade, new nodes use plan defaults
       for unavailable models. A workflow run's own video lengths win.
@@ -292,6 +294,15 @@ Review each prompt before rendering.
   with how many are made). Workflow nodes show their step and number, can be
   deleted (and undone), and can't be switched to another kind.
 
+## Custom error messages
+
+Add a rule to `src/customErrors.ts` with a match condition and English and
+Chinese guidance. Prefer a structured API code and reason when available.
+Saved jobs and workflow runs have only a message, so match the provider and
+the specific failure. The first match wins. `errorText` uses the existing
+fallback for other errors and leaves the raw job record intact. Include a
+matching and a nonmatching case in `tests/customErrors.test.mjs`.
+
 ## Layout
 
 ```
@@ -323,7 +334,8 @@ src/
   analytics/  consent, attribution, GA4, Meta and account sync via /api/track/*
   seo/        public page definitions, guide content and private route indexing rules
   SignedInApp.tsx  the signed-in app, loaded after sign-in (App.tsx is the sign-in gate)
-  store/      billing.ts (models, balance, who pays); and the open project's
+  store/      billing.ts (models, balance, who pays), credits.ts (cost per node),
+              and the open project's
               state and every API call:
               canvas.ts (useCanvas: composes the parts), types.ts (the state's
               shape), core.ts (shared helpers: saving, polling, history),

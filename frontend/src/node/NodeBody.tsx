@@ -6,9 +6,9 @@ import { inDemo } from "../api/client";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AiEditBox, AiEditButton } from "../canvas/AiEdit";
-import { inputKeys, labelInputs } from "../canvas/inputs";
+import { imageInputCount, inputKeys, labelInputs } from "../canvas/inputs";
 import { MentionPrompt, useUnlinkedMentions } from "../canvas/MentionPrompt";
-import { useT } from "../i18n";
+import { errorText, useT } from "../i18n";
 import {
   allowsModel,
   allowsResolution,
@@ -47,6 +47,9 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   // Inputs, in the order their outputs are sent to the model.
   const inputKeyList = useCanvas(
     useShallow((s) => inputKeys(nodeId, s.edges, s.nodes, s.outputs)),
+  );
+  const pendingImages = useCanvas((s) =>
+    s.unsavedPrompts[nodeId] ? imageInputCount(nodeId, s) : undefined,
   );
   const unlinked = useUnlinkedMentions(nodeId);
   const busy = useNodeGenerating(nodeId);
@@ -114,7 +117,7 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
   return (
     <>
       <div className="gen-node__card">
-        {error && <NodeAlert word={t("node_failed")} text={error} />}
+        {error && <NodeAlert word={t("node_failed")} text={errorText(error)} />}
         {!error && limit && <NodeAlert warn word={t("node_warning")} text={limit} />}
         {!error && !limit && unlinked.loop.length > 0 && (
           <NodeAlert warn word={t("node_warning")} text={t("loop_warning", names(unlinked.loop))} />
@@ -146,7 +149,7 @@ export function NodeBody({ nodeId }: { nodeId: string }) {
           onGenerate={() => !busy && !stepRunning && void generate(nodeId)}
         />
         <div className="gen-node__bar nodrag">
-          <NodeSettings nodeId={nodeId} params={node.params} />
+          <NodeSettings nodeId={nodeId} params={node.params} inputImages={pendingImages ?? images} />
           <span className="gen-node__actions">
             {node.kind === "video" && ready && !inDemo() && (
               <VideoPromptPreview key={nodeId} nodeId={nodeId} />

@@ -45,7 +45,8 @@ export type ProjectLock = S["ProjectLock"];
 export type ProjectSummary = S["ProjectSummary"];
 export type Me = S["Me"];
 
-export type ModelInfo = S["ModelInfo"];
+export type ModelInfo = S["ModelInfoV2"];
+export type ImageQuote = S["ImageQuote"];
 export type BillingStatus = S["BillingStatus"];
 export type PlanRules = S["PlanRules"];
 export type PriceList = S["PriceList"];

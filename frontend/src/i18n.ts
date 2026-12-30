@@ -7,6 +7,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api, ApiError, unwrap } from "./api/client";
+import { customErrorMessage } from "./customErrors";
 
 export type Language = "en" | "zh";
 
@@ -60,7 +61,6 @@ const en = {
   prompt_aria: "Prompt",
   ai_edit_title: "Edit prompt with AI",
   unsaved_prompt: "Save the prompt before continuing.",
-  slot_kind: "This step changed type. Remove its old empty nodes and add them again.",
   video_prompt_preview: "Preview final video prompt",
   ai_edit_ph: "What should change? For example: a dog, not a cat. Leave empty for a new one.",
   ai_edit_busy: "Rewriting…",
@@ -182,6 +182,7 @@ const en = {
   quality_medium: "medium",
   quality_high: "high",
   ratio: "Ratio",
+  ratio_auto: "Ratio: auto",
   duration: "Duration",
   seconds: "{n}s",
   resolution: "Resolution",
@@ -691,7 +692,6 @@ const zh: Record<Key, string> = {
   prompt_aria: "提示词",
   ai_edit_title: "用 AI 修改提示词",
   unsaved_prompt: "请先保存提示词。",
-  slot_kind: "步骤类型已更改，请删除原来的空节点后重新添加。",
   video_prompt_preview: "预览最终视频提示词",
   ai_edit_ph: "要改什么？例如：把猫换成狗。留空则重新写一条。",
   ai_edit_busy: "正在改写…",
@@ -805,6 +805,7 @@ const zh: Record<Key, string> = {
   quality_medium: "中",
   quality_high: "高",
   ratio: "比例",
+  ratio_auto: "比例：自动",
   duration: "时长",
   seconds: "{n} 秒",
   resolution: "分辨率",
@@ -1354,15 +1355,14 @@ export function pick(text: Record<string, string> | undefined, language: Languag
   return text[language] || text.en || Object.values(text)[0] || "";
 }
 
-/** An error, for the UI: the API's message in English; in other languages
-    the wording for its error code when there is one. */
+/** Use specific guidance first, then the usual API translations or raw message. */
 export function errorText(error: unknown): string {
-  const raw =
-    error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
+  const raw = error instanceof Error ? error.message : String(error);
   const language = useLanguage.getState().language;
-  if (error instanceof ApiError && error.code === "workflow_blocked" &&
-      error.body.error.context.reason === "slot_kind") return t("slot_kind");
-  if (language === "en" || !(error instanceof ApiError)) return raw;
-  const key = `err_${error.code}` as Key;
+  const detail = error instanceof ApiError ? error.body.error : undefined;
+  const custom = customErrorMessage(raw, language, detail);
+  if (custom) return custom;
+  if (language === "en" || !detail) return raw;
+  const key = `err_${detail.code}` as Key;
   return key in en ? translate(language, key, { message: raw }) : raw;
 }

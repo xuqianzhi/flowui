@@ -287,7 +287,7 @@ function RunForm({ view }: { view: StepView }) {
       {total === 0 && <p className="step-panel__muted">{t("run_count_missing")}</p>}
       {runError && !running && (
         <p className="step-panel__error" role="alert">
-          {runError}
+          {errorText(runError)}
         </p>
       )}
     </section>

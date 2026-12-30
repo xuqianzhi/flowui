@@ -7,13 +7,14 @@ import asyncio
 import base64
 import io
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
 from PIL import Image
 
 from canvas_api.billing import costs
-from canvas_api.catalog import MODELS
+from canvas_api.catalog import MODELS, Catalog
 from canvas_api.contract import ImageParams, MediaKind, Operation, Provider, VideoParams
 from canvas_api.providers.base import GenerationRequest, ProviderError, RefFile
 from canvas_api.providers.openrouter import (
@@ -71,6 +72,8 @@ def test_every_openrouter_model_can_be_sent():
     [
         ("flux-2-klein", "black-forest-labs/flux.2-klein-4b", {"output_format": "png"}, "auto"),
         ("seedream-4.5", "bytedance-seed/seedream-4.5", {"resolution": "2K"}, "auto"),
+        ("seedream-5.0-lite", "bytedance-seed/seedream-5-0-lite", {"resolution": "2K"}, "auto"),
+        ("seedream-5.5", "bytedance-seed/seedream-5-5", {"resolution": "1.5K"}, "auto"),
         ("nano-banana-pro", "google/gemini-3-pro-image", {"resolution": "1K"}, None),
     ],
 )
@@ -88,6 +91,54 @@ def test_image_bodies(model, sent_as, extra, auto):
     assert edit["user"] == "abc"
     [reference] = edit["input_references"]
     assert reference["image_url"]["url"].startswith("data:image/")
+
+
+@pytest.mark.parametrize(
+    ("quality", "resolution", "credits"),
+    [("auto", "1.5K", 5), ("low", "1K", 3), ("medium", "1.5K", 5), ("high", "2K", 10)],
+)
+def test_seedream_resolution_and_input_pricing(quality, resolution, credits):
+    model = Catalog().get(MediaKind.image, "seedream-5.5")
+    params = ImageParams(model=model.id, quality=quality)
+    request = replace(image_request(model.id, [ref("nod_a")]), params=params)
+    assert build_body(request)["resolution"] == resolution
+    assert model.price(params) == credits
+    assert model.price(params, input_images=2) == credits + 2
+
+
+def test_seedream_lite_has_no_input_charge():
+    lite = Catalog().get(MediaKind.image, "seedream-5.0-lite")
+    assert lite.price(ImageParams(model=lite.id), input_images=2) == 5
+
+
+@pytest.fixture(scope="module")
+def large_png():
+    out = io.BytesIO()
+    Image.new("RGB", (1050, 700)).save(out, "PNG")
+    return replace(ref("nod_a"), read=out.getvalue)
+
+
+@pytest.mark.parametrize("source", ["seedream-5.0-lite", "seedream-5.5"])
+@pytest.mark.parametrize("video", ["seedance-2.0", "seedance-2.5"])
+def test_seedance_only_preserves_eligible_originals(large_png, source, video):
+    original = replace(large_png, source_model=source)
+    other = replace(original, node_id="nod_b", source_model="seedream-4.5")
+    first, second = build_body(video_request(video, [original, other]))["input_references"]
+    assert (
+        first["image_url"]["url"]
+        == "data:image/png;base64," + base64.b64encode(original.read()).decode()
+    )
+    assert second["image_url"]["url"].startswith("data:image/jpeg;")
+
+
+def test_non_seedance_requests_still_shrink_images(large_png):
+    original = replace(large_png, source_model="seedream-5.5")
+    for request in [
+        video_request("wan-3.0", [original]),
+        image_request("seedream-5.5", [original]),
+    ]:
+        [image] = build_body(request)["input_references"]
+        assert image["image_url"]["url"].startswith("data:image/jpeg;")
 
 
 def test_a_video_body():

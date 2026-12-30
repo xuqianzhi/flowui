@@ -5,9 +5,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..contract import Job, MediaKind, Node, Operation, Output
+from ..billing.plans import Plan as BillingPlan
+from ..contract import ErrorCode, ImageQuote, Job, MediaKind, Node, Operation, Output
 from ..domain.planner import Plan, Reference, plan
 from ..domain.workflow import step_by_key
+from ..errors import ApiError
 from ..spending import item
 from ..store import Store
 from ..store.billing import Item
@@ -33,6 +35,8 @@ def plan_generation(
     node: Node,
     admin: bool,
     allowed: frozenset[str] | None = None,
+    quote: ImageQuote | None = None,
+    owner_plan: BillingPlan | None = None,
 ) -> tuple[Plan, Item]:
     """What generating `node` would run and cost (409 / 422 if it can't).
     `allowed`: the models of the payer's plan, which pick its default."""
@@ -57,7 +61,30 @@ def plan_generation(
     planned = plan(node, refs, worker.catalog, admin, allowed)
     params = planned.job_input.params
     video_input_s = input_video_seconds([r.output for r in refs])
-    return planned, item(worker.catalog.get(node.kind, params.model), params, video_input_s)
+    model = worker.catalog.get(node.kind, params.model)
+    cost = item(
+        model,
+        params,
+        video_input_s,
+        input_images=sum(r.kind == MediaKind.image for r in planned.job_input.refs),
+    )
+    if allowed is None or model.id in allowed:
+        if model.requires_quote and quote is None:
+            raise ApiError(
+                409,
+                ErrorCode.validation_error,
+                "Refresh FlowUI to see this model's price before generating.",
+                {"reason": "refresh_catalog", "node_id": node.id},
+            )
+        price = owner_plan.price(cost.credits) if owner_plan else cost.credits
+        if quote and (quote.model != model.id or price > quote.credits):
+            raise ApiError(
+                409,
+                ErrorCode.validation_error,
+                "The model or price changed. Check the updated cost before generating again.",
+                {"reason": "quote_changed", "node_id": node.id, "credits": str(price)},
+            )
+    return planned, cost
 
 
 def start_job(store: Store, worker: Worker, node: Node, planned: Plan, charge: str) -> Job:
@@ -76,12 +103,20 @@ def start_job(store: Store, worker: Worker, node: Node, planned: Plan, charge: s
 
 
 def queue_generation(
-    store: Store, worker: Worker, node: Node, actor: str, spending: Spending, admin: bool
+    store: Store,
+    worker: Worker,
+    node: Node,
+    actor: str,
+    spending: Spending,
+    admin: bool,
+    quote: ImageQuote | None = None,
 ) -> Job:
     """Generate `node` for `actor`, charged once it is known to be valid."""
     collection_id = store.collection_of(node.project_id)
     owner_plan = spending.plan_of(collection_id)
-    planned, cost = plan_generation(store, worker, node, admin, spending.models_of(owner_plan))
+    planned, cost = plan_generation(
+        store, worker, node, admin, spending.models_of(owner_plan), quote, owner_plan
+    )
     spending.check_jobs(collection_id, 1)
     (charge,) = spending.charge(actor, collection_id, [cost], owner_plan)
     return start_job(store, worker, node, planned, charge)

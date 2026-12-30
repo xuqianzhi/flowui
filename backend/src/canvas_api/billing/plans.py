@@ -16,6 +16,8 @@ _STARTER_MODELS = frozenset(
         "gpt-6.1-terra",
         "flux-2-klein",
         "seedream-4.5",
+        "seedream-5.0-lite",
+        "seedream-5.5",
         "gpt-image-2.6-sunburst",
         "gpt-image-2.6-flare",
         "wan-3.0",

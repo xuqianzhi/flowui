@@ -1,11 +1,31 @@
 // A node's inputs, as the canvas shows them: in the order its prompt first
 // mentions their IDs, which is the order they are sent to the model.
 import { idMap, mentionedIds, type Edge, type MediaKind, type Node, type Output } from "../api/types";
+import type { CanvasState } from "../store/types";
 
 export interface InputRef {
   nodeId: string;
   kind: MediaKind;
   label: string;
+}
+
+/** While a prompt saves, its mentions change before the server returns the new edges. */
+export function imageInputCount(
+  nodeId: string,
+  { nodes, edges, unsavedPrompts }: Pick<CanvasState, "nodes" | "edges" | "unsavedPrompts">,
+): number {
+  const node = nodes[nodeId];
+  if (node?.kind !== "image") return 0;
+  const typing = unsavedPrompts[nodeId];
+  const sources = typing ? mentionedIds(node.prompt, idMap(nodes, node.kind)) : [];
+  for (const edge of edges) {
+    if (edge.target_node_id === nodeId && (!typing || edge.workflow)) sources.push(edge.source_node_id);
+  }
+  return new Set(sources.filter((id) => {
+    const source = nodes[id];
+    return source?.kind === "image" && id !== nodeId &&
+      (!node.workflow_step || node.workflow_step !== source.workflow_step || source.selected_output_id);
+  })).size;
 }
 
 /** "nodeId|kind|ID" per main input: a flat string array, cheap to compare. */

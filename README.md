@@ -65,8 +65,13 @@ images and videos, and see the result; everything saves, and ⌘Z undoes it.
   and explicit model choices keep their settings.
   - Text: **GPT-6 Luna** (default), GPT-6.1 Terra.
   - Image: **FLUX.2 Klein 4B** (default with an OpenRouter key; at most 4 image
-    inputs), Seedream 4.5, GPT Image 2.6 Sunburst (default without one) and
-    Flare, Nano Banana Pro. Text to image with no inputs, edit with them.
+    inputs), Seedream 4.5, Seedream 5.0 Lite, Seedream 5.5, GPT Image 2.6
+    Sunburst (default without one) and Flare, Nano Banana Pro. Text to image
+    with no inputs, edit with them. Seedream 5.0 Lite costs 5 credits at 2K.
+    Seedream 5.5 costs 3, 5 or 10 credits at 1K, 1.5K (default) or 2K, plus
+    one credit per input image. Plan discounts apply to the total. If the
+    price of a Seedream 5 image goes up after you click Generate, the API
+    stops the request before charging for the image or its batch.
   - Video: **Seedance 2.0** (default), Wan 3.0, Seedance 2.5, Veo 3.1 (at most 3
     image inputs, no video): text to video, or with image and video inputs. With
     an Ark key, admins (`CANVAS_ALLOWED_EMAILS`, local work included) also get
@@ -79,10 +84,13 @@ images and videos, and see the result; everything saves, and ⌘Z undoes it.
     that does has its own fixed prompt (`domain/white_model.py`).
 
   Prompts name inputs the way each model expects ("image 1" or 图片1, by the
-  prompt's language). Reference images are sent as JPEG, at most 1024 px on the
-  long edge at quality 80, through `RefFile.load()` (the node keeps its full-size
-  file). For a Seedance model, an image wider than 2.5:1 or taller than 1:2.5 is
-  padded with white into that range. Every video model takes a reference video by
+  prompt's language). For a realistic fictional face, generate it from text
+  with Seedream 5.0 Lite or 5.5 and link the original take to a Seedance 2.0
+  or 2.5 node within 30 days. FlowUI passes those OpenRouter images through
+  unchanged for [OpenRouter's face check](https://openrouter.ai/docs/cookbook/video-generation/reference-to-video).
+  Other reference images go through `RefFile.load()` with a 1024 px long edge
+  limit and JPEG quality 80. Seedance also gets white padding for images outside
+  1:2.5 to 2.5:1. Every video model takes a reference video by
   web link only: from Cloud Storage when deployed. Local files are on disk, so
   each is first copied to a private test bucket that empties itself after a day
   (`CANVAS_LINK_BUCKET`, made by `deploy/dev-bucket.sh`); without one, only

@@ -147,7 +147,8 @@ more than a day ago is erased when the API starts.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | liveness |
-| GET | `/models` | the models you can pick, with their prices in credits |
+| GET | `/models` | original catalog for clients without per-image input pricing |
+| GET | `/models/v2` | full catalog with image ratios, resolutions and quote requirements |
 | GET | `/prices` | plans and top-ups; no sign-in |
 | GET | `/me` | who you are, today's use and limits |
 | DELETE | `/me` | delete the account (`{"confirm":"DELETE"}`, a recent sign-in) |
@@ -214,6 +215,19 @@ offered `seedance-2.0-beijing`; anyone else generating a node set to it gets
 
 Video inputs to standalone text and image nodes fail with `unsupported_ref`.
 Workflow text nodes receive the video's prompt or an upload label.
+
+For images, `aspect_ratio_by_size` maps stored sizes to ratio labels and
+`resolution_by_quality` maps stored quality values to output
+resolutions when the picker offers them. `auto` uses `medium`. Add
+`credits_per_input_image` for each image in the job's references before
+applying the plan discount to the output and inputs together.
+
+For a model with `requires_quote`, send `quote` with the model ID in `model`
+and the displayed discounted ceiling in `credits`. For step generation send
+`quotes` keyed by node ID. The API prices the saved inputs independently.
+Missing quotes, model mismatches or increased costs return 409 before any
+charge or job. Refresh the catalog for `refresh_catalog` and check the
+updated price before resubmitting for `quote_changed`.
 
 ## Upgrading video text references
 

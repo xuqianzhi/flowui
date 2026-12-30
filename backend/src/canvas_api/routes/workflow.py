@@ -569,12 +569,21 @@ def generate_step(
     if any(not n.prompt.strip() for n in nodes):
         raise ApiError(409, ErrorCode.workflow_blocked, "every node needs a prompt first")
     admin = is_admin(settings, user.email)
-    _generate_nodes(store, worker, spending, project.collection_id, step, nodes, user.id, admin)
+    _generate_nodes(
+        store,
+        worker,
+        spending,
+        project.collection_id,
+        nodes,
+        user.id,
+        admin,
+        body.quotes if body else {},
+    )
     return store.get_graph(project_id)
 
 
 def _generate_nodes(
-    store, worker, spending, collection_id: str, step, nodes, actor: str, admin: bool
+    store, worker, spending, collection_id: str, nodes, actor: str, admin: bool, quotes
 ) -> None:
     """Queue generation for a step's nodes not already generating (uploaded
     ones have nothing to generate), paid as one batch; 429 if it's over a
@@ -585,7 +594,10 @@ def _generate_nodes(
     # All planned, then all paid for, before any is queued.
     owner_plan = spending.plan_of(collection_id)
     allowed = spending.models_of(owner_plan)
-    planned = [plan_generation(store, worker, node, admin, allowed) for node in todo]
+    planned = [
+        plan_generation(store, worker, node, admin, allowed, quotes.get(node.id), owner_plan)
+        for node in todo
+    ]
     spending.check_jobs(collection_id, len(todo))
     charges = spending.charge(actor, collection_id, [cost for _, cost in planned], owner_plan)
     started = 0

@@ -1,6 +1,6 @@
 // Generating a node, cancelling, its takes, and "Edit prompt with AI".
 import { t } from "../../i18n";
-import { useBilling } from "../billing";
+import { imageQuote, useBilling } from "../billing";
 import { api, unwrap } from "../../api/client";
 import type { CanvasState, GetState, SetState } from "../types";
 import { message } from "../core";
@@ -49,11 +49,13 @@ export function generationActions(
   preparePrompt,
   async generate(nodeId) {
     try {
+      const quote = imageQuote(nodeId, get());
       await preparePrompt(nodeId);
       clearNodeError(nodeId);
       const job = unwrap(
         await api.POST("/api/nodes/{node_id}/generate", {
           params: { path: { node_id: nodeId } },
+          body: quote ? { quote } : undefined,
         }),
       );
       set((s) => ({ jobs: { ...s.jobs, [nodeId]: job } }));

@@ -3,7 +3,8 @@
 An image comes back on the same connection. A video is a job: submit it, poll
 its status, download the file. Reference images go inline as data URIs, shrunk
 like every provider's (``RefFile.load``), and padded for Seedance to an aspect
-ratio it takes. Reference videos go as web links, the only way these models
+ratio it takes. Seedance needs original Seedream 5.x frames for face checks.
+Reference videos go as web links, the only way these models
 take them, so storage must be able to make one (``RefFile.url``).
 
 OpenRouter reports what each finished request cost (billing/costs.py).
@@ -24,6 +25,7 @@ import binascii
 import json
 import logging
 import time
+from contextlib import nullcontext
 from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
@@ -31,6 +33,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..billing import costs
+from ..catalog import IMAGE_RATIOS, IMAGE_RESOLUTIONS, image_quality
 from ..contract import ImageParams, MediaKind, Provider, VideoParams
 from ..domain.workflow import image_label
 from .base import (
@@ -55,6 +58,8 @@ MAYBE_MADE = "OpenRouter may have made the video without answering"
 IMAGE_MODELS: dict[str, tuple[str, dict[str, Any]]] = {
     "flux-2-klein": ("black-forest-labs/flux.2-klein-4b", {"output_format": "png"}),
     "seedream-4.5": ("bytedance-seed/seedream-4.5", {"resolution": "2K"}),
+    "seedream-5.0-lite": ("bytedance-seed/seedream-5-0-lite", {"resolution": "2K"}),
+    "seedream-5.5": ("bytedance-seed/seedream-5-5", {}),
     "nano-banana-pro": ("google/gemini-3-pro-image", {"resolution": "1K"}),
 }
 VIDEO_MODELS = {
@@ -63,9 +68,10 @@ VIDEO_MODELS = {
     "wan-3.0": "alibaba/wan-3.0",
     "veo-3.1": "google/veo-3.1",
 }
-_RATIOS = {"1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3"}
 # Takes no "auto" ratio: left out, it follows the image it is given.
 _NO_AUTO_RATIO = {"nano-banana-pro"}
+# OpenRouter checks original, unmodified outputs from these models for 30 days.
+_SEEDANCE_FACE_SOURCES = {"seedream-5.0-lite", "seedream-5.5"}
 
 
 # --- what each model is sent --------------------------------------------------------
@@ -75,8 +81,9 @@ def _reference(kind: str, url: str) -> dict[str, Any]:
     return {"type": kind, kind: {"url": url}}
 
 
-def _image(ref: RefFile, pad: bool = False) -> dict[str, Any]:
-    return _reference("image_url", ref.load(pad=pad).data_url())
+def _image(ref: RefFile, seedance: bool = False) -> dict[str, Any]:
+    original = seedance and ref.source_model in _SEEDANCE_FACE_SOURCES
+    return _reference("image_url", ref.load(pad=seedance, original=original).data_url())
 
 
 def _video(ref: RefFile) -> dict[str, Any]:
@@ -94,8 +101,10 @@ def _image_body(request: GenerationRequest, params: ImageParams) -> dict[str, An
     images = [f for f in request.files if f.kind == MediaKind.image]
     prompt = label_mentions(request.prompt, images, lambda n: image_label(n, request.prompt))
     body: dict[str, Any] = {"model": model, "prompt": prompt, **settings}
+    if resolutions := IMAGE_RESOLUTIONS.get(params.model):
+        body["resolution"] = resolutions[image_quality(params)]
     if params.size != "auto":
-        body["aspect_ratio"] = _RATIOS[params.size]
+        body["aspect_ratio"] = IMAGE_RATIOS[params.size]
     elif not images:
         body["aspect_ratio"] = "1:1"
     elif params.model not in _NO_AUTO_RATIO:
@@ -120,8 +129,8 @@ def _video_body(request: GenerationRequest, params: VideoParams) -> dict[str, An
     if params.seed is not None:
         body["seed"] = params.seed
     # Seedance refuses an image outside 0.4 to 2.5.
-    pad = params.model.startswith("seedance")
-    if references := [_image(f, pad) for f in images] + [_video(f) for f in videos]:
+    seedance = params.model.startswith("seedance")
+    if references := [_image(f, seedance) for f in images] + [_video(f) for f in videos]:
         body["input_references"] = references
     return body
 
@@ -143,7 +152,8 @@ def build_body(request: GenerationRequest) -> dict[str, Any]:
 def _encode(request: GenerationRequest) -> bytes:
     """Its body as sent (blocking, and megabytes long with reference images)."""
     body = build_body(request)
-    data = json.dumps(body, ensure_ascii=False).encode()
+    # Escape Unicode so a non-ASCII prompt doesn't widen every base64 character.
+    data = json.dumps(body, ensure_ascii=True, separators=(",", ":")).encode("ascii")
     log.info("sending %s: %.2f MB", body["model"], len(data) / 1024 / 1024)
     return data
 
@@ -173,6 +183,7 @@ class OpenRouterGenerator:
         self._timeout = httpx.Timeout(http_timeout_s, connect=15)
         self._transport = transport
         self._backoff_s = backoff_s
+        self._original_upload = asyncio.Lock()
 
     async def run(self, request: GenerationRequest) -> GenerationResult:
         if not self._api_key:
@@ -206,10 +217,16 @@ class OpenRouterGenerator:
         if url is None:
             if request.resume_seed is not None:  # stopped while sending it (rule 3)
                 raise _lost("the server restarted while sending it")
-            body = await asyncio.to_thread(_encode, request)
-            if request.on_sending:
-                request.on_sending(request.params.seed or 0, time.time())
-            url = await self._submit(client, body)
+            # Limit the large buffers to one original-frame upload per worker pool.
+            original = request.params.model.startswith("seedance") and any(
+                f.source_model in _SEEDANCE_FACE_SOURCES for f in request.files
+            )
+            async with self._original_upload if original else nullcontext():
+                body = await asyncio.to_thread(_encode, request)
+                if request.on_sending:
+                    request.on_sending(request.params.seed or 0, time.time())
+                url = await self._submit(client, body)
+                del body
             if request.on_submitted:
                 request.on_submitted(url)
         try:

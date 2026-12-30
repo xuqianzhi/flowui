@@ -39,6 +39,19 @@ class JobsMixin:
             raise _not_found("job", job_id)
         return self._job(row)
 
+    def output_models(self, output_ids: list[str], provider: Provider) -> dict[str, str]:
+        """Models that made these takes on this provider, independent of later node edits."""
+        if not output_ids:
+            return {}
+        rows = self._all(
+            "SELECT o.id, j.input::json -> 'params' ->> 'model' AS model "
+            "FROM outputs o JOIN jobs j ON j.id = o.job_id "
+            "WHERE o.id = ANY(?) AND j.provider = ?",
+            output_ids,
+            provider.value,
+        )
+        return {r["id"]: r["model"] for r in rows}
+
     def active_job(self, node_id: str) -> Job | None:
         row = self._one(f"SELECT * FROM jobs WHERE node_id = ? AND status IN {ACTIVE}", node_id)
         return self._job(row) if row else None

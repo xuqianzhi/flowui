@@ -14,7 +14,7 @@ from .contract import (
     ErrorCode,
     ImageParams,
     MediaKind,
-    ModelInfo,
+    ModelInfoV2,
     NodeDefaults,
     NodeParams,
     Provider,
@@ -26,6 +26,11 @@ from .errors import ApiError
 # A video input is billed by its length too, usually at this share of the output
 # rate.
 VIDEO_INPUT_RATE = 0.6
+
+# These models use the saved image quality setting to choose a resolution.
+# Keep the picker, the amount charged and the provider request in sync.
+IMAGE_RESOLUTIONS = {"seedream-5.5": {"low": "1K", "medium": "1.5K", "high": "2K"}}
+IMAGE_RATIOS = {"1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3"}
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,10 @@ class Model:
     # (by resolution).
     credits: int = 0
     by_quality: dict[str, int] = field(default_factory=dict)
+    credits_per_input_image: int = 0
+    # New image models require a price-aware client for single and step generation.
+    requires_quote: bool = False
+    show_image_ratio: bool = False
     by_resolution: dict[str, int] = field(default_factory=dict)
     max_images: int = 10
     max_videos: int = 0
@@ -62,12 +71,13 @@ class Model:
             return max(self.durations)
         return min(self.durations, key=lambda d: abs(d - seconds))
 
-    def price(self, params: NodeParams, video_input_s: float = 0) -> int:
+    def price(self, params: NodeParams, video_input_s: float = 0, input_images: int = 0) -> int:
         if isinstance(params, VideoParams):
             rate = self.by_resolution.get(params.resolution, 0)
             return math.ceil(rate * (params.duration_s + self.video_input_rate * video_input_s))
-        if isinstance(params, ImageParams) and self.by_quality:
-            return self.by_quality[image_quality(params)]
+        if isinstance(params, ImageParams):
+            output = self.by_quality[image_quality(params)] if self.by_quality else self.credits
+            return output + self.credits_per_input_image * input_images
         return self.credits
 
 
@@ -93,6 +103,25 @@ MODELS: tuple[Model, ...] = (
         max_images=4,
     ),
     Model("seedream-4.5", MediaKind.image, "Seedream 4.5", Provider.openrouter, credits=5),
+    Model(
+        "seedream-5.0-lite",
+        MediaKind.image,
+        "Seedream 5.0 Lite",
+        Provider.openrouter,
+        credits=5,
+        requires_quote=True,
+        show_image_ratio=True,
+    ),
+    Model(
+        "seedream-5.5",
+        MediaKind.image,
+        "Seedream 5.5",
+        Provider.openrouter,
+        by_quality={"low": 3, "medium": 5, "high": 10},
+        credits_per_input_image=1,
+        requires_quote=True,
+        show_image_ratio=True,
+    ),
     Model(
         "gpt-image-2.6-sunburst",
         MediaKind.image,
@@ -317,9 +346,9 @@ class Catalog:
                 {"model": model.id},
             )
 
-    def info(self, admin: bool = False) -> list[ModelInfo]:
+    def info(self, admin: bool = False) -> list[ModelInfoV2]:
         return [
-            ModelInfo(
+            ModelInfoV2(
                 id=m.id,
                 kind=m.kind,
                 label=m.label,
@@ -327,6 +356,10 @@ class Catalog:
                 free=m.free,
                 credits=m.credits,
                 credits_by_quality=m.by_quality,
+                credits_per_input_image=m.credits_per_input_image,
+                requires_quote=m.requires_quote,
+                resolution_by_quality=IMAGE_RESOLUTIONS.get(m.id),
+                aspect_ratio_by_size=IMAGE_RATIOS if m.show_image_ratio else None,
                 credits_by_second=m.by_resolution,
                 max_images=m.max_images,
                 max_videos=m.max_videos,

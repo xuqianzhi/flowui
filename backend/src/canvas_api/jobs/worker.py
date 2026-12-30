@@ -22,7 +22,7 @@ from functools import partial
 
 from ..billing import costs
 from ..catalog import Catalog
-from ..contract import ErrorCode, Job, JobStatus, Operation
+from ..contract import ErrorCode, Job, JobStatus, MediaKind, Operation, Provider
 from ..errors import ApiError
 from ..providers.base import SHUTDOWN, GenerationRequest, Generator, ProviderError
 from ..store import Store
@@ -232,10 +232,28 @@ class Worker:
 
     def _request(self, job: Job) -> GenerationRequest:
         files = []
+        sources = {}
+        if (
+            job.operation == Operation.video_generate
+            and job.provider == Provider.openrouter
+            and job.input.params.model.startswith("seedance")
+            and not job.provider_task_id
+            and job.provider_seed is None
+        ):
+            sources = self._store.output_models(
+                [r.output_id for r in job.input.refs if r.kind == MediaKind.image], job.provider
+            )
         for ref in job.input.refs:
             output = self._store.get_output(ref.output_id)
             if output.asset is not None:
-                files.append(ref_file(self._store, ref.node_id, output.asset.id))
+                files.append(
+                    ref_file(
+                        self._store,
+                        ref.node_id,
+                        output.asset.id,
+                        source_model=sources.get(output.id),
+                    )
+                )
         return GenerationRequest(
             operation=job.operation,
             text_image_names=job.input.text_image_names,

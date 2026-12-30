@@ -669,6 +669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/v2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Models V2
+         * @description Includes models with price caps and per-reference image pricing.
+         */
+        get: operations["listModelsV2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/nodes/{node_id}": {
         parameters: {
             query?: never;
@@ -1692,10 +1712,11 @@ export interface components {
         };
         /**
          * GenerateRequest
-         * @description Body of ``POST /api/nodes/{id}/generate``. Empty for now: the node's
-         *     saved prompt and params are used, so save before generating.
+         * @description The saved node determines the actual price. A quote can only cap it.
          */
-        GenerateRequest: Record<string, never>;
+        GenerateRequest: {
+            quote?: components["schemas"]["ImageQuote"] | null;
+        };
         /** Health */
         Health: {
             /**
@@ -1757,6 +1778,16 @@ export interface components {
              * @enum {string}
              */
             size: "auto" | "1024x1024" | "1536x1024" | "1024x1536";
+        };
+        /**
+         * ImageQuote
+         * @description The image model and maximum credits shown when Generate was pressed.
+         */
+        ImageQuote: {
+            /** Credits */
+            credits: number;
+            /** Model */
+            model: string;
         };
         /**
          * Invitation
@@ -2016,6 +2047,67 @@ export interface components {
             max_videos: number;
             /** Ratios */
             ratios: string[] | null;
+            /**
+             * Video Input Rate
+             * @default 0
+             */
+            video_input_rate: number;
+            /**
+             * White Model
+             * @default false
+             */
+            white_model: boolean;
+        };
+        /**
+         * ModelInfoV2
+         * @description Extended picker metadata. Keep the original /models response closed.
+         */
+        ModelInfoV2: {
+            /** Aspect Ratio By Size */
+            aspect_ratio_by_size: {
+                [key: string]: string;
+            } | null;
+            /** Credits */
+            credits: number;
+            /** Credits By Quality */
+            credits_by_quality: {
+                [key: string]: number;
+            };
+            /** Credits By Second */
+            credits_by_second: {
+                [key: string]: number;
+            };
+            /**
+             * Credits Per Input Image
+             * @default 0
+             */
+            credits_per_input_image: number;
+            /** Default */
+            default: boolean;
+            /** Durations */
+            durations: number[] | null;
+            /** Free */
+            free: boolean;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["MediaKind"];
+            /** Label */
+            label: string;
+            /** Max Images */
+            max_images: number;
+            /** Max Videos */
+            max_videos: number;
+            /** Ratios */
+            ratios: string[] | null;
+            /**
+             * Requires Quote
+             * @default false
+             */
+            requires_quote: boolean;
+            /** Resolution By Quality */
+            resolution_by_quality: {
+                [key: string]: string;
+            } | null;
             /**
              * Video Input Rate
              * @default 0
@@ -2518,6 +2610,10 @@ export interface components {
              * @enum {string}
              */
             mode?: "all" | "empty";
+            /** Quotes */
+            quotes?: {
+                [key: string]: components["schemas"]["ImageQuote"];
+            };
         };
         /**
          * StepRun
@@ -4659,6 +4755,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listModelsV2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInfoV2"][];
                 };
             };
             /** @description Unauthorized */

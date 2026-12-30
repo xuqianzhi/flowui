@@ -20,7 +20,15 @@ const IMAGE_QUALITIES: ImageParams["quality"][] = ["auto", "low", "medium", "hig
 const VIDEO_RATIOS: VideoParams["ratio"][] = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const VIDEO_RESOLUTIONS: VideoParams["resolution"][] = ["480p", "720p", "1080p"];
 
-export function NodeSettings({ nodeId, params }: { nodeId: string; params: NodeParams }) {
+export function NodeSettings({
+  nodeId,
+  params,
+  inputImages,
+}: {
+  nodeId: string;
+  params: NodeParams;
+  inputImages: number;
+}) {
   const t = useT();
   const setParams = useCanvas((s) => s.setParams);
   const withWhiteModel = useCanvas((s) => Boolean(s.nodes[nodeId]?.white_model_id));
@@ -33,6 +41,7 @@ export function NodeSettings({ nodeId, params }: { nodeId: string; params: NodeP
         onChange={(next) => setParams(nodeId, next)}
         withWhiteModel={withWhiteModel}
         videoInputS={videoInputS}
+        inputImages={inputImages}
       />
     </>
   );
@@ -44,6 +53,7 @@ export function ParamFields({
   cost = true,
   withWhiteModel = false,
   videoInputS,
+  inputImages,
 }: {
   params: NodeParams;
   onChange: (params: NodeParams) => void;
@@ -52,6 +62,7 @@ export function ParamFields({
   /** The node has a white model. */
   withWhiteModel?: boolean;
   videoInputS?: number;
+  inputImages?: number;
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
@@ -80,25 +91,38 @@ export function ParamFields({
           value={params.model}
           params={params}
           videoInputS={videoInputS}
+          inputImages={inputImages}
         />
       )}
     </>
   );
   if (params.kind === "text") return picker;
   if (params.kind === "image") {
-    // Quality levels are the OpenAI models'; the others have one.
+    const ratios = model?.aspect_ratio_by_size;
+    const resolutions = model?.resolution_by_quality;
     const qualities = !model || Object.keys(model.credits_by_quality).length > 0;
     return (
       <>
         {picker}
         <ParamSelect
-          label={t("size")}
+          label={t(ratios ? "ratio" : "size")}
           value={params.size}
           options={IMAGE_SIZES}
-          format={(v) => (v === "auto" ? t("size_auto") : v)}
+          format={(v) => {
+            if (v === "auto") return t(ratios ? "ratio_auto" : "size_auto");
+            return ratios?.[v] ?? v;
+          }}
           onChange={(size) => onChange({ ...params, size })}
         />
-        {qualities && (
+        {resolutions ? (
+          <ParamSelect
+            label={t("resolution")}
+            value={params.quality === "auto" ? "medium" : params.quality}
+            options={IMAGE_QUALITIES.filter((q) => q !== "auto")}
+            format={(q) => resolutions[q] ?? q}
+            onChange={(quality) => onChange({ ...params, quality })}
+          />
+        ) : qualities && (
           <ParamSelect
             label={t("quality")}
             value={params.quality}

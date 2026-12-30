@@ -33,8 +33,10 @@ from .common import (
     Language,
     MaterialId,
     MediaKind,
+    NodeId,
     Timestamp,
 )
+from .generation import ImageQuote
 
 # The most nodes one run of a step may make.
 MAX_ITEMS = 20
@@ -154,6 +156,7 @@ class StepGenerateRequest(ContractModel):
     with no result yet."""
 
     mode: Literal["all", "empty"] = "all"
+    quotes: dict[NodeId, ImageQuote] = Field(default_factory=dict)
 
 
 class StepEntry(ContractModel):

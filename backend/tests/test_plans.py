@@ -8,9 +8,10 @@ import pytest
 from canvas_api import setup_stripe
 from canvas_api.billing import plans
 from canvas_api.billing.stripe import Stripe
+from canvas_api.contract import ModelInfo
 
-from .conftest import BOB, auth
-from .helpers import run_step
+from .conftest import BOB, auth, wait_for_job
+from .helpers import run_step, step_nodes
 from .test_api import new_collection, new_node, new_project, patch_collection
 from .test_billing import (
     balance,
@@ -48,6 +49,8 @@ def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
     project = new_project(paid)
     for node in (
         image_node(paid, project, "seedream-4.5"),
+        image_node(paid, project, "seedream-5.0-lite"),
+        image_node(paid, project, "seedream-5.5"),
         video_node(paid, project, "480p", "seedance-2.0"),
         video_node(paid, project, "720p"),
     ):
@@ -65,6 +68,91 @@ def test_the_free_plan_has_one_model_of_each_kind_at_480p(paid, fake_video):
     rules = paid.get("/api/billing").json()["rules"]
     assert (rules["id"], rules["resolutions"], rules["discount_pct"]) == ("free", ["480p"], 0)
     assert rules["models"] == ["flux-2-klein", "gpt-6-luna", "wan-3.0"]
+
+
+def test_model_catalog_keeps_the_original_contract(client):
+    legacy = [ModelInfo.model_validate(m) for m in client.get("/api/models").json()]
+    current = client.get("/api/models/v2").json()
+    assert {m.id for m in legacy} == {m["id"] for m in current if not m["requires_quote"]}
+    assert {m["id"] for m in current if m["requires_quote"]} == {
+        "seedream-5.0-lite",
+        "seedream-5.5",
+    }
+    assert "seedream-4.5" in {m.id for m in legacy}
+
+
+def test_seedream_pricing_and_selected_frame_source(paid, billing_settings, fake_video):
+    give(billing_settings, 100, "topup")
+    project = new_project(paid)
+    models = {m["id"]: m for m in paid.get("/api/models/v2").json()}
+    assert models["seedream-5.0-lite"]["credits"] == 5
+    full = models["seedream-5.5"]
+    assert full["credits_per_input_image"] == 1
+    assert full["resolution_by_quality"]["medium"] == "1.5K"
+    frame = new_node(paid, project, name="Frame")
+    path = f"/api/nodes/{frame['id']}"
+    params = {**frame["params"], "model": "seedream-5.0-lite"}
+    assert paid.patch(path, json={"params": params}).status_code == 200
+    legacy = generate(paid, frame)
+    assert legacy.status_code == 409
+    assert legacy.json()["error"]["context"]["reason"] == "refresh_catalog"
+    assert balance(paid) == 100
+    quote = {"model": "seedream-5.0-lite", "credits": 5}
+    job = paid.post(f"{path}/generate", json={"quote": quote}).json()
+    assert wait_for_job(paid, job["id"])["status"] == "succeeded"
+    assert balance(paid) == 95
+
+    # One linked image, even though it is named twice.
+    edit = node_with(paid, project, "image", "Frame next to Frame", {"model": "seedream-5.5"})
+    url = f"/api/nodes/{edit['id']}/generate"
+    quote = {"model": "seedream-5.5", "credits": 5}
+    stale = paid.post(url, json={"quote": quote})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["context"]["credits"] == "6"
+    assert balance(paid) == 95
+    quote["credits"] = 6
+    job = paid.post(url, json={"quote": quote}).json()
+    assert wait_for_job(paid, job["id"])["status"] == "succeeded"
+    assert balance(paid) == 89
+
+    # Changing the dropdown after a take must not change its provenance.
+    params["model"] = "seedream-4.5"
+    assert paid.patch(path, json={"params": params}).status_code == 200
+    clip = node_with(paid, project, "video", "Animate Frame", {"model": "seedance-2.0"})
+    job = generate(paid, clip).json()
+    assert wait_for_job(paid, job["id"])["status"] == "succeeded"
+    [source] = fake_video.requests[-1].files
+
+    assert source.source_model == "seedream-5.0-lite"
+
+
+def test_step_rejects_stale_or_missing_quotes_before_charging_anyone(
+    paid, billing_settings, fake_image
+):
+    give(billing_settings, 100)
+    project = new_project(paid)
+    graph = run_step(paid, project, "visuals", "a fox", 2, generate=False).json()
+    nodes = step_nodes(graph, "visuals")
+    quotes = {}
+    for node in nodes:
+        params = {**node["params"], "model": "seedream-5.5", "quality": "high"}
+        assert (
+            paid.patch(f"/api/nodes/{node['id']}", json={"params": params}).status_code == 200
+        )
+        quotes[node["id"]] = {"model": params["model"], "credits": 10}
+    url = f"/api/projects/{project}/workflow/steps/visuals/generate"
+    before = balance(paid)
+    assert paid.post(url).status_code == 409
+    last = quotes[nodes[-1]["id"]]
+    last["credits"] = 5
+    stale = paid.post(url, json={"quotes": quotes})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["context"]["reason"] == "quote_changed"
+    assert balance(paid) == before
+    assert fake_image.requests == []
+    last["credits"] = 10
+    assert paid.post(url, json={"quotes": quotes}).status_code == 200
+    assert balance(paid) == before - 20
 
 
 def test_each_paid_plan_discounts_and_limits_its_own_way(

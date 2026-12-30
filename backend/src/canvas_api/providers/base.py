@@ -15,7 +15,7 @@ from .media import compact_image, fit_aspect
 
 log = logging.getLogger(__name__)
 
-# Every reference image sent to any provider is shrunk to JPEG first (long
+# By default reference images are shrunk to JPEG first (long
 # edge <= 1024 px, quality 80), as seedance-ui does: requests stay small and
 # fast to upload, and 1024 px is plenty for a reference. The node's own file
 # stored stays full size. Providers get reference bytes only through
@@ -52,21 +52,24 @@ class RefFile:
     name: str
     read: Callable[[], bytes] = field(repr=False, compare=False)
     url: Callable[[], str | None] | None = field(default=None, repr=False, compare=False)
+    # Set for video input images generated on the same provider, when known.
+    source_model: str | None = None
 
     @classmethod
     def from_path(cls, node_id: str, kind: MediaKind, path: Path, mime: str) -> RefFile:
         return cls(node_id=node_id, kind=kind, mime=mime, name=path.name, read=path.read_bytes)
 
-    def load(self, *, pad: bool = False) -> RefPayload:
+    def load(self, *, pad: bool = False, original: bool = False) -> RefPayload:
         """The bytes to send: images compressed (see REF_IMAGE_MAX_EDGE),
         videos as they are. `pad` also pads an image that is too wide or too
-        tall for Seedance (see `fit_aspect`)."""
+        tall for Seedance (see `fit_aspect`). `original` skips both transforms
+        for providers that verify the exact bytes they generated."""
         try:
             data = self.read()
         except Exception as exc:  # noqa: BLE001 - shown to the user on the job
             raise ProviderError(f"a reference {self.kind.value} is missing: {exc}") from exc
         mime = self.mime
-        if self.kind == MediaKind.image:
+        if self.kind == MediaKind.image and not original:
             before = len(data)
             data, mime = compact_image(
                 data, mime, max_edge=REF_IMAGE_MAX_EDGE, quality=REF_IMAGE_JPEG_QUALITY

@@ -5,12 +5,12 @@ import { useT } from "../i18n";
 import { billingHref } from "../router";
 import {
   allowsModel,
-  creditsFor,
   freeLeft,
   modelOf,
   useBilling,
   useRules,
 } from "../store/billing";
+import { creditsFor } from "../store/credits";
 
 export function ModelSelect({
   kind,
@@ -68,12 +68,14 @@ export function Cost({
   value,
   params,
   videoInputS,
+  inputImages,
 }: {
   kind: MediaKind;
   value: string;
   params?: NodeParams;
   /** Seconds of video the node takes in. */
   videoInputS?: number;
+  inputImages?: number;
 }) {
   const t = useT();
   const models = useBilling((s) => s.models);
@@ -90,7 +92,9 @@ export function Cost({
   const left = model.free && !ownerPays ? freeLeft(billing, kind) : 0;
   return (
     <span className="cost" title={ownerPays ? t("cost_owner") : undefined}>
-      {left > 0 ? t("cost_free", { n: left }) : t.n("cost_credits", creditsFor(model, params, rules, videoInputS))}
+      {left > 0
+        ? t("cost_free", { n: left })
+        : t.n("cost_credits", creditsFor(model, params, rules, videoInputS, inputImages))}
     </span>
   );
 }

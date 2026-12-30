@@ -161,5 +161,11 @@ def generate_node(
             {"job_id": active.id},
         )
     return queue_generation(
-        store, worker, node, user.id, spending, is_admin(settings, user.email)
+        store,
+        worker,
+        node,
+        user.id,
+        spending,
+        is_admin(settings, user.email),
+        quote=body.quote if body else None,
     )

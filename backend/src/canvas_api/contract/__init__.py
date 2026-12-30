@@ -70,6 +70,7 @@ from .generation import (
     TERMINAL_JOB_STATUSES,
     Asset,
     GenerateRequest,
+    ImageQuote,
     Job,
     JobInput,
     JobStatus,
@@ -100,7 +101,7 @@ from .graph import (
 )
 from .instructions import MAX_INSTRUCTION_CHARS
 from .materials import MAX_UPLOAD_BYTES, UPLOAD_MIME_TYPES, Material, MaterialPlace
-from .models import ModelInfo
+from .models import ModelInfo, ModelInfoV2
 from .projects import Project, ProjectCreate, ProjectUpdate
 from .users import AccountDelete, Me, UsageCounts, UsageLine
 from .views import ProjectGraph, ProjectSummary, RestoreRequest, RestoreResult
@@ -209,7 +210,9 @@ __all__ = [
     "GenerateRequest",
     "ImageDefaults",
     "ImageParams",
+    "ImageQuote",
     "ModelInfo",
+    "ModelInfoV2",
     "Job",
     "JobId",
     "JobInput",

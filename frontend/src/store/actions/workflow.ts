@@ -1,7 +1,8 @@
 // The workflow: which step is open, and running a step.
 import { api, unwrap } from "../../api/client";
 import { t } from "../../i18n";
-import { useBilling } from "../billing";
+import { imageQuote, useBilling } from "../billing";
+import type { ImageQuote } from "../../api/types";
 import type { CanvasState, GetState, SetState } from "../types";
 import { message, runsOf, stepReplaced, promptKeeper } from "../core";
 import type { Core } from "../core";
@@ -96,11 +97,16 @@ export function workflowActions(
       const targets = Object.values(get().nodes).filter((n) =>
         n.workflow_step === key && (mode === "all" || !n.selected_output_id),
       );
+      const quotes: Record<string, ImageQuote> = {};
+      for (const node of targets) {
+        const quote = imageQuote(node.id, get());
+        if (quote) quotes[node.id] = quote;
+      }
       await Promise.all(targets.map((n) => get().preparePrompt(n.id)));
       const graph = unwrap(
         await api.POST("/api/projects/{project_id}/workflow/steps/{step_key}/generate", {
           params: { path: { project_id: project.id, step_key: key } },
-          body: { mode },
+          body: { mode, quotes: Object.keys(quotes).length ? quotes : undefined },
         }),
       );
       if (get().project?.id !== project.id) return null;

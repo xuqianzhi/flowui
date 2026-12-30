@@ -28,3 +28,12 @@ class ModelInfo(CompleteModel):
     white_model: bool = False
     # Video: each second of a video input costs this share of a second made.
     video_input_rate: float = 0
+
+
+class ModelInfoV2(ModelInfo):
+    """Extended picker metadata. Keep the original /models response closed."""
+
+    requires_quote: bool = False
+    credits_per_input_image: int = 0
+    resolution_by_quality: dict[str, str] | None = None
+    aspect_ratio_by_size: dict[str, str] | None = None

@@ -32,13 +32,20 @@ from .store.billing import Item
 _WORDS = {"text": "text generations", "image": "images", "video": "videos"}
 
 
-def item(model: Model, params: NodeParams | None = None, video_input_s: float = 0) -> Item:
+def item(
+    model: Model,
+    params: NodeParams | None = None,
+    video_input_s: float = 0,
+    input_images: int = 0,
+) -> Item:
     """What one use of `model` is listed at, before the payer's discount
     (`params`: an image or video's)."""
     return Item(
         kind=model.kind,
         model=model.id,
-        credits=model.credits if params is None else model.price(params, video_input_s),
+        credits=model.credits
+        if params is None
+        else model.price(params, video_input_s, input_images),
         free=model.free,
         resolution=params.resolution if isinstance(params, VideoParams) else "",
     )
